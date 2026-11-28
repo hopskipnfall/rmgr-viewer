@@ -12,7 +12,10 @@
  * SUPPORTED_CHARACTERS' own doc comment for the full character list. Dream Land only.
  */
 
-import { DREAM_LAND_BLAST_ZONE } from "./stageGeometry.js";
+import {
+  DREAM_LAND_BLAST_ZONE,
+  DREAM_LAND_RIGHT_SLOPE,
+} from "./stageGeometry.js";
 
 // ---------------------------------------------------------------------------
 // Shared Dream Land geometry/physics helpers (dreamland_common.py, ported 1:1)
@@ -21,6 +24,228 @@ import { DREAM_LAND_BLAST_ZONE } from "./stageGeometry.js";
 export const LEDGE_L_X = -2318.0;
 export const LEDGE_R_X = 2318.0;
 const CORNER_WINDOW = 800.0;
+
+// Dream Land solid underside collision edges from ssb-decomp-re
+// (104_StagePupupuFile2.c MPGeometryData): flat ceiling at y = -1072 between
+// x = -1972 and +1972 plus the two 4-segment cliff walls descending from
+// (±2318, 0) to (±1972, -1072). Each edge stores its outward unit normal
+// `(nx, ny)` pointing away from the solid stage body and unit tangent
+// `(tx, ty)` for sliding resolution.
+const DREAM_LAND_HULL_TOP_HALF_X = DREAM_LAND_RIGHT_SLOPE[0]!.x; // 2318
+const DREAM_LAND_HULL_BOTTOM_VERTEX =
+  DREAM_LAND_RIGHT_SLOPE[DREAM_LAND_RIGHT_SLOPE.length - 1]!;
+const DREAM_LAND_HULL_BOTTOM_Y = DREAM_LAND_HULL_BOTTOM_VERTEX.y; // -1072
+const DREAM_LAND_HULL_BOTTOM_HALF_X = DREAM_LAND_HULL_BOTTOM_VERTEX.x; // 1972
+
+interface UndersideEdge {
+  readonly ax: number;
+  readonly ay: number;
+  readonly bx: number;
+  readonly by: number;
+  readonly nx: number;
+  readonly ny: number;
+  readonly tx: number;
+  readonly ty: number;
+}
+
+function buildDreamLandUndersideEdges(): readonly UndersideEdge[] {
+  const edges: UndersideEdge[] = [
+    // Flat underside ceiling (normal pointing straight down).
+    {
+      ax: -DREAM_LAND_HULL_BOTTOM_HALF_X,
+      ay: DREAM_LAND_HULL_BOTTOM_Y,
+      bx: DREAM_LAND_HULL_BOTTOM_HALF_X,
+      by: DREAM_LAND_HULL_BOTTOM_Y,
+      nx: 0,
+      ny: -1,
+      tx: 1,
+      ty: 0,
+    },
+  ];
+  const pts = DREAM_LAND_RIGHT_SLOPE;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    const edx = b.x - a.x;
+    const edy = b.y - a.y;
+    const len = Math.hypot(edx, edy);
+    const tx = edx / len;
+    const ty = edy / len;
+    // Right slope descends from (2318, 0) to (1972, -1072): edy < 0, edx <= 0,
+    // so (-edy, edx) / len points outward (+x, slightly -y).
+    const rnx = -edy / len;
+    const rny = edx / len;
+    edges.push({
+      ax: a.x,
+      ay: a.y,
+      bx: b.x,
+      by: b.y,
+      nx: rnx,
+      ny: rny,
+      tx,
+      ty,
+    });
+    // Left slope is the exact mirror across x = 0: outward normal (-rnx, rny).
+    edges.push({
+      ax: -a.x,
+      ay: a.y,
+      bx: -b.x,
+      by: b.y,
+      nx: -rnx,
+      ny: rny,
+      tx: -tx,
+      ty,
+    });
+  }
+  return edges;
+}
+
+const DREAM_LAND_UNDERSIDE_EDGES = buildDreamLandUndersideEdges();
+const HULL_SURFACE_EPS = 1e-3;
+
+function dreamLandHullHalfWidthAtY(y: number): number {
+  const pts = DREAM_LAND_RIGHT_SLOPE;
+  if (y >= pts[0]!.y) return pts[0]!.x;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    if (y <= a.y && y >= b.y) {
+      const t = (a.y - y) / (a.y - b.y);
+      return a.x + t * (b.x - a.x);
+    }
+  }
+  return DREAM_LAND_HULL_BOTTOM_HALF_X;
+}
+
+function isInsideDreamLandHull(x: number, y: number): boolean {
+  return (
+    y < 0 &&
+    y > DREAM_LAND_HULL_BOTTOM_Y &&
+    Math.abs(x) < dreamLandHullHalfWidthAtY(y)
+  );
+}
+
+interface UndersideCollisionResult {
+  collided: boolean;
+  x: number;
+  y: number;
+  nx: number;
+  ny: number;
+}
+
+// Reused scratch object to avoid per-frame allocations inside Pikachu's search loop.
+const undersideCollisionScratch: UndersideCollisionResult = {
+  collided: false,
+  x: 0,
+  y: 0,
+  nx: 0,
+  ny: 0,
+};
+
+/**
+ * Resolves a single-frame step `(prevX, prevY) -> (x, y)` against Dream Land's
+ * solid underside ceiling and cliff walls (`104_StagePupupuFile2.c`).
+ *
+ * Unlike a hard abort, real SSB64 `mpCollision` (`src/mp/mpprocess.c`) pushes
+ * a fighter outside the hit wall/ceiling surface without zeroing velocity and
+ * lets them slide along it (e.g. ceiling-sliding or wall-riding up the
+ * underside slope). Returns the clamped/slid position and hit outward surface
+ * normal in `undersideCollisionScratch` so callers can apply move-specific
+ * angle rules (such as Pikachu's 135° Quick Attack halt angle in
+ * `ftpikachuspecialhi.c`).
+ */
+function resolveDreamLandUndersideCollision(
+  prevX: number,
+  prevY: number,
+  x: number,
+  y: number,
+): UndersideCollisionResult {
+  const out = undersideCollisionScratch;
+  out.collided = false;
+  out.x = x;
+  out.y = y;
+  out.nx = 0;
+  out.ny = 0;
+
+  if (prevY >= 0 && y >= 0) return out;
+  if (prevY <= DREAM_LAND_HULL_BOTTOM_Y && y <= DREAM_LAND_HULL_BOTTOM_Y)
+    return out;
+  if (
+    (prevX <= -DREAM_LAND_HULL_TOP_HALF_X &&
+      x <= -DREAM_LAND_HULL_TOP_HALF_X) ||
+    (prevX >= DREAM_LAND_HULL_TOP_HALF_X && x >= DREAM_LAND_HULL_TOP_HALF_X)
+  ) {
+    return out;
+  }
+
+  const dx = x - prevX;
+  const dy = y - prevY;
+  let bestT = 2;
+  let hitEdge: UndersideEdge | null = null;
+
+  for (let i = 0; i < DREAM_LAND_UNDERSIDE_EDGES.length; i++) {
+    const e = DREAM_LAND_UNDERSIDE_EDGES[i]!;
+    // Only collide with surfaces we are moving INTO (dot(vel, outwardNormal) < 0).
+    if (dx * e.nx + dy * e.ny >= 0) continue;
+    const edx = e.bx - e.ax;
+    const edy = e.by - e.ay;
+    const denom = dx * edy - dy * edx;
+    if (Math.abs(denom) < 1e-9) continue;
+    const rx = e.ax - prevX;
+    const ry = e.ay - prevY;
+    const t = (rx * edy - ry * edx) / denom;
+    const u = (rx * dy - ry * dx) / denom;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1 && t < bestT) {
+      bestT = t;
+      hitEdge = e;
+    }
+  }
+
+  if (hitEdge !== null) {
+    const ix = prevX + bestT * dx;
+    const iy = prevY + bestT * dy;
+    const remX = (1 - bestT) * dx;
+    const remY = (1 - bestT) * dy;
+    const slide = remX * hitEdge.tx + remY * hitEdge.ty;
+    let sx = ix + slide * hitEdge.tx + HULL_SURFACE_EPS * hitEdge.nx;
+    let sy = iy + slide * hitEdge.ty + HULL_SURFACE_EPS * hitEdge.ny;
+    // If sliding along this edge would cross an adjacent slope or stay inside
+    // the hull, clamp cleanly just outside the impact point instead.
+    if (isInsideDreamLandHull(sx, sy)) {
+      sx = ix + HULL_SURFACE_EPS * hitEdge.nx;
+      sy = iy + HULL_SURFACE_EPS * hitEdge.ny;
+    }
+    out.collided = true;
+    out.x = sx;
+    out.y = sy;
+    out.nx = hitEdge.nx;
+    out.ny = hitEdge.ny;
+    return out;
+  }
+
+  // Fallback if the step started or landed inside the hull without crossing an
+  // edge (e.g. a starting frame right on the boundary): push outward to the
+  // nearest underside surface.
+  if (isInsideDreamLandHull(x, y)) {
+    const halfW = dreamLandHullHalfWidthAtY(y);
+    const sideSign = x < 0 ? -1 : 1;
+    const distWall = halfW - Math.abs(x);
+    const distCeil = y - DREAM_LAND_HULL_BOTTOM_Y;
+    out.collided = true;
+    if (distCeil <= distWall) {
+      out.x = x;
+      out.y = DREAM_LAND_HULL_BOTTOM_Y - HULL_SURFACE_EPS;
+      out.nx = 0;
+      out.ny = -1;
+    } else {
+      out.x = sideSign * (halfW + HULL_SURFACE_EPS);
+      out.y = y;
+      out.nx = sideSign;
+      out.ny = 0;
+    }
+  }
+  return out;
+}
 
 // canReachStage -> canReachLedge holds by construction (see checkLedgeGrab below), so
 // outcomeThisFrame can no longer return a bare "stage" in practice -- landing on the floor always
@@ -1071,18 +1296,31 @@ function pikaZipVelocity(
   return [vx, vy];
 }
 
+// FTPIKACHU_QUICKATTACK_HALT_ANGLE = 135 deg (ftpikachu.h): Quick Attack
+// transitions early to SpecialAirHiEnd when colliding with a wall or ceiling
+// steeper than 135 deg from the outward surface normal (cos(angle) < -sqrt(1/2)),
+// and otherwise slides along the surface for the remaining zip frames.
+const PIKA_HALT_ANGLE_COS = -Math.SQRT1_2;
+
 function pikaSimulateWindup(
   x0: number,
   y0: number,
 ): { outcome: Outcome | "died"; x: number; y: number } {
   let vy = 0.0;
-  const x = x0;
+  let x = x0;
   let y = y0;
   for (let i = 0; i < PIKA.START_TIME; i++) {
     const prevX = x;
     const prevY = y;
     vy = applyGravity(vy, PIKA.WINDUP_GRAVITY, PIKA.TVEL_BASE);
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1092,6 +1330,13 @@ function pikaSimulateWindup(
       PIKA.CLIFFCATCH_Y,
     );
     if (outcome) return { outcome, x, y };
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return { outcome: "died", x, y };
   }
   return { outcome: null, x, y };
@@ -1112,6 +1357,7 @@ function pikaSimulateZip(
   vy: number;
 } {
   const [vx, vy] = pikaZipVelocity(angle, magnitude, isSubsequent);
+  const speed = Math.hypot(vx, vy);
   const actualAngle = angle === "straight_up" ? Math.PI / 2 : angle;
   let x = x0;
   let y = y0;
@@ -1120,6 +1366,22 @@ function pikaSimulateZip(
     const prevY = y;
     x += vx;
     y += vy;
+    // Resolve Dream Land's solid underside ceiling/walls before outcome checks
+    // when starting below y = 0 so zips cannot pass through the stage body,
+    // while still allowing top-floor landings from prevY >= 0 first.
+    let collided = false;
+    let collNx = 0;
+    let collNy = 0;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      if (coll.collided) {
+        collided = true;
+        x = coll.x;
+        y = coll.y;
+        collNx = coll.nx;
+        collNy = coll.ny;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1129,6 +1391,26 @@ function pikaSimulateZip(
       PIKA.CLIFFCATCH_Y,
     );
     if (outcome) return { outcome, x, y, actualAngle, vx, vy };
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      if (coll.collided) {
+        collided = true;
+        x = coll.x;
+        y = coll.y;
+        collNx = coll.nx;
+        collNy = coll.ny;
+      }
+    }
+    // ftpikachuspecialhi.c (ftPikachuSpecialAirHiProcMap): colliding steeper
+    // than 135 deg halts the zip into SpecialAirHiEnd (still allowing a second
+    // zip if !isSubsequent); shallower angles slide along the surface.
+    if (
+      collided &&
+      speed > 0 &&
+      (vx * collNx + vy * collNy) / speed < PIKA_HALT_ANGLE_COS
+    ) {
+      return { outcome: null, x, y, actualAngle, vx, vy };
+    }
     if (y < DEATH_Y) return { outcome: "died", x, y, actualAngle, vx, vy };
   }
   return { outcome: null, x, y, actualAngle, vx, vy };
@@ -1261,6 +1543,13 @@ function pikaSimulateEndAndBeyond(
     vx = applyFriction(vx, PIKA.AIR_FRICTION);
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1274,6 +1563,13 @@ function pikaSimulateEndAndBeyond(
         reachedLedge: outcome === "ledge" || outcome === "both",
         reachedStage: outcome === "stage" || outcome === "both",
       };
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
     }
     if (y < DEATH_Y) return { reachedLedge: false, reachedStage: false };
   }
@@ -1366,6 +1662,13 @@ function pikaSimulateEndAndBeyond(
     vx = applyFriction(vx, PIKA.AIR_FRICTION);
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1378,6 +1681,13 @@ function pikaSimulateEndAndBeyond(
       if (outcome === "ledge" || outcome === "both") reachedLedge = true;
       if (outcome === "stage" || outcome === "both") reachedStage = true;
       return { reachedLedge, reachedStage };
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
     }
     if (y < DEATH_Y) return { reachedLedge, reachedStage };
   }
@@ -1565,6 +1875,13 @@ export function pikachuRecoveryOutcomes(
         );
         x += vx;
         y += vy;
+        if (prevY < 0) {
+          const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
         const outcome = outcomeThisFrame(
           prevX,
           prevY,
@@ -1578,6 +1895,13 @@ export function pikachuRecoveryOutcomes(
           if (outcome === "stage" || outcome === "both") reachedStage = true;
           activated = true;
           break;
+        }
+        if (prevY >= 0) {
+          const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
         }
         if (y < DEATH_Y) {
           died = true;
@@ -3205,6 +3529,8 @@ export const SUPPORTED_CHARACTERS = new Set([
 
 export const ACTION_STATE_JUMP_AERIAL_F = 0x018;
 export const ACTION_STATE_JUMP_AERIAL_B = 0x019;
+export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI = 0x0ec;
+export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END = 0x0ed;
 
 // Fast dead-rejection for Pikachu (a precomputed offline boundary table) was removed
 // 2026-09-25: it was built against the pre-relaxation physics (see checkLandsOnMainFloor's own
@@ -3252,6 +3578,15 @@ function classifyImpl(
     case CHAR_PIKACHU_JP:
       // Quick Attack's aim is a free choice, independent of the character's current facing --
       // Pikachu can turn around with it. Facing direction never changes the result.
+      // Refuse to classify once Quick Attack is already mid-zip (0x0ec SpecialAirHi) or in its
+      // post-zip end/helpless transition (0x0ed SpecialAirHiEnd): pikachuRecoveryOutcomes()
+      // models starting a fresh 2-zip Quick Attack from scratch, which is physically impossible
+      // once Up-B has already launched.
+      if (
+        actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI ||
+        actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END
+      )
+        return null;
       if (jumpsRemaining > 1) return null;
       // No fast-dead-rejection table anymore - see the removed fastRejectPikachuDead's git history
       // (deleted 2026-09-25): it was precomputed offline against the pre-relaxation physics (see

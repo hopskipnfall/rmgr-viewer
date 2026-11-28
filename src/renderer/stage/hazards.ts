@@ -14,9 +14,10 @@ export const WHISPY_WIND_BOX_EDGE_RIGHT = 2275.0;
 /**
  * The edge-guard zone (edgeGuard.ts isOutsideZone / recoveryZoneBoundary):
  * a player past these lines who can act again counts as recovering, which
- * opens an edge-guard situation. Per side: vertical below stage height, the
- * slanted segment, vertical again above it; the offstage side is tinted out
- * to the blast zone.
+ * opens an edge-guard situation. Per side: under the stage hull bottom, down
+ * along the cliff strip to yCliffBottom, up to yLow, the slanted diagonal, and
+ * vertical above yHigh; the offstage/below-stage region is tinted out to the
+ * blast zone.
  */
 export function drawRecoveryZone(
   ctx: CanvasRenderingContext2D,
@@ -31,20 +32,25 @@ export function drawRecoveryZone(
   for (const side of [1, -1] as const) {
     const outerX = side === 1 ? blastZone.rightX : blastZone.leftX;
     const boundary = [
-      camera.worldToScreen(side * zone.xAtLow, blastZone.bottomY),
+      camera.worldToScreen(0, zone.yBottom),
+      camera.worldToScreen(side * zone.xLedgeHalf, zone.yBottom),
+      camera.worldToScreen(side * zone.xLedgeHalf, zone.yCliffBottom),
+      camera.worldToScreen(side * zone.xAtLow, zone.yCliffBottom),
       camera.worldToScreen(side * zone.xAtLow, zone.yLow),
       camera.worldToScreen(side * zone.xAtHigh, zone.yHigh),
       camera.worldToScreen(side * zone.xAtHigh, blastZone.topY),
     ];
-    // Tint the offstage side, from the boundary out to the blast zone.
+    // Tint the offstage & below-stage side out to the blast zone.
     ctx.beginPath();
     boundary.forEach((p, i) =>
       i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y),
     );
     const outerTop = camera.worldToScreen(outerX, blastZone.topY);
     const outerBottom = camera.worldToScreen(outerX, blastZone.bottomY);
+    const centerBottom = camera.worldToScreen(0, blastZone.bottomY);
     ctx.lineTo(outerTop.x, outerTop.y);
     ctx.lineTo(outerBottom.x, outerBottom.y);
+    ctx.lineTo(centerBottom.x, centerBottom.y);
     ctx.closePath();
     ctx.fillStyle = "rgba(250, 204, 21, 0.08)";
     ctx.fill();
