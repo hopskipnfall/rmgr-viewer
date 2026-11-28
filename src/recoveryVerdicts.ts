@@ -22,15 +22,19 @@ import {
   SUPPORTED_CHARACTERS,
   ACTION_STATE_JUMP_AERIAL_F,
   ACTION_STATE_JUMP_AERIAL_B,
+  ACTION_STATE_PIKACHU_SPECIAL_AIR_HI,
+  ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END,
   LEDGE_L_X,
   LEDGE_R_X,
   type RecoveryVerdict,
 } from "./recoveryHeuristics.js";
 
+const PIKACHU_CHARACTER_IDS = new Set([0x09, 0x32]); // Pikachu (US/JP)
+
 // Characters whose simulator models Dream Land's underside wall/ceiling
 // collision (104_StagePupupuFile2.c) and is therefore valid below the original
 // diagonal zone.
-const UNDERSIDE_MODELED_CHARACTERS = new Set([0x09, 0x32]); // Pikachu (US/JP)
+const UNDERSIDE_MODELED_CHARACTERS = PIKACHU_CHARACTER_IDS;
 
 export type RecoveryVerdictEventKind = "recovery-verdict" | "jumped-verdict";
 
@@ -79,10 +83,19 @@ function isFreshDoubleJump(state: StateFrame): boolean {
  * isn't true here, so this must be excluded the same way hitstun is. */
 const ACTION_STATE_FALL_SPECIAL = 0x03a;
 
+function isPikachuCommittedQuickAttack(state: StateFrame): boolean {
+  return (
+    PIKACHU_CHARACTER_IDS.has(state.characterId) &&
+    (state.actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI ||
+      state.actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END)
+  );
+}
+
 function isNonActionableForRecovery(state: StateFrame): boolean {
   return (
     isHitstunState(state.actionStateId, state.hitstunCounter) ||
     state.actionStateId === ACTION_STATE_FALL_SPECIAL ||
+    isPikachuCommittedQuickAttack(state) ||
     DEAD_OR_RESPAWNING_STATES.has(state.actionStateId)
   );
 }

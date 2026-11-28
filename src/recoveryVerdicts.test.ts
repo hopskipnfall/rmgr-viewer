@@ -212,4 +212,70 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
       verdict: "dead",
     });
   });
+
+  it("excludes Pikachu SpecialAirHi (0x0ec) and SpecialAirHiEnd (0x0ed) from triggering fresh Quick Attack verdicts", () => {
+    for (const charId of [CHAR_PIKACHU, 0x32] as const) {
+      for (const qaState of [0x0ec, 0x0ed] as const) {
+        // Pikachu crosses past y = -1072 under the hull corner already mid-zip / post-zip
+        // with no jumps left and falls into FallSpecial: must not emit a reaches-stage span.
+        const frames: Frame[] = [
+          makeFrame(0, ONSTAGE, {
+            characterId: charId,
+            state: qaState,
+            x: -2283,
+            y: -1050,
+            vx: 8.4,
+            vy: -52,
+          }),
+          makeFrame(1, ONSTAGE, {
+            characterId: charId,
+            state: qaState,
+            x: -2283,
+            y: -1094,
+            vx: 8.4,
+            vy: -52,
+          }),
+          makeFrame(2, ONSTAGE, {
+            characterId: charId,
+            state: 0x03a, // FallSpecial
+            x: -2275,
+            y: -1146,
+            vx: 8.4,
+            vy: -52,
+          }),
+        ];
+        expect(computeRecoveryVerdictSpans(makeReplay(charId, frames))).toEqual(
+          [],
+        );
+      }
+    }
+
+    // Exiting hitstun directly into SpecialAirHiStart (0x0eb, windup before zip 1) still
+    // computes a valid verdict because both zips remain available.
+    const windupFrames: Frame[] = [
+      makeFrame(0, ONSTAGE, {
+        characterId: CHAR_PIKACHU,
+        state: ACTION_STATE_HITSTUN,
+        x: 0,
+        y: -2450,
+        hitstun: 5,
+      }),
+      makeFrame(1, ONSTAGE, {
+        characterId: CHAR_PIKACHU,
+        state: 0x0eb, // SpecialAirHiStart
+        x: 0,
+        y: -2500,
+        hitstun: 0,
+      }),
+    ];
+    const windupSpans = computeRecoveryVerdictSpans(
+      makeReplay(CHAR_PIKACHU, windupFrames),
+    );
+    expect(windupSpans).toHaveLength(1);
+    expect(windupSpans[0]).toMatchObject({
+      port: 1,
+      kind: "recovery-verdict",
+      verdict: "dead-if-ledge-occupied",
+    });
+  });
 });

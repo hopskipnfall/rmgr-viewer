@@ -1139,4 +1139,13 @@ describe("Pikachu: Dream Land underside hull collision", () => {
       "reaches-stage",
     );
   });
+
+  it("returns null once Quick Attack is already mid-zip (0x0ec) or ending (0x0ed) for both US and JP Pikachu", () => {
+    for (const charId of [CHAR_PIKACHU, 0x32] as const) {
+      // Exact helpless falling state under Dream Land's hull corner: Up-B is already spent,
+      // so classify() must not simulate a fresh 2-zip Quick Attack to "reaches-stage".
+      expect(classify(charId, -2283, -1094, 8.4, -52, 0, 0x0ed, 1)).toBeNull();
+      expect(classify(charId, -2283, -1094, 8.4, -52, 0, 0x0ec, 1)).toBeNull();
+    }
+  });
 });

@@ -3529,6 +3529,8 @@ export const SUPPORTED_CHARACTERS = new Set([
 
 export const ACTION_STATE_JUMP_AERIAL_F = 0x018;
 export const ACTION_STATE_JUMP_AERIAL_B = 0x019;
+export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI = 0x0ec;
+export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END = 0x0ed;
 
 // Fast dead-rejection for Pikachu (a precomputed offline boundary table) was removed
 // 2026-09-25: it was built against the pre-relaxation physics (see checkLandsOnMainFloor's own
@@ -3576,6 +3578,15 @@ function classifyImpl(
     case CHAR_PIKACHU_JP:
       // Quick Attack's aim is a free choice, independent of the character's current facing --
       // Pikachu can turn around with it. Facing direction never changes the result.
+      // Refuse to classify once Quick Attack is already mid-zip (0x0ec SpecialAirHi) or in its
+      // post-zip end/helpless transition (0x0ed SpecialAirHiEnd): pikachuRecoveryOutcomes()
+      // models starting a fresh 2-zip Quick Attack from scratch, which is physically impossible
+      // once Up-B has already launched.
+      if (
+        actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI ||
+        actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END
+      )
+        return null;
       if (jumpsRemaining > 1) return null;
       // No fast-dead-rejection table anymore - see the removed fastRejectPikachuDead's git history
       // (deleted 2026-09-25): it was precomputed offline against the pre-relaxation physics (see
