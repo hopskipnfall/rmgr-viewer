@@ -1,63 +1,14 @@
-import { getSeatedPorts, type PortIndex, type Replay } from "@rmg-k/rmgr";
+import {
+  getSeatedPorts,
+  isCaptureState,
+  isDeadOrRespawningState,
+  isLedgeGrabState,
+  isLedgeState,
+  type PortIndex,
+  type Replay,
+} from "@rmg-k/rmgr";
 import { isHitstunState, isOutsideZone } from "./edgeGuard.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
-
-/** Ledge catch/wait states that initiate a ledge situation. */
-const LEDGE_GRAB_STATES = new Set([0x054, 0x055]); // CliffCatch, CliffWait
-
-/**
- * All ledge action animation states in Smash 64 (both <100% and >=100% versions
- * of climb, attack, and roll). The character is not actionable while in these states.
- */
-export const LEDGE_ACTION_STATES = new Set([
-  0x054, // CliffCatch
-  0x055, // CliffWait
-  0x056, // CliffQuick (Climb 1 <100%)
-  0x057, // CliffClimbQuick2
-  0x058, // CliffClimbQuick3
-  0x059, // CliffSlow (Climb 1 >=100%)
-  0x05a, // CliffClimbSlow2
-  0x05b, // CliffClimbSlow3
-  0x05c, // CliffAttackQuick (Attack 1 <100%)
-  0x05d, // CliffAttackQuick2
-  0x05e, // CliffAttackSlow (Attack 1 >=100%)
-  0x05f, // CliffAttackSlow2
-  0x060, // CliffEscapeQuick (Roll 1 <100%)
-  0x061, // CliffEscapeQuick2
-  0x062, // CliffEscapeSlow (Roll 1 >=100%)
-  0x063, // CliffEscapeSlow2
-]);
-
-/**
- * Action states where the player is captured/held/thrown by a grab - the
- * full contiguous 0xab-0xbc range, matching edgeGuard.ts's/neutralHits.ts's
- * CAPTURE_STATES. See combos.ts's own CAPTURE_STATES comment for the
- * 2026-09-20 bug this range gap caused elsewhere.
- */
-const CAPTURE_STATES = new Set([
-  0x0ab, // CapturePulled
-  0x0ac, // CaptureWait
-  0x0ad, // CaptureDamage
-  0x0ae,
-  0x0af,
-  0x0b0, // Yoshi egg lay capture
-  0x0b1,
-  0x0b2,
-  0x0b3, // CaptureFalconDive (Captain Falcon & J Falcon Up-B grab)
-  0x0b4,
-  0x0b5,
-  0x0b6, // CaptureCargo / CommandGrabHold
-  0x0b7,
-  0x0b8,
-  0x0b9, // CapturePulled / ThrowTransition
-  0x0ba, // DamageThrown / Thrown
-  0x0bb,
-  0x0bc,
-]);
-
-const DEAD_OR_RESPAWNING_STATES = new Set([
-  0x000, 0x001, 0x002, 0x003, 0x004, 0x005, 0x007, 0x008, 0x009,
-]);
 
 /** Number of consecutive safe grounded frames required on stage to count as a successful getup. */
 const LEDGE_GETUP_GROUNDED_FRAMES = 30;
@@ -165,7 +116,7 @@ export function buildRecoveryMap(
         situation = null;
         continue;
       }
-      if (LEDGE_ACTION_STATES.has(recPost.actionStateId)) {
+      if (isLedgeState(recPost.actionStateId)) {
         situation = null;
         continue;
       }
@@ -185,8 +136,8 @@ export function buildRecoveryMap(
     }
 
     if (
-      DEAD_OR_RESPAWNING_STATES.has(postA.actionStateId) ||
-      DEAD_OR_RESPAWNING_STATES.has(postB.actionStateId)
+      isDeadOrRespawningState(postA.actionStateId) ||
+      isDeadOrRespawningState(postB.actionStateId)
     ) {
       continue;
     }
@@ -282,11 +233,9 @@ export function computeLedgeTrapEvents(replay: Replay): LedgeTrapEvent[] {
       const trapPost = trapPort === portA ? postA : postB;
       const ledgeInHitstun = ledgePort === portA ? aInHitstun : bInHitstun;
       const trapInHitstun = trapPort === portA ? aInHitstun : bInHitstun;
-      const ledgeInCapture = CAPTURE_STATES.has(ledgePost.actionStateId);
-      const trapInCapture = CAPTURE_STATES.has(trapPost.actionStateId);
-      const ledgeInLedgeAction = LEDGE_ACTION_STATES.has(
-        ledgePost.actionStateId,
-      );
+      const ledgeInCapture = isCaptureState(ledgePost.actionStateId);
+      const trapInCapture = isCaptureState(trapPost.actionStateId);
+      const ledgeInLedgeAction = isLedgeState(ledgePost.actionStateId);
 
       // 1. Stock loss by ledge player -> failure
       if (ledgePost.stocksRemaining < situation.ledgeStocksAtEntry) {
@@ -387,14 +336,14 @@ export function computeLedgeTrapEvents(replay: Replay): LedgeTrapEvent[] {
     }
 
     if (
-      DEAD_OR_RESPAWNING_STATES.has(postA.actionStateId) ||
-      DEAD_OR_RESPAWNING_STATES.has(postB.actionStateId)
+      isDeadOrRespawningState(postA.actionStateId) ||
+      isDeadOrRespawningState(postB.actionStateId)
     ) {
       continue;
     }
 
-    const aOnLedge = LEDGE_GRAB_STATES.has(postA.actionStateId);
-    const bOnLedge = LEDGE_GRAB_STATES.has(postB.actionStateId);
+    const aOnLedge = isLedgeGrabState(postA.actionStateId);
+    const bOnLedge = isLedgeGrabState(postB.actionStateId);
 
     if (!aOnLedge && !bOnLedge) continue;
 

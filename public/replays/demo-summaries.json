@@ -1,5 +1,5 @@
 {
-  "analysisVersion": 10,
+  "analysisVersion": 11,
   "games": [
     {
       "id": "g_mt9qi5yw_4sx",
@@ -47,15 +47,15 @@
           "openingsWon": 8,
           "openingsLost": 6,
           "openingsWonByReason": {
-            "whiff-punish": 4,
+            "whiff-punish": 3,
             "landing-lag": 2,
-            "reversal": 2
+            "reversal": 3
           },
           "openingsLostByReason": {
-            "whiff-punish": 3,
+            "whiff-punish": 2,
             "reversal": 1,
             "unknown": 1,
-            "landing-lag": 1
+            "landing-lag": 2
           },
           "damageDealtOnOpenings": 411,
           "damageLeakOnOpenings": 0,
@@ -82,18 +82,18 @@
           "openingsWon": 6,
           "openingsLost": 8,
           "openingsWonByReason": {
-            "whiff-punish": 3,
+            "whiff-punish": 2,
             "reversal": 1,
             "unknown": 1,
-            "landing-lag": 1
+            "landing-lag": 2
           },
           "openingsLostByReason": {
-            "whiff-punish": 4,
+            "whiff-punish": 3,
             "landing-lag": 2,
-            "reversal": 2
+            "reversal": 3
           },
           "damageDealtOnOpenings": 127,
-          "damageLeakOnOpenings": 30,
+          "damageLeakOnOpenings": 47,
           "openingsConvertedToKill": 1,
           "microStats": {}
         }
@@ -150,19 +150,19 @@
             }
           ],
           "openingsWon": 13,
-          "openingsLost": 17,
+          "openingsLost": 15,
           "openingsWonByReason": {
             "landing-lag": 2,
-            "whiff-punish": 6,
+            "whiff-punish": 5,
             "jump-punish": 2,
-            "reversal": 3
+            "reversal": 4
           },
           "openingsLostByReason": {
             "landing-lag": 2,
             "whiff-punish": 4,
-            "jump-punish": 2,
             "reversal": 6,
-            "standing-hit": 3
+            "standing-hit": 2,
+            "jump-punish": 1
           },
           "damageDealtOnOpenings": 289,
           "damageLeakOnOpenings": 74,
@@ -183,27 +183,27 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
-          "neutralHitsLanded": 17,
+          "neutralHitsLanded": 15,
           "stocksTaken": 3,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 17,
+          "openingsWon": 15,
           "openingsLost": 13,
           "openingsWonByReason": {
             "landing-lag": 2,
             "whiff-punish": 4,
-            "jump-punish": 2,
             "reversal": 6,
-            "standing-hit": 3
+            "standing-hit": 2,
+            "jump-punish": 1
           },
           "openingsLostByReason": {
             "landing-lag": 2,
-            "whiff-punish": 6,
+            "whiff-punish": 5,
             "jump-punish": 2,
-            "reversal": 3
+            "reversal": 4
           },
           "damageDealtOnOpenings": 454,
-          "damageLeakOnOpenings": 24,
+          "damageLeakOnOpenings": 42,
           "openingsConvertedToKill": 4,
           "microStats": {}
         }
@@ -254,20 +254,19 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 12,
-          "openingsLost": 15,
+          "openingsLost": 14,
           "openingsWonByReason": {
             "jump-punish": 1,
             "reversal": 7,
             "whiff-punish": 4
           },
           "openingsLostByReason": {
-            "reversal": 7,
-            "shield-pressure": 1,
+            "reversal": 8,
             "landing-lag": 4,
-            "whiff-punish": 3
+            "whiff-punish": 2
           },
           "damageDealtOnOpenings": 270,
-          "damageLeakOnOpenings": 56,
+          "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 3,
           "microStats": {
             "smash-forward": 1,
@@ -286,7 +285,7 @@
           "ledgeTrapSuccesses": 3,
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 2,
-          "neutralHitsLanded": 15,
+          "neutralHitsLanded": 14,
           "stocksTaken": 3,
           "killCombos": 2,
           "combosList": [
@@ -301,13 +300,12 @@
               "endDamage": 124
             }
           ],
-          "openingsWon": 15,
+          "openingsWon": 14,
           "openingsLost": 12,
           "openingsWonByReason": {
-            "reversal": 7,
-            "shield-pressure": 1,
+            "reversal": 8,
             "landing-lag": 4,
-            "whiff-punish": 3
+            "whiff-punish": 2
           },
           "openingsLostByReason": {
             "jump-punish": 1,
@@ -368,15 +366,15 @@
           "openingsWon": 8,
           "openingsLost": 11,
           "openingsWonByReason": {
-            "whiff-punish": 5,
-            "reversal": 1,
+            "whiff-punish": 4,
+            "reversal": 2,
             "jump-punish": 1,
             "landing-lag": 1
           },
           "openingsLostByReason": {
             "reversal": 3,
-            "whiff-punish": 3,
-            "landing-lag": 2,
+            "whiff-punish": 2,
+            "landing-lag": 3,
             "jump-punish": 2,
             "unknown": 1
           },
@@ -406,19 +404,19 @@
           "openingsLost": 8,
           "openingsWonByReason": {
             "reversal": 3,
-            "whiff-punish": 3,
-            "landing-lag": 2,
+            "whiff-punish": 2,
+            "landing-lag": 3,
             "jump-punish": 2,
             "unknown": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 5,
-            "reversal": 1,
+            "whiff-punish": 4,
+            "reversal": 2,
             "jump-punish": 1,
             "landing-lag": 1
           },
           "damageDealtOnOpenings": 322,
-          "damageLeakOnOpenings": 33,
+          "damageLeakOnOpenings": 44,
           "openingsConvertedToKill": 4,
           "microStats": {}
         }
@@ -464,25 +462,24 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 2,
-          "neutralHitsLanded": 15,
+          "neutralHitsLanded": 14,
           "stocksTaken": 3,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 15,
+          "openingsWon": 14,
           "openingsLost": 10,
           "openingsWonByReason": {
-            "whiff-punish": 8,
+            "whiff-punish": 5,
+            "landing-lag": 3,
+            "reversal": 4,
             "standing-hit": 1,
-            "reversal": 3,
-            "landing-lag": 1,
-            "unknown": 2
+            "unknown": 1
           },
           "openingsLostByReason": {
             "whiff-punish": 4,
             "reversal": 2,
-            "unknown": 1,
-            "jump-punish": 2,
-            "landing-lag": 1
+            "landing-lag": 3,
+            "jump-punish": 1
           },
           "damageDealtOnOpenings": 358,
           "damageLeakOnOpenings": 28,
@@ -508,23 +505,22 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 10,
-          "openingsLost": 15,
+          "openingsLost": 14,
           "openingsWonByReason": {
             "whiff-punish": 4,
             "reversal": 2,
-            "unknown": 1,
-            "jump-punish": 2,
-            "landing-lag": 1
+            "landing-lag": 3,
+            "jump-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 8,
+            "whiff-punish": 5,
+            "landing-lag": 3,
+            "reversal": 4,
             "standing-hit": 1,
-            "reversal": 3,
-            "landing-lag": 1,
-            "unknown": 2
+            "unknown": 1
           },
           "damageDealtOnOpenings": 260,
-          "damageLeakOnOpenings": 43,
+          "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 3,
           "microStats": {
             "utilt-link": 5
@@ -572,23 +568,23 @@
           "ledgeTrapSuccesses": 1,
           "angelAvoidSituations": 2,
           "angelAvoidSuccesses": 2,
-          "neutralHitsLanded": 10,
+          "neutralHitsLanded": 9,
           "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 10,
+          "openingsWon": 9,
           "openingsLost": 5,
           "openingsWonByReason": {
-            "landing-lag": 2,
+            "landing-lag": 3,
             "reversal": 2,
             "whiff-punish": 3,
-            "standing-hit": 2,
-            "unknown": 1
+            "standing-hit": 1
           },
           "openingsLostByReason": {
             "reversal": 2,
-            "whiff-punish": 2,
-            "landing-lag": 1
+            "standing-hit": 1,
+            "landing-lag": 1,
+            "whiff-punish": 1
           },
           "damageDealtOnOpenings": 187,
           "damageLeakOnOpenings": 10,
@@ -614,18 +610,18 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 5,
-          "openingsLost": 10,
+          "openingsLost": 9,
           "openingsWonByReason": {
             "reversal": 2,
-            "whiff-punish": 2,
-            "landing-lag": 1
+            "standing-hit": 1,
+            "landing-lag": 1,
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
-            "landing-lag": 2,
+            "landing-lag": 3,
             "reversal": 2,
             "whiff-punish": 3,
-            "standing-hit": 2,
-            "unknown": 1
+            "standing-hit": 1
           },
           "damageDealtOnOpenings": 85,
           "damageLeakOnOpenings": 23,
@@ -767,18 +763,17 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
-          "neutralHitsLanded": 25,
+          "neutralHitsLanded": 24,
           "stocksTaken": 3,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 25,
+          "openingsWon": 24,
           "openingsLost": 17,
           "openingsWonByReason": {
             "reversal": 10,
             "landing-lag": 6,
             "whiff-punish": 6,
             "jump-punish": 1,
-            "unknown": 1,
             "standing-hit": 1
           },
           "openingsLostByReason": {
@@ -811,7 +806,7 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 17,
-          "openingsLost": 25,
+          "openingsLost": 24,
           "openingsWonByReason": {
             "jump-punish": 1,
             "whiff-punish": 6,
@@ -823,7 +818,6 @@
             "landing-lag": 6,
             "whiff-punish": 6,
             "jump-punish": 1,
-            "unknown": 1,
             "standing-hit": 1
           },
           "damageDealtOnOpenings": 260,
@@ -876,7 +870,7 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 2,
           "angelAvoidSuccesses": 2,
-          "neutralHitsLanded": 13,
+          "neutralHitsLanded": 9,
           "stocksTaken": 2,
           "killCombos": 1,
           "combosList": [
@@ -886,13 +880,13 @@
               "endDamage": 132
             }
           ],
-          "openingsWon": 13,
+          "openingsWon": 9,
           "openingsLost": 8,
           "openingsWonByReason": {
             "reversal": 6,
             "landing-lag": 1,
-            "whiff-punish": 3,
-            "shield-pressure": 3
+            "whiff-punish": 1,
+            "shield-pressure": 1
           },
           "openingsLostByReason": {
             "whiff-punish": 1,
@@ -921,7 +915,7 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 8,
-          "openingsLost": 13,
+          "openingsLost": 9,
           "openingsWonByReason": {
             "whiff-punish": 1,
             "reversal": 5,
@@ -931,8 +925,8 @@
           "openingsLostByReason": {
             "reversal": 6,
             "landing-lag": 1,
-            "whiff-punish": 3,
-            "shield-pressure": 3
+            "whiff-punish": 1,
+            "shield-pressure": 1
           },
           "damageDealtOnOpenings": 131,
           "damageLeakOnOpenings": 46,
@@ -1086,16 +1080,18 @@
           "openingsWon": 11,
           "openingsLost": 12,
           "openingsWonByReason": {
-            "reversal": 5,
-            "whiff-punish": 5,
+            "reversal": 6,
+            "landing-lag": 1,
+            "whiff-punish": 3,
             "standing-hit": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 3,
-            "unknown": 2,
+            "whiff-punish": 2,
+            "unknown": 1,
             "jump-punish": 3,
-            "reversal": 3,
-            "landing-lag": 1
+            "reversal": 4,
+            "landing-lag": 1,
+            "standing-hit": 1
           },
           "damageDealtOnOpenings": 319,
           "damageLeakOnOpenings": 3,
@@ -1120,19 +1116,21 @@
           "openingsWon": 12,
           "openingsLost": 11,
           "openingsWonByReason": {
-            "whiff-punish": 3,
-            "unknown": 2,
+            "whiff-punish": 2,
+            "unknown": 1,
             "jump-punish": 3,
-            "reversal": 3,
-            "landing-lag": 1
+            "reversal": 4,
+            "landing-lag": 1,
+            "standing-hit": 1
           },
           "openingsLostByReason": {
-            "reversal": 5,
-            "whiff-punish": 5,
+            "reversal": 6,
+            "landing-lag": 1,
+            "whiff-punish": 3,
             "standing-hit": 1
           },
           "damageDealtOnOpenings": 238,
-          "damageLeakOnOpenings": 54,
+          "damageLeakOnOpenings": 67,
           "openingsConvertedToKill": 2,
           "microStats": {}
         }
@@ -1278,8 +1276,8 @@
           "openingsWon": 15,
           "openingsLost": 10,
           "openingsWonByReason": {
-            "shield-pressure": 2,
-            "reversal": 4,
+            "shield-pressure": 1,
+            "reversal": 5,
             "standing-hit": 1,
             "whiff-punish": 5,
             "landing-lag": 3
@@ -1289,11 +1287,11 @@
             "unknown": 2,
             "jump-punish": 1,
             "standing-hit": 1,
-            "whiff-punish": 1
+            "landing-lag": 1
           },
-          "damageDealtOnOpenings": 251,
+          "damageDealtOnOpenings": 303,
           "damageLeakOnOpenings": 74,
-          "openingsConvertedToKill": 2,
+          "openingsConvertedToKill": 3,
           "microStats": {}
         },
         "1": {
@@ -1318,17 +1316,17 @@
             "unknown": 2,
             "jump-punish": 1,
             "standing-hit": 1,
-            "whiff-punish": 1
+            "landing-lag": 1
           },
           "openingsLostByReason": {
-            "shield-pressure": 2,
-            "reversal": 4,
+            "shield-pressure": 1,
+            "reversal": 5,
             "standing-hit": 1,
             "whiff-punish": 5,
             "landing-lag": 3
           },
           "damageDealtOnOpenings": 242,
-          "damageLeakOnOpenings": 42,
+          "damageLeakOnOpenings": 44,
           "openingsConvertedToKill": 4,
           "microStats": {
             "utilt-ness": 1
@@ -1480,13 +1478,13 @@
           "openingsWon": 19,
           "openingsLost": 9,
           "openingsWonByReason": {
-            "whiff-punish": 11,
-            "landing-lag": 6,
-            "reversal": 2
+            "whiff-punish": 10,
+            "reversal": 3,
+            "landing-lag": 6
           },
           "openingsLostByReason": {
-            "whiff-punish": 3,
-            "landing-lag": 1,
+            "landing-lag": 2,
+            "whiff-punish": 2,
             "reversal": 5
           },
           "damageDealtOnOpenings": 501,
@@ -1516,17 +1514,17 @@
           "openingsWon": 9,
           "openingsLost": 19,
           "openingsWonByReason": {
-            "whiff-punish": 3,
-            "landing-lag": 1,
+            "landing-lag": 2,
+            "whiff-punish": 2,
             "reversal": 5
           },
           "openingsLostByReason": {
-            "whiff-punish": 11,
-            "landing-lag": 6,
-            "reversal": 2
+            "whiff-punish": 10,
+            "reversal": 3,
+            "landing-lag": 6
           },
           "damageDealtOnOpenings": 181,
-          "damageLeakOnOpenings": 14,
+          "damageLeakOnOpenings": 17,
           "openingsConvertedToKill": 1,
           "microStats": {
             "smash-forward": 1
@@ -1574,15 +1572,15 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
-          "neutralHitsLanded": 12,
+          "neutralHitsLanded": 11,
           "stocksTaken": 3,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 12,
+          "openingsWon": 11,
           "openingsLost": 7,
           "openingsWonByReason": {
             "reversal": 2,
-            "whiff-punish": 8,
+            "whiff-punish": 7,
             "landing-lag": 1,
             "standing-hit": 1
           },
@@ -1614,7 +1612,7 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 7,
-          "openingsLost": 12,
+          "openingsLost": 11,
           "openingsWonByReason": {
             "landing-lag": 2,
             "whiff-punish": 1,
@@ -1622,7 +1620,7 @@
           },
           "openingsLostByReason": {
             "reversal": 2,
-            "whiff-punish": 8,
+            "whiff-punish": 7,
             "landing-lag": 1,
             "standing-hit": 1
           },
@@ -1764,7 +1762,7 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 2,
-          "neutralHitsLanded": 14,
+          "neutralHitsLanded": 13,
           "stocksTaken": 3,
           "killCombos": 2,
           "combosList": [
@@ -1779,22 +1777,21 @@
               "endDamage": 83
             }
           ],
-          "openingsWon": 14,
+          "openingsWon": 13,
           "openingsLost": 14,
           "openingsWonByReason": {
-            "whiff-punish": 4,
-            "reversal": 6,
-            "shield-pressure": 1,
+            "whiff-punish": 3,
+            "reversal": 7,
             "landing-lag": 2,
             "standing-hit": 1
           },
           "openingsLostByReason": {
             "unknown": 1,
-            "reversal": 5,
+            "reversal": 6,
             "standing-hit": 1,
             "whiff-punish": 2,
             "landing-lag": 2,
-            "shield-pressure": 2,
+            "shield-pressure": 1,
             "jump-punish": 1
           },
           "damageDealtOnOpenings": 403,
@@ -1820,25 +1817,24 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 14,
-          "openingsLost": 14,
+          "openingsLost": 13,
           "openingsWonByReason": {
             "unknown": 1,
-            "reversal": 5,
+            "reversal": 6,
             "standing-hit": 1,
             "whiff-punish": 2,
             "landing-lag": 2,
-            "shield-pressure": 2,
+            "shield-pressure": 1,
             "jump-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 4,
-            "reversal": 6,
-            "shield-pressure": 1,
+            "whiff-punish": 3,
+            "reversal": 7,
             "landing-lag": 2,
             "standing-hit": 1
           },
           "damageDealtOnOpenings": 279,
-          "damageLeakOnOpenings": 59,
+          "damageLeakOnOpenings": 69,
           "openingsConvertedToKill": 2,
           "microStats": {
             "smash-down": 1
@@ -1894,9 +1890,8 @@
           "openingsLost": 4,
           "openingsWonByReason": {
             "reversal": 3,
-            "unknown": 1,
-            "whiff-punish": 3,
-            "standing-hit": 1
+            "standing-hit": 2,
+            "whiff-punish": 3
           },
           "openingsLostByReason": {
             "whiff-punish": 2,
@@ -1932,9 +1927,8 @@
           },
           "openingsLostByReason": {
             "reversal": 3,
-            "unknown": 1,
-            "whiff-punish": 3,
-            "standing-hit": 1
+            "standing-hit": 2,
+            "whiff-punish": 3
           },
           "damageDealtOnOpenings": 84,
           "damageLeakOnOpenings": 48,
@@ -2003,7 +1997,7 @@
           },
           "openingsLostByReason": {
             "unknown": 1,
-            "shield-pressure": 1
+            "reversal": 1
           },
           "damageDealtOnOpenings": 125,
           "damageLeakOnOpenings": 0,
@@ -2031,7 +2025,7 @@
           "openingsLost": 2,
           "openingsWonByReason": {
             "unknown": 1,
-            "shield-pressure": 1
+            "reversal": 1
           },
           "openingsLostByReason": {
             "landing-lag": 1,
@@ -2092,11 +2086,12 @@
           "openingsLost": 15,
           "openingsWonByReason": {
             "reversal": 13,
-            "whiff-punish": 3,
+            "landing-lag": 1,
+            "whiff-punish": 2,
             "unknown": 1
           },
           "openingsLostByReason": {
-            "unknown": 1,
+            "standing-hit": 1,
             "reversal": 11,
             "whiff-punish": 3
           },
@@ -2125,13 +2120,14 @@
           "openingsWon": 15,
           "openingsLost": 17,
           "openingsWonByReason": {
-            "unknown": 1,
+            "standing-hit": 1,
             "reversal": 11,
             "whiff-punish": 3
           },
           "openingsLostByReason": {
             "reversal": 13,
-            "whiff-punish": 3,
+            "landing-lag": 1,
+            "whiff-punish": 2,
             "unknown": 1
           },
           "damageDealtOnOpenings": 347,
@@ -2181,26 +2177,27 @@
           "ledgeTrapSuccesses": 1,
           "angelAvoidSituations": 2,
           "angelAvoidSuccesses": 2,
-          "neutralHitsLanded": 14,
+          "neutralHitsLanded": 13,
           "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 14,
+          "openingsWon": 13,
           "openingsLost": 11,
           "openingsWonByReason": {
-            "whiff-punish": 8,
+            "whiff-punish": 6,
             "reversal": 5,
+            "landing-lag": 1,
             "unknown": 1
           },
           "openingsLostByReason": {
-            "unknown": 1,
-            "whiff-punish": 3,
-            "reversal": 4,
+            "standing-hit": 1,
+            "whiff-punish": 2,
+            "reversal": 5,
             "jump-punish": 1,
             "landing-lag": 2
           },
           "damageDealtOnOpenings": 279,
-          "damageLeakOnOpenings": 33,
+          "damageLeakOnOpenings": 45,
           "openingsConvertedToKill": 2,
           "microStats": {
             "smash-up": 1,
@@ -2223,17 +2220,18 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 11,
-          "openingsLost": 14,
+          "openingsLost": 13,
           "openingsWonByReason": {
-            "unknown": 1,
-            "whiff-punish": 3,
-            "reversal": 4,
+            "standing-hit": 1,
+            "whiff-punish": 2,
+            "reversal": 5,
             "jump-punish": 1,
             "landing-lag": 2
           },
           "openingsLostByReason": {
-            "whiff-punish": 8,
+            "whiff-punish": 6,
             "reversal": 5,
+            "landing-lag": 1,
             "unknown": 1
           },
           "damageDealtOnOpenings": 199,
@@ -2288,19 +2286,21 @@
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 8,
-          "openingsLost": 9,
+          "openingsLost": 8,
           "openingsWonByReason": {
-            "whiff-punish": 6,
+            "landing-lag": 3,
+            "jump-punish": 1,
+            "whiff-punish": 2,
             "reversal": 2
           },
           "openingsLostByReason": {
             "unknown": 1,
-            "reversal": 3,
-            "shield-pressure": 2,
-            "whiff-punish": 3
+            "reversal": 4,
+            "shield-pressure": 1,
+            "whiff-punish": 2
           },
           "damageDealtOnOpenings": 154,
-          "damageLeakOnOpenings": 35,
+          "damageLeakOnOpenings": 50,
           "openingsConvertedToKill": 2,
           "microStats": {}
         },
@@ -2315,20 +2315,22 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 2,
           "angelAvoidSuccesses": 0,
-          "neutralHitsLanded": 9,
+          "neutralHitsLanded": 8,
           "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 9,
+          "openingsWon": 8,
           "openingsLost": 8,
           "openingsWonByReason": {
             "unknown": 1,
-            "reversal": 3,
-            "shield-pressure": 2,
-            "whiff-punish": 3
+            "reversal": 4,
+            "shield-pressure": 1,
+            "whiff-punish": 2
           },
           "openingsLostByReason": {
-            "whiff-punish": 6,
+            "landing-lag": 3,
+            "jump-punish": 1,
+            "whiff-punish": 2,
             "reversal": 2
           },
           "damageDealtOnOpenings": 245,

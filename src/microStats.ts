@@ -1,6 +1,7 @@
 import {
   ActionStateId,
   getSeatedPorts,
+  isCaptureState,
   isLinkCharacter,
   isNessCharacter,
   isPikachuCharacter,
@@ -9,7 +10,6 @@ import {
   type Replay,
 } from "@rmg-k/rmgr";
 import { isHitstunState } from "./edgeGuard.js";
-import { CAPTURE_STATES } from "./combos.js";
 
 /**
  * Granular/secondary stats: tracked per game so trends are visible over time, but not surfaced
@@ -131,7 +131,7 @@ function isPunishedFrom(
     if (!state) continue;
     if (
       isHitstunState(state.actionStateId, state.hitstunCounter ?? 0) ||
-      CAPTURE_STATES.has(state.actionStateId)
+      isCaptureState(state.actionStateId)
     ) {
       return true;
     }

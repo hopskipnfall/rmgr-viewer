@@ -279,31 +279,33 @@ describe("isFalconCharacter", () => {
 
 describe("getFalconSpecialType", () => {
   it("classifies Falcon Punch correctly", () => {
-    expect(getFalconSpecialType(0x07, 0x0e5)).toBe("punch");
-    expect(getFalconSpecialType(0x07, 0x0e6)).toBe("punch");
-    expect(getFalconSpecialType(0x28, 0x0e5)).toBe("punch");
+    expect(getFalconSpecialType(0x07, 0x0e4)).toBe("punch"); // SpecialN
+    expect(getFalconSpecialType(0x07, 0x0e5)).toBe("punch"); // SpecialAirN
+    expect(getFalconSpecialType(0x28, 0x0e4)).toBe("punch"); // Falcon JP
   });
 
   it("classifies Falcon Dive states correctly", () => {
-    expect(getFalconSpecialType(0x07, 0x0e8)).toBe("dive_reach");
-    expect(getFalconSpecialType(0x07, 0x0ea)).toBe("dive_catch");
-    expect(getFalconSpecialType(0x07, 0x0ee)).toBe("dive_explosion");
-    expect(getFalconSpecialType(0x28, 0x0ea)).toBe("dive_catch");
+    expect(getFalconSpecialType(0x07, 0x0eb)).toBe("dive_reach"); // SpecialHi
+    expect(getFalconSpecialType(0x07, 0x0ee)).toBe("dive_reach"); // SpecialAirHi
+    expect(getFalconSpecialType(0x07, 0x0ec)).toBe("dive_catch"); // SpecialHiCatch
+    expect(getFalconSpecialType(0x07, 0x0ed)).toBe("dive_explosion"); // SpecialHiRelease
+    expect(getFalconSpecialType(0x28, 0x0ec)).toBe("dive_catch");
   });
 
   it("classifies Falcon Kick states correctly", () => {
-    expect(getFalconSpecialType(0x07, 0x0e9)).toBe("kick_air");
-    expect(getFalconSpecialType(0x07, 0x0eb)).toBe("kick");
-    expect(getFalconSpecialType(0x07, 0x0ec)).toBe("kick");
-    expect(getFalconSpecialType(0x07, 0x0ed)).toBe("kick_end");
+    expect(getFalconSpecialType(0x07, 0x0e6)).toBe("kick"); // SpecialLwStart
+    expect(getFalconSpecialType(0x07, 0x0e7)).toBe("kick"); // SpecialLwEndAir
+    expect(getFalconSpecialType(0x07, 0x0e8)).toBe("kick_end"); // SpecialLwEnd
+    expect(getFalconSpecialType(0x07, 0x0e9)).toBe("kick_air"); // SpecialAirLw
+    expect(getFalconSpecialType(0x07, 0x0ea)).toBe("kick_end"); // SpecialAirLwEnd
     expect(getFalconSpecialType(0x28, 0x0e9)).toBe("kick_air");
-    expect(getFalconSpecialType(0x28, 0x0eb)).toBe("kick");
+    expect(getFalconSpecialType(0x28, 0x0e6)).toBe("kick");
   });
 
   it("returns null for non-special states or non-Falcon characters", () => {
     expect(getFalconSpecialType(0x07, 0x00a)).toBeNull(); // Idle
     expect(getFalconSpecialType(0x07, 0x0d2)).toBeNull(); // Fair
-    expect(getFalconSpecialType(0x00, 0x0e5)).toBeNull(); // Mario in 0xe5
+    expect(getFalconSpecialType(0x00, 0x0e4)).toBeNull(); // Mario in 0xe4
   });
 });
 
@@ -324,6 +326,9 @@ describe("isPikachuCharacter", () => {
 
 describe("getPikachuSpecialType", () => {
   it("returns null for Thunder (Down-B) states as they are handled by real weapon markers", () => {
+    expect(getPikachuSpecialType(0x09, 0x0e0)).toBeNull();
+    expect(getPikachuSpecialType(0x09, 0x0e1)).toBeNull();
+    expect(getPikachuSpecialType(0x09, 0x0e2)).toBeNull();
     expect(getPikachuSpecialType(0x09, 0x0e3)).toBeNull();
     expect(getPikachuSpecialType(0x09, 0x0e4)).toBeNull();
     expect(getPikachuSpecialType(0x09, 0x0e5)).toBeNull();
@@ -333,12 +338,12 @@ describe("getPikachuSpecialType", () => {
   });
 
   it("classifies Quick Attack (Up-B) correctly", () => {
-    expect(getPikachuSpecialType(0x09, 0x0e8)).toBe("quick_attack");
-    expect(getPikachuSpecialType(0x09, 0x0eb)).toBe("quick_attack");
-    expect(getPikachuSpecialType(0x09, 0x0ec)).toBe("quick_attack_zip");
-    expect(getPikachuSpecialType(0x09, 0x0ed)).toBe("quick_attack_zip");
-    expect(getPikachuSpecialType(0x09, 0x0e9)).toBe("quick_attack");
-    expect(getPikachuSpecialType(0x09, 0x0ea)).toBe("quick_attack");
+    expect(getPikachuSpecialType(0x09, 0x0e8)).toBe("quick_attack"); // SpecialHiStart
+    expect(getPikachuSpecialType(0x09, 0x0e9)).toBe("quick_attack_zip"); // SpecialHi
+    expect(getPikachuSpecialType(0x09, 0x0ea)).toBe("quick_attack"); // SpecialHiEnd
+    expect(getPikachuSpecialType(0x09, 0x0eb)).toBe("quick_attack"); // SpecialAirHiStart
+    expect(getPikachuSpecialType(0x09, 0x0ec)).toBe("quick_attack_zip"); // SpecialAirHi
+    expect(getPikachuSpecialType(0x09, 0x0ed)).toBe("quick_attack"); // SpecialAirHiEnd
   });
 
   it("returns null for Thunder Jolt (Neutral-B) states as they are handled by real weapon markers", () => {
@@ -358,12 +363,12 @@ describe("getPikachuSpecialType", () => {
 
 describe("isQuickAttackState", () => {
   it("identifies all Quick Attack phases correctly", () => {
-    expect(isQuickAttackState(0x0e8)).toBe(true); // Ground QA Startup
-    expect(isQuickAttackState(0x0eb)).toBe(true); // Air QA Startup
-    expect(isQuickAttackState(0x0ec)).toBe(true); // Zip 1
-    expect(isQuickAttackState(0x0ed)).toBe(true); // Zip 2
-    expect(isQuickAttackState(0x0e9)).toBe(true); // QA End / Landing
-    expect(isQuickAttackState(0x0ea)).toBe(true); // QA Landing
+    expect(isQuickAttackState(0x0e8)).toBe(true); // SpecialHiStart
+    expect(isQuickAttackState(0x0e9)).toBe(true); // SpecialHi (ground zip)
+    expect(isQuickAttackState(0x0ea)).toBe(true); // SpecialHiEnd (ground landing)
+    expect(isQuickAttackState(0x0eb)).toBe(true); // SpecialAirHiStart
+    expect(isQuickAttackState(0x0ec)).toBe(true); // SpecialAirHi (air zip)
+    expect(isQuickAttackState(0x0ed)).toBe(true); // SpecialAirHiEnd
   });
 
   it("returns false for non-Quick-Attack states", () => {
@@ -404,7 +409,7 @@ describe("extractAllQuickAttackPaths", () => {
             { state: { actionStateId: 0x0a, positionX: 0, positionY: 0 } },
           ],
         },
-        // Frame 1-3: Quick Attack 1 (Startup -> Zip 1 -> End)
+        // Frame 1-3: Quick Attack 1 (SpecialHiStart -> SpecialHi zip -> SpecialHiEnd)
         {
           frame: 1,
           ports: [
@@ -414,13 +419,13 @@ describe("extractAllQuickAttackPaths", () => {
         {
           frame: 2,
           ports: [
-            { state: { actionStateId: 0x0ec, positionX: 100, positionY: 50 } },
+            { state: { actionStateId: 0x0e9, positionX: 100, positionY: 50 } },
           ],
         },
         {
           frame: 3,
           ports: [
-            { state: { actionStateId: 0x0e9, positionX: 150, positionY: 50 } },
+            { state: { actionStateId: 0x0ea, positionX: 150, positionY: 50 } },
           ],
         },
         // Frame 4: Landed / Idle
@@ -430,7 +435,7 @@ describe("extractAllQuickAttackPaths", () => {
             { state: { actionStateId: 0x0a, positionX: 150, positionY: 0 } },
           ],
         },
-        // Frame 5-8: Quick Attack 2 (Startup -> Zip 1 -> Zip 2 -> End)
+        // Frame 5-9: Quick Attack 2 (Start -> Air Zip 1 -> Air End -> Air Zip 2 -> Air End)
         {
           frame: 5,
           ports: [
@@ -451,7 +456,7 @@ describe("extractAllQuickAttackPaths", () => {
           frame: 7,
           ports: [
             {
-              state: { actionStateId: 0x0ed, positionX: 400, positionY: 250 },
+              state: { actionStateId: 0x0ed, positionX: 350, positionY: 220 },
             },
           ],
         },
@@ -459,7 +464,15 @@ describe("extractAllQuickAttackPaths", () => {
           frame: 8,
           ports: [
             {
-              state: { actionStateId: 0x0ea, positionX: 450, positionY: 250 },
+              state: { actionStateId: 0x0ec, positionX: 400, positionY: 250 },
+            },
+          ],
+        },
+        {
+          frame: 9,
+          ports: [
+            {
+              state: { actionStateId: 0x0ed, positionX: 450, positionY: 250 },
             },
           ],
         },
@@ -477,9 +490,9 @@ describe("extractAllQuickAttackPaths", () => {
 
     expect(paths[1]?.index).toBe(2);
     expect(paths[1]?.startFrame).toBe(5);
-    expect(paths[1]?.endFrame).toBe(8);
+    expect(paths[1]?.endFrame).toBe(9);
     expect(paths[1]?.zipCount).toBe(2);
-    expect(paths[1]?.points.length).toBe(4);
+    expect(paths[1]?.points.length).toBe(5);
   });
 
   it("filters Quick Attacks to only those during recovery situations by default", () => {
@@ -732,17 +745,23 @@ describe("isRollState", () => {
     expect(isRollState(0x09d)).toBe(true); // RollB
     expect(isRollState(0x049)).toBe(true); // TechF
     expect(isRollState(0x04a)).toBe(true); // TechB
-    expect(isRollState(0x047)).toBe(true); // DownForwardD
-    expect(isRollState(0x048)).toBe(true); // DownBackD
-    expect(isRollState(0x04b)).toBe(true); // DownForwardU
-    expect(isRollState(0x04c)).toBe(true); // DownBackU
-    expect(isRollState(0x058)).toBe(true); // CliffRollQuick
-    expect(isRollState(0x05b)).toBe(true); // CliffRollSlow
+    expect(isRollState(0x04b)).toBe(true); // DownForwardD
+    expect(isRollState(0x04c)).toBe(true); // DownForwardU
+    expect(isRollState(0x04d)).toBe(true); // DownBackD
+    expect(isRollState(0x04e)).toBe(true); // DownBackU
+    expect(isRollState(0x060)).toBe(true); // CliffEscapeQuick
+    expect(isRollState(0x061)).toBe(true); // CliffEscapeQuick2
+    expect(isRollState(0x062)).toBe(true); // CliffEscapeSlow
+    expect(isRollState(0x063)).toBe(true); // CliffEscapeSlow2
   });
 
   it("returns false for non-roll action states", () => {
     expect(isRollState(0x00a)).toBe(false); // Idle
     expect(isRollState(0x00f)).toBe(false); // Dash
+    expect(isRollState(0x047)).toBe(false); // DownStandD
+    expect(isRollState(0x048)).toBe(false); // DownStandU
+    expect(isRollState(0x058)).toBe(false); // CliffClimbQuick3
+    expect(isRollState(0x05b)).toBe(false); // CliffClimbSlow3
     expect(isRollState(0x099)).toBe(false); // Shield
     expect(isRollState(0x09e)).toBe(false); // ShieldBreak
   });
@@ -752,14 +771,17 @@ describe("isRollForward", () => {
   it("classifies forward rolls vs backward rolls correctly", () => {
     expect(isRollForward(0x09c)).toBe(true); // RollF
     expect(isRollForward(0x049)).toBe(true); // TechF
-    expect(isRollForward(0x047)).toBe(true); // DownForwardD
-    expect(isRollForward(0x04b)).toBe(true); // DownForwardU
-    expect(isRollForward(0x058)).toBe(true); // CliffRollQuick
+    expect(isRollForward(0x04b)).toBe(true); // DownForwardD
+    expect(isRollForward(0x04c)).toBe(true); // DownForwardU
+    expect(isRollForward(0x060)).toBe(true); // CliffEscapeQuick
+    expect(isRollForward(0x061)).toBe(true); // CliffEscapeQuick2
+    expect(isRollForward(0x062)).toBe(true); // CliffEscapeSlow
+    expect(isRollForward(0x063)).toBe(true); // CliffEscapeSlow2
 
     expect(isRollForward(0x09d)).toBe(false); // RollB
     expect(isRollForward(0x04a)).toBe(false); // TechB
-    expect(isRollForward(0x048)).toBe(false); // DownBackD
-    expect(isRollForward(0x04c)).toBe(false); // DownBackU
+    expect(isRollForward(0x04d)).toBe(false); // DownBackD
+    expect(isRollForward(0x04e)).toBe(false); // DownBackU
   });
 });
 
@@ -1023,31 +1045,35 @@ describe("isFoxCharacter", () => {
 
 describe("getFoxSpecialType", () => {
   it("identifies Fire Fox (Up-B) states correctly", () => {
-    expect(getFoxSpecialType(0x01, 0x0e4)).toBe("firefox_charge");
-    expect(getFoxSpecialType(0x29, 0x0e7)).toBe("firefox_charge");
-    expect(getFoxSpecialType(0x01, 0x0e8)).toBe("firefox_fly");
-    expect(getFoxSpecialType(0x29, 0x0ec)).toBe("firefox_fly");
-    expect(getFoxSpecialType(0x01, 0x0e9)).toBe("firefox_end");
-    expect(getFoxSpecialType(0x29, 0x0ea)).toBe("firefox_end");
+    expect(getFoxSpecialType(0x01, 0x0e3)).toBe("firefox_charge"); // SpecialHiStart
+    expect(getFoxSpecialType(0x29, 0x0e4)).toBe("firefox_charge"); // SpecialAirHiStart
+    expect(getFoxSpecialType(0x01, 0x0e5)).toBe("firefox_charge"); // ReadyingFireFox
+    expect(getFoxSpecialType(0x29, 0x0e6)).toBe("firefox_charge"); // ReadyingFireFoxAir
+    expect(getFoxSpecialType(0x01, 0x0e7)).toBe("firefox_fly"); // SpecialHi
+    expect(getFoxSpecialType(0x29, 0x0e8)).toBe("firefox_fly"); // SpecialAirHi
+    expect(getFoxSpecialType(0x01, 0x0e9)).toBe("firefox_end"); // SpecialHiEnd
+    expect(getFoxSpecialType(0x29, 0x0ea)).toBe("firefox_end"); // SpecialAirHiEnd
+    expect(getFoxSpecialType(0x29, 0x0eb)).toBe("firefox_end"); // SpecialAirHiBound
   });
 
   it("identifies Reflector / Shine (Down-B) states correctly", () => {
-    expect(getFoxSpecialType(0x01, 0x0f1)).toBe("shine_start");
-    expect(getFoxSpecialType(0x29, 0x0f2)).toBe("shine_start");
-    expect(getFoxSpecialType(0x01, 0x0f4)).toBe("shine_loop");
-    expect(getFoxSpecialType(0x29, 0x0f9)).toBe("shine_loop"); // Turn
-    expect(getFoxSpecialType(0x01, 0x0f5)).toBe("shine_hit");
-    expect(getFoxSpecialType(0x29, 0x0f6)).toBe("shine_hit");
-    expect(getFoxSpecialType(0x01, 0x0f3)).toBe("shine_end");
-    expect(getFoxSpecialType(0x29, 0x0f7)).toBe("shine_end");
-    expect(getFoxSpecialType(0x29, 0x0f8)).toBe("shine_end");
+    expect(getFoxSpecialType(0x01, 0x0ec)).toBe("shine_start"); // SpecialLwStart
+    expect(getFoxSpecialType(0x29, 0x0f1)).toBe("shine_start"); // SpecialAirLwStart
+    expect(getFoxSpecialType(0x01, 0x0ef)).toBe("shine_loop"); // SpecialLwLoop
+    expect(getFoxSpecialType(0x29, 0x0f0)).toBe("shine_loop"); // SpecialLwTurn
+    expect(getFoxSpecialType(0x01, 0x0f4)).toBe("shine_loop"); // SpecialAirLwLoop
+    expect(getFoxSpecialType(0x29, 0x0f5)).toBe("shine_loop"); // SpecialAirLwTurn
+    expect(getFoxSpecialType(0x01, 0x0ed)).toBe("shine_hit"); // SpecialLwHit
+    expect(getFoxSpecialType(0x29, 0x0f2)).toBe("shine_hit"); // SpecialAirLwHit
+    expect(getFoxSpecialType(0x01, 0x0ee)).toBe("shine_end"); // SpecialLwEnd
+    expect(getFoxSpecialType(0x29, 0x0f3)).toBe("shine_end"); // SpecialAirLwEnd
   });
 
   it("identifies Blaster (Neutral-B) blaster_gun states correctly", () => {
-    expect(getFoxSpecialType(0x01, 0x0dc)).toBe("blaster_gun");
-    expect(getFoxSpecialType(0x29, 0x0dd)).toBe("blaster_gun");
-    expect(getFoxSpecialType(0x01, 0x0e1)).toBe("blaster_gun");
-    expect(getFoxSpecialType(0x29, 0x0e2)).toBe("blaster_gun");
+    expect(getFoxSpecialType(0x01, 0x0e1)).toBe("blaster_gun"); // SpecialN
+    expect(getFoxSpecialType(0x29, 0x0e2)).toBe("blaster_gun"); // SpecialAirN
+    expect(getFoxSpecialType(0x01, 0x0dc)).toBeNull(); // Attack100Start
+    expect(getFoxSpecialType(0x29, 0x0dd)).toBeNull(); // Attack100Loop
   });
 
   it("returns null for non-special states or non-Fox characters", () => {
@@ -1058,8 +1084,9 @@ describe("getFoxSpecialType", () => {
 
 describe("isFireFoxFlightState", () => {
   it("identifies Fire Fox flight states", () => {
-    expect(isFireFoxFlightState(0x0e8)).toBe(true);
-    expect(isFireFoxFlightState(0x0ec)).toBe(true);
+    expect(isFireFoxFlightState(0x0e7)).toBe(true); // SpecialHi
+    expect(isFireFoxFlightState(0x0e8)).toBe(true); // SpecialAirHi
+    expect(isFireFoxFlightState(0x0ec)).toBe(false); // SpecialLwStart (Shine)
     expect(isFireFoxFlightState(0x0e4)).toBe(false);
     expect(isFireFoxFlightState(0x0f1)).toBe(false);
   });
@@ -1143,25 +1170,27 @@ describe("isFalconCharacter", () => {
 
 describe("getFalconSpecialType", () => {
   it("identifies Falcon Punch (Neutral-B) states", () => {
-    expect(getFalconSpecialType(0x07, 0x0e6)).toBe("punch");
-    expect(getFalconSpecialType(0x07, 0x0e7)).toBe("punch");
+    expect(getFalconSpecialType(0x07, 0x0e4)).toBe("punch"); // SpecialN
+    expect(getFalconSpecialType(0x07, 0x0e5)).toBe("punch"); // SpecialAirN
   });
 
   it("identifies Falcon Dive (Up-B) states", () => {
-    expect(getFalconSpecialType(0x07, 0x0e8)).toBe("dive_reach");
-    expect(getFalconSpecialType(0x07, 0x0ea)).toBe("dive_catch");
-    expect(getFalconSpecialType(0x07, 0x0ee)).toBe("dive_explosion");
+    expect(getFalconSpecialType(0x07, 0x0eb)).toBe("dive_reach"); // SpecialHi
+    expect(getFalconSpecialType(0x07, 0x0ee)).toBe("dive_reach"); // SpecialAirHi
+    expect(getFalconSpecialType(0x07, 0x0ec)).toBe("dive_catch"); // SpecialHiCatch
+    expect(getFalconSpecialType(0x07, 0x0ed)).toBe("dive_explosion"); // SpecialHiRelease
   });
 
   it("identifies Falcon Kick (Down-B) states", () => {
-    expect(getFalconSpecialType(0x07, 0x0e9)).toBe("kick_air");
-    expect(getFalconSpecialType(0x07, 0x0eb)).toBe("kick");
-    expect(getFalconSpecialType(0x07, 0x0ec)).toBe("kick");
-    expect(getFalconSpecialType(0x07, 0x0ed)).toBe("kick_end");
+    expect(getFalconSpecialType(0x07, 0x0e6)).toBe("kick"); // SpecialLwStart
+    expect(getFalconSpecialType(0x07, 0x0e7)).toBe("kick"); // SpecialLwEndAir
+    expect(getFalconSpecialType(0x07, 0x0e8)).toBe("kick_end"); // SpecialLwEnd
+    expect(getFalconSpecialType(0x07, 0x0e9)).toBe("kick_air"); // SpecialAirLw
+    expect(getFalconSpecialType(0x07, 0x0ea)).toBe("kick_end"); // SpecialAirLwEnd
   });
 
   it("returns null for non-Falcon or non-special states", () => {
-    expect(getFalconSpecialType(0x01, 0x0e6)).toBeNull(); // Fox
+    expect(getFalconSpecialType(0x01, 0x0e4)).toBeNull(); // Fox
     expect(getFalconSpecialType(0x07, 0x00a)).toBeNull(); // Idle
   });
 });
@@ -1174,13 +1203,15 @@ describe("getPikachuSpecialType", () => {
   });
 
   it("identifies Quick Attack (Up-B) zip states", () => {
-    expect(getPikachuSpecialType(0x09, 0x0ec)).toBe("quick_attack_zip");
-    expect(getPikachuSpecialType(0x09, 0x0ed)).toBe("quick_attack_zip");
+    expect(getPikachuSpecialType(0x09, 0x0e9)).toBe("quick_attack_zip"); // SpecialHi
+    expect(getPikachuSpecialType(0x09, 0x0ec)).toBe("quick_attack_zip"); // SpecialAirHi
   });
 
   it("identifies Quick Attack startup/landing states", () => {
-    expect(getPikachuSpecialType(0x09, 0x0e8)).toBe("quick_attack");
-    expect(getPikachuSpecialType(0x09, 0x0ea)).toBe("quick_attack");
+    expect(getPikachuSpecialType(0x09, 0x0e8)).toBe("quick_attack"); // SpecialHiStart
+    expect(getPikachuSpecialType(0x09, 0x0ea)).toBe("quick_attack"); // SpecialHiEnd
+    expect(getPikachuSpecialType(0x09, 0x0eb)).toBe("quick_attack"); // SpecialAirHiStart
+    expect(getPikachuSpecialType(0x09, 0x0ed)).toBe("quick_attack"); // SpecialAirHiEnd
   });
 
   it("returns null for non-Pikachu or non-special states", () => {
@@ -1398,16 +1429,16 @@ describe("Tech and Roll state helpers", () => {
     expect(isNormalRollState(0x049)).toBe(false); // TechF
     expect(isNormalRollState(0x04a)).toBe(false); // TechB
 
-    // Tech in place
+    // Tech in place (Smash 64 only has ground tech-in-place 0x051; 0x04b/0x04c are DownForwardD/U)
     expect(isTechInPlaceState(0x051)).toBe(true); // Tech
-    expect(isTechInPlaceState(0x04b)).toBe(true); // TechWall
-    expect(isTechInPlaceState(0x04c)).toBe(true); // TechCeil
+    expect(isTechInPlaceState(0x04b)).toBe(false); // DownForwardD
+    expect(isTechInPlaceState(0x04c)).toBe(false); // DownForwardU
     expect(isTechInPlaceState(0x049)).toBe(false); // TechF
 
     // Ground tech in place (0x051)
     expect(isGroundTechInPlaceState(0x051)).toBe(true); // Tech ground in place
-    expect(isGroundTechInPlaceState(0x04b)).toBe(false); // TechWall
-    expect(isGroundTechInPlaceState(0x04c)).toBe(false); // TechCeil
+    expect(isGroundTechInPlaceState(0x04b)).toBe(false); // DownForwardD
+    expect(isGroundTechInPlaceState(0x04c)).toBe(false); // DownForwardU
     expect(isGroundTechInPlaceState(0x049)).toBe(false); // TechF
 
     // Dash attack (0x0c0)
@@ -1443,18 +1474,25 @@ describe("Missed Tech and Prone state helpers", () => {
   it("identifies ground bounces and missed tech prone states", () => {
     // Ground bound bounces
     expect(isDownBoundState(0x043)).toBe(true); // DownBoundD
-    expect(isDownBoundState(0x04a)).toBe(true); // DownBoundU
+    expect(isDownBoundState(0x044)).toBe(true); // DownBoundU
     expect(isDownBoundState(0x0a0)).toBe(true); // ShieldBreakDownBound
+    expect(isDownBoundState(0x04a)).toBe(false); // TechB
 
     // Prone on floor
-    expect(isProneState(0x044)).toBe(true); // DownWaitD
-    expect(isProneState(0x04c)).toBe(true); // DownWaitU
+    expect(isProneState(0x043)).toBe(true); // DownBoundD
+    expect(isProneState(0x044)).toBe(true); // DownBoundU
+    expect(isProneState(0x045)).toBe(true); // DownWaitD
+    expect(isProneState(0x046)).toBe(true); // DownWaitU
+    expect(isProneState(0x04c)).toBe(false); // DownForwardU
 
-    // Full missed tech lifecycle
-    expect(isMissedTechState(0x044)).toBe(true); // DownWaitD
-    expect(isMissedTechState(0x045)).toBe(true); // DownStandD
-    expect(isMissedTechState(0x047)).toBe(true); // DownForwardD
+    // Full missed tech lifecycle (excludes TechF 0x049, TechB 0x04a, Tech 0x051)
+    expect(isMissedTechState(0x045)).toBe(true); // DownWaitD
+    expect(isMissedTechState(0x047)).toBe(true); // DownStandD
+    expect(isMissedTechState(0x04b)).toBe(true); // DownForwardD
     expect(isMissedTechState(0x04f)).toBe(true); // DownAttackD
+    expect(isMissedTechState(0x049)).toBe(false); // TechF
+    expect(isMissedTechState(0x04a)).toBe(false); // TechB
+    expect(isMissedTechState(0x051)).toBe(false); // Tech
     expect(isMissedTechState(0x00a)).toBe(false); // Idle
   });
 });
@@ -1470,11 +1508,18 @@ describe("ShieldBreak Dizzy in air states", () => {
 
 describe("getYoshiSpecialType", () => {
   it("classifies Yoshi special moves correctly", () => {
-    expect(getYoshiSpecialType(0x06, 0x0df)).toBe("egg_lay_tongue");
-    expect(getYoshiSpecialType(0x06, 0x0e0)).toBe("egg_lay_tongue");
-    expect(getYoshiSpecialType(0x06, 0x0e4)).toBe("yoshi_bomb_start");
-    expect(getYoshiSpecialType(0x06, 0x0e5)).toBe("yoshi_bomb_plummet");
-    expect(getYoshiSpecialType(0x06, 0x0e6)).toBe("yoshi_bomb_plummet");
+    expect(getYoshiSpecialType(0x06, 0x0de)).toBe("egg_throw"); // SpecialHi
+    expect(getYoshiSpecialType(0x06, 0x0df)).toBe("egg_throw"); // SpecialAirHi
+    expect(getYoshiSpecialType(0x06, 0x0e0)).toBe("yoshi_bomb_start"); // SpecialLwStart
+    expect(getYoshiSpecialType(0x06, 0x0e1)).toBe("yoshi_bomb_land"); // SpecialLwLanding
+    expect(getYoshiSpecialType(0x06, 0x0e2)).toBe("yoshi_bomb_plummet"); // SpecialAirLw
+    expect(getYoshiSpecialType(0x06, 0x0e3)).toBe("yoshi_bomb_plummet"); // SpecialLwLoop
+    expect(getYoshiSpecialType(0x06, 0x0e4)).toBe("egg_lay_tongue"); // SpecialN
+    expect(getYoshiSpecialType(0x06, 0x0e5)).toBe("egg_lay_tongue"); // SpecialNCatch
+    expect(getYoshiSpecialType(0x06, 0x0e6)).toBe("egg_lay_tongue"); // SpecialNRelease
+    expect(getYoshiSpecialType(0x06, 0x0e7)).toBe("egg_lay_tongue"); // SpecialAirN
+    expect(getYoshiSpecialType(0x06, 0x0e8)).toBe("egg_lay_tongue"); // SpecialAirNCatch
+    expect(getYoshiSpecialType(0x06, 0x0e9)).toBe("egg_lay_tongue"); // SpecialAirNRelease
     expect(getYoshiSpecialType(0x06, 0x00a)).toBeNull(); // Idle
   });
 
@@ -1497,42 +1542,51 @@ describe("getYoshiSpecialType", () => {
 
 describe("getDKSpecialType", () => {
   it("classifies Donkey Kong special moves correctly", () => {
-    expect(getDKSpecialType(0x02, 0x0e6)).toBe("spinning_kong");
-    expect(getDKSpecialType(0x02, 0x0e7)).toBe("spinning_kong");
-    expect(getDKSpecialType(0x02, 0x0e8)).toBe("hand_slap");
-    expect(getDKSpecialType(0x02, 0x0e9)).toBe("hand_slap");
-    expect(getDKSpecialType(0x02, 0x0ea)).toBe("hand_slap");
-    expect(getDKSpecialType(0x02, 0x0e0)).toBe("giant_punch_windup");
-    expect(getDKSpecialType(0x02, 0x0e1)).toBe("giant_punch_windup");
-    expect(getDKSpecialType(0x02, 0x0eb)).toBe("giant_punch_windup");
-    expect(getDKSpecialType(0x02, 0x0e2)).toBe("giant_punch");
-    expect(getDKSpecialType(0x02, 0x0e3)).toBe("giant_punch");
-    expect(getDKSpecialType(0x02, 0x0e4)).toBe("giant_punch");
-    expect(getDKSpecialType(0x02, 0x0e5)).toBe("giant_punch");
-    expect(getDKSpecialType(0x02, 0x0ec)).toBe("giant_punch");
+    expect(getDKSpecialType(0x02, 0x0de)).toBe("giant_punch_windup"); // SpecialNStart
+    expect(getDKSpecialType(0x02, 0x0df)).toBe("giant_punch_windup"); // SpecialAirNStart
+    expect(getDKSpecialType(0x02, 0x0e0)).toBe("giant_punch_windup"); // SpecialNLoop
+    expect(getDKSpecialType(0x02, 0x0e1)).toBe("giant_punch_windup"); // SpecialAirNLoop
+    expect(getDKSpecialType(0x02, 0x0e2)).toBe("giant_punch"); // SpecialNEnd
+    expect(getDKSpecialType(0x02, 0x0e3)).toBe("giant_punch"); // SpecialAirNEnd
+    expect(getDKSpecialType(0x02, 0x0e4)).toBe("giant_punch"); // SpecialNFull
+    expect(getDKSpecialType(0x02, 0x0e5)).toBe("giant_punch"); // SpecialAirNFull
+    expect(getDKSpecialType(0x02, 0x0e6)).toBe("spinning_kong"); // SpecialHi
+    expect(getDKSpecialType(0x02, 0x0e7)).toBe("spinning_kong"); // SpecialAirHi
+    expect(getDKSpecialType(0x02, 0x0e8)).toBe("hand_slap"); // SpecialLwStart
+    expect(getDKSpecialType(0x02, 0x0e9)).toBe("hand_slap"); // SpecialLwLoop
+    expect(getDKSpecialType(0x02, 0x0ea)).toBe("hand_slap"); // SpecialLwEnd
+    expect(getDKSpecialType(0x02, 0x0eb)).toBeNull(); // ThrowFWait (cargo)
+    expect(getDKSpecialType(0x02, 0x0ec)).toBeNull(); // ThrowFWalkSlow (cargo)
     expect(getDKSpecialType(0x02, 0x00a)).toBeNull(); // Idle
   });
 });
 
 describe("getNessSpecialType", () => {
   it("classifies Ness special moves correctly", () => {
-    // PK Fire (0x0e7) returns null - the recorded Weapon object (WPKind.PKFire)
-    // gets its own marker instead.
-    expect(getNessSpecialType(0x0b, 0x0e7)).toBeNull();
-    expect(getNessSpecialType(0x0b, 0x0e8)).toBe("pk_thunder_charge");
-    expect(getNessSpecialType(0x0b, 0x0e9)).toBe("pk_thunder_charge");
-    expect(getNessSpecialType(0x0b, 0x0ea)).toBe("pk_thunder_rocket");
-    expect(getNessSpecialType(0x0b, 0x0eb)).toBe("psi_magnet");
-    expect(getNessSpecialType(0x0b, 0x0ed)).toBe("psi_magnet");
+    // PK Fire (SpecialN 0x0e2, SpecialAirN 0x0e3) returns null - the recorded
+    // Weapon object (WPKind.PKFire) gets its own marker instead.
+    expect(getNessSpecialType(0x0b, 0x0e2)).toBeNull();
+    expect(getNessSpecialType(0x0b, 0x0e3)).toBeNull();
+    // PK Thunder charge/guide
+    expect(getNessSpecialType(0x0b, 0x0e4)).toBe("pk_thunder_charge"); // SpecialHiStart
+    expect(getNessSpecialType(0x0b, 0x0e5)).toBe("pk_thunder_charge"); // SpecialHiHold
+    expect(getNessSpecialType(0x0b, 0x0e8)).toBe("pk_thunder_charge"); // SpecialAirHiStart
+    expect(getNessSpecialType(0x0b, 0x0e9)).toBe("pk_thunder_charge"); // SpecialAirHiHold
+    // PK Thunder rocket / jibaku
+    expect(getNessSpecialType(0x0b, 0x0e7)).toBe("pk_thunder_rocket"); // SpecialHiJibaku
+    expect(getNessSpecialType(0x0b, 0x0ec)).toBe("pk_thunder_rocket"); // SpecialAirHiJibaku
+    // PSI Magnet
+    expect(getNessSpecialType(0x0b, 0x0ed)).toBe("psi_magnet"); // SpecialLwStart
+    expect(getNessSpecialType(0x0b, 0x0ee)).toBe("psi_magnet"); // SpecialLwHold
+    expect(getNessSpecialType(0x0b, 0x0f2)).toBe("psi_magnet"); // SpecialAirLwHold
+    expect(getNessSpecialType(0x0b, 0x0f4)).toBe("psi_magnet"); // SpecialAirLwEnd
     expect(getNessSpecialType(0x0b, 0x00a)).toBeNull(); // Idle
   });
 
-  it("classifies 0x0ec (PK Fire 2) as returning null (handled as real Weapon object), not PSI Magnet", () => {
-    expect(getNessSpecialType(0x0b, 0x0ec)).toBeNull();
-  });
-
-  it("returns null for 0x0e6 (landing lag after PK Fire 2, not the active move - confirmed empirically, previously misclassified as PK Fire)", () => {
+  it("classifies 0x0e6 (SpecialHiEnd) and 0x0ea/0x0eb (SpecialAirHiEnd/Bound) as null", () => {
     expect(getNessSpecialType(0x0b, 0x0e6)).toBeNull();
+    expect(getNessSpecialType(0x0b, 0x0ea)).toBeNull();
+    expect(getNessSpecialType(0x0b, 0x0eb)).toBeNull();
   });
 });
 
@@ -1629,16 +1683,24 @@ describe("getMarioSpecialType", () => {
 
 describe("getSamusSpecialType", () => {
   it("classifies Samus special moves correctly", () => {
-    expect(getSamusSpecialType(0x03, 0x0dc)).toBe("charge_shot");
-    expect(getSamusSpecialType(0x03, 0x0e3)).toBe("screw_attack");
+    expect(getSamusSpecialType(0x03, 0x0dc)).toBeNull(); // AppearR
+    expect(getSamusSpecialType(0x03, 0x0dd)).toBeNull(); // AppearL
+    expect(getSamusSpecialType(0x03, 0x0de)).toBe("charge_shot_startup"); // SpecialNStart
+    expect(getSamusSpecialType(0x03, 0x0df)).toBe("charge_shot"); // SpecialNLoop
+    expect(getSamusSpecialType(0x03, 0x0e0)).toBe("charge_shot_fire"); // SpecialNEnd
+    expect(getSamusSpecialType(0x03, 0x0e1)).toBe("charge_shot_startup"); // SpecialAirNStart
+    expect(getSamusSpecialType(0x03, 0x0e2)).toBe("charge_shot_fire"); // SpecialAirNEnd
+    expect(getSamusSpecialType(0x03, 0x0e3)).toBe("screw_attack"); // SpecialHi
+    expect(getSamusSpecialType(0x03, 0x0e4)).toBe("screw_attack"); // SpecialAirHi
     // Bomb (Down-B) - no synthetic animation anymore, the real recorded
     // Weapon object (WPKind.SamusBomb) gets its own marker instead.
-    expect(getSamusSpecialType(0x03, 0x0e8)).toBeNull();
+    expect(getSamusSpecialType(0x03, 0x0e5)).toBeNull(); // SpecialLw
+    expect(getSamusSpecialType(0x03, 0x0e6)).toBeNull(); // SpecialAirLw
   });
 
   it("returns null for non-Samus or non-special states", () => {
     expect(getSamusSpecialType(0x03, 0x00a)).toBeNull(); // Idle
-    expect(getSamusSpecialType(0x00, 0x0dc)).toBeNull(); // Mario
+    expect(getSamusSpecialType(0x00, 0x0df)).toBeNull(); // Mario
   });
 
   it("classifies 0x0df as charging (confirmed empirically, previously unmapped)", () => {
@@ -1662,23 +1724,28 @@ describe("getSamusSpecialType", () => {
     expect(getSamusSpecialType(0x03, 0x0e2)).toBe("charge_shot_fire");
   });
 
-  it("returns null for 0x0e5 (landing after dropping the bomb, not a special move - confirmed empirically, previously misclassified as screw attack)", () => {
+  it("returns null for 0x0e5 (grounded SpecialLw bomb, not screw attack)", () => {
     expect(getSamusSpecialType(0x03, 0x0e5)).toBeNull();
   });
 });
 
 describe("getLinkSpecialType", () => {
   it("classifies Link special moves correctly", () => {
-    // Boomerang charge/wind-up - no synthetic animation anymore, the real
-    // recorded Weapon object (WPKind.Boomerang) gets its own marker instead.
-    expect(getLinkSpecialType(0x05, 0x0dc)).toBeNull();
-    expect(getLinkSpecialType(0x05, 0x0e6)).toBe("spin_attack");
-    expect(getLinkSpecialType(0x05, 0x0e9)).toBe("bomb");
+    // AppearR / Boomerang states - no synthetic animation; real Weapon object
+    // (WPKind.Boomerang) gets its own marker instead.
+    expect(getLinkSpecialType(0x05, 0x0dc)).toBeNull(); // AppearR
+    expect(getLinkSpecialType(0x05, 0x0e2)).toBe("spin_attack"); // SpecialHi
+    expect(getLinkSpecialType(0x05, 0x0e3)).toBe("spin_attack"); // SpecialHiEnd
+    expect(getLinkSpecialType(0x05, 0x0e4)).toBe("spin_attack"); // SpecialAirHi
+    expect(getLinkSpecialType(0x05, 0x0e6)).toBeNull(); // SpecialNGet (boomerang catch)
+    expect(getLinkSpecialType(0x05, 0x0e9)).toBeNull(); // SpecialAirNReturn (boomerang catch)
+    expect(getLinkSpecialType(0x05, 0x0eb)).toBe("bomb"); // SpecialLw
+    expect(getLinkSpecialType(0x05, 0x0ec)).toBe("bomb"); // SpecialAirLw
   });
 
   it("returns null for non-Link or non-special states", () => {
     expect(getLinkSpecialType(0x05, 0x00a)).toBeNull(); // Idle
-    expect(getLinkSpecialType(0x01, 0x0dc)).toBeNull(); // Fox
+    expect(getLinkSpecialType(0x01, 0x0e2)).toBeNull(); // Fox
   });
 
   it("classifies 0x0e5 and 0x0e8 (the boomerang throw, confirmed empirically - ground and air use the same animation) as no special move to draw here anymore, distinct from spin attack", () => {
@@ -1702,61 +1769,79 @@ describe("getLinkSpecialType", () => {
 
 describe("getKirbySpecialType", () => {
   it("classifies Kirby special moves correctly", () => {
-    expect(getKirbySpecialType(0x08, 0x0dc)).toBe("inhale");
-    expect(getKirbySpecialType(0x08, 0x0e5)).toBe("final_cutter");
+    // Attack100Start/Loop/End (0x0dc..0x0de) are jab combo continuations, not inhale
+    expect(getKirbySpecialType(0x08, 0x0dc)).toBeNull();
+    // Final Cutter (0x100..0x103)
+    expect(getKirbySpecialType(0x08, 0x100)).toBe("final_cutter");
     expect(getKirbySpecialType(0x08, 0x101)).toBe("final_cutter");
     expect(getKirbySpecialType(0x08, 0x102)).toBe("final_cutter");
     expect(getKirbySpecialType(0x08, 0x103)).toBe("final_cutter");
-    expect(getKirbySpecialType(0x08, 0x0e9)).toBe("stone");
+    // Stone (0x104..0x10c)
+    expect(getKirbySpecialType(0x08, 0x104)).toBe("stone");
+    expect(getKirbySpecialType(0x08, 0x106)).toBe("stone");
+    expect(getKirbySpecialType(0x08, 0x10c)).toBe("stone");
+    // Inhale / Swallow (0x10d..0x11e)
+    expect(getKirbySpecialType(0x08, 0x10d)).toBe("inhale");
+    expect(getKirbySpecialType(0x08, 0x10e)).toBe("inhale");
+    expect(getKirbySpecialType(0x08, 0x117)).toBe("inhale");
+    expect(getKirbySpecialType(0x08, 0x11e)).toBe("inhale");
   });
 
-  it("returns null for non-Kirby, non-special states, or Kirby midair jumps (0x0df - 0x0e4)", () => {
+  it("returns null for non-Kirby, non-special states, or Kirby midair jumps (0x0df - 0x0e3)", () => {
     expect(getKirbySpecialType(0x08, 0x00a)).toBeNull(); // Idle
-    expect(getKirbySpecialType(0x08, 0x0df)).toBeNull(); // Jump 2
-    expect(getKirbySpecialType(0x08, 0x0e0)).toBeNull(); // Jump 3
-    expect(getKirbySpecialType(0x08, 0x0e1)).toBeNull(); // Jump 4
-    expect(getKirbySpecialType(0x07, 0x0dc)).toBeNull(); // Falcon
+    expect(getKirbySpecialType(0x08, 0x0df)).toBeNull(); // JumpAerialF1
+    expect(getKirbySpecialType(0x08, 0x0e0)).toBeNull(); // JumpAerialF2
+    expect(getKirbySpecialType(0x08, 0x0e1)).toBeNull(); // JumpAerialF3
+    expect(getKirbySpecialType(0x08, 0x0e2)).toBeNull(); // JumpAerialF4
+    expect(getKirbySpecialType(0x08, 0x0e3)).toBeNull(); // JumpAerialF5
+    expect(getKirbySpecialType(0x07, 0x10d)).toBeNull(); // Falcon
   });
 });
 
 describe("getJigglypuffSpecialType", () => {
   it("classifies Jigglypuff special moves correctly", () => {
-    // Pound variations (0x0dc, 0x0dd, 0x0e6 - 0x0e8)
-    expect(getJigglypuffSpecialType(0x0a, 0x0dc)).toBe("pound");
-    expect(getJigglypuffSpecialType(0x0a, 0x0dd)).toBe("pound");
+    // Pound (SpecialN 0x0e6, SpecialAirN 0x0e7)
+    expect(getJigglypuffSpecialType(0x0a, 0x0e6)).toBe("pound");
     expect(getJigglypuffSpecialType(0x0a, 0x0e7)).toBe("pound");
 
-    // Sing (0x0e3 - 0x0e5)
-    expect(getJigglypuffSpecialType(0x0a, 0x0e3)).toBe("sing");
-    expect(getJigglypuffSpecialType(0x0a, 0x0e4)).toBe("sing");
+    // Sing (SpecialHi 0x0e8, SpecialAirHi 0x0e9)
+    expect(getJigglypuffSpecialType(0x0a, 0x0e8)).toBe("sing");
+    expect(getJigglypuffSpecialType(0x0a, 0x0e9)).toBe("sing");
 
-    // Rest (0x0e9 - 0x0eb)
+    // Rest (SpecialLw 0x0ea, SpecialAirLw 0x0eb)
     expect(getJigglypuffSpecialType(0x0a, 0x0ea)).toBe("rest");
     expect(getJigglypuffSpecialType(0x0a, 0x0eb)).toBe("rest");
+
+    // Unused Attack100* and AppearR/L are not specials
+    expect(getJigglypuffSpecialType(0x0a, 0x0dc)).toBeNull();
+    expect(getJigglypuffSpecialType(0x0a, 0x0dd)).toBeNull();
+    expect(getJigglypuffSpecialType(0x0a, 0x0e4)).toBeNull();
+    expect(getJigglypuffSpecialType(0x0a, 0x0e5)).toBeNull();
   });
 
   it("returns null for non-Jigglypuff or non-special states", () => {
     expect(getJigglypuffSpecialType(0x0a, 0x00a)).toBeNull(); // Idle
-    expect(getJigglypuffSpecialType(0x02, 0x0dc)).toBeNull(); // DK
+    expect(getJigglypuffSpecialType(0x02, 0x0e6)).toBeNull(); // DK
   });
 
-  it("returns null for 0x0df, 0x0e0, 0x0e1, 0x0e2 (just extra mid-air jumps, not special moves - confirmed empirically, previously misclassified as Pound/Sing)", () => {
+  it("returns null for 0x0df..0x0e3 (extra mid-air jumps, not special moves)", () => {
     expect(getJigglypuffSpecialType(0x0a, 0x0df)).toBeNull();
     expect(getJigglypuffSpecialType(0x0a, 0x0e0)).toBeNull();
     expect(getJigglypuffSpecialType(0x0a, 0x0e1)).toBeNull();
     expect(getJigglypuffSpecialType(0x0a, 0x0e2)).toBeNull();
+    expect(getJigglypuffSpecialType(0x0a, 0x0e3)).toBeNull();
   });
 });
 
 describe("Fox Blaster and Yoshi Egg Throw", () => {
   it("classifies Fox Blaster stance as blaster_gun", () => {
-    expect(getFoxSpecialType(0x01, 0x0dc)).toBe("blaster_gun");
-    expect(getFoxSpecialType(0x01, 0x0e1)).toBe("blaster_gun");
+    expect(getFoxSpecialType(0x01, 0x0e1)).toBe("blaster_gun"); // SpecialN
+    expect(getFoxSpecialType(0x01, 0x0e2)).toBe("blaster_gun"); // SpecialAirN
   });
 
   it("classifies Yoshi Egg Throw correctly", () => {
-    expect(getYoshiSpecialType(0x06, 0x0de)).toBe("egg_throw");
-    expect(getYoshiSpecialType(0x06, 0x0e3)).toBe("egg_throw");
+    expect(getYoshiSpecialType(0x06, 0x0de)).toBe("egg_throw"); // SpecialHi
+    expect(getYoshiSpecialType(0x06, 0x0df)).toBe("egg_throw"); // SpecialAirHi
   });
 });
 

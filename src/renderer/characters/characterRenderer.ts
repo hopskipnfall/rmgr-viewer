@@ -483,7 +483,9 @@ export function drawPlayer(
   const isLanding = isLandingState(post.actionStateId);
   const isLightLanding = isLightLandingState(post.actionStateId);
   const isHeavyLanding = isHeavyLandingState(post.actionStateId);
-  const isSpecialLandingLag = isQuickAttackLandingState(post.actionStateId);
+  const isSpecialLandingLag =
+    isPikachuCharacter(post.characterId) &&
+    isQuickAttackLandingState(post.actionStateId);
   const isDizzy = isDizzyState(post.actionStateId);
   const isSleep = isSleepState(post.actionStateId);
   const isJumpSquat = isJumpSquatState(post.actionStateId);

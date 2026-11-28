@@ -1,9 +1,13 @@
 import { describe, it, expect } from "vitest";
-import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
+import {
+  isLedgeState,
+  type Frame,
+  type PortIndex,
+  type Replay,
+} from "@rmg-k/rmgr";
 import {
   computeLedgeTrapEvents,
   computeLedgeTrapStats,
-  LEDGE_ACTION_STATES,
   buildRecoveryMap,
 } from "./ledgeTrap.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
@@ -140,7 +144,7 @@ function makeFrame(
 describe("Ledge Trap & Getup analysis", () => {
   it("recognizes all ledge action states (0x54..0x63)", () => {
     for (let st = 0x54; st <= 0x63; st++) {
-      expect(LEDGE_ACTION_STATES.has(st)).toBe(true);
+      expect(isLedgeState(st)).toBe(true);
     }
   });
 

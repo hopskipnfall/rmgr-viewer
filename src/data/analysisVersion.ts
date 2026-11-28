@@ -9,7 +9,7 @@
  * until you do, and `npm run generate:demo-summaries` refuses to overwrite
  * changed output without a bump.
  */
-export const ANALYSIS_VERSION = 10;
+export const ANALYSIS_VERSION = 11;
 // History:
 // 1 - initial persistent library.
 // 2 - GameSummary.lobbyNames (whole lobby, for rotating 3-4 player sessions).
@@ -35,6 +35,11 @@ export const ANALYSIS_VERSION = 10;
 //     voluntary-chase filtering, mid-situation accidental-save detection,
 //     same-side/hang ledge checks, trade/grab damage checks, Pikachu underside
 //     wall/ceiling collision, and non-Pikachu below-diagonal not-implemented gating.
+// 11 - neutralHits & combos: pulled action-state predicates from @rmg-k/rmgr,
+//     fixed actionable-state checks (ShieldStun/Down vs Teeter), Kirby/Puff
+//     multi-jump vs attack classification, LandingAirN..Lw lag states,
+//     platform grounded standing-hit detection, and attacker-side whiff-punish
+//     verification.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {

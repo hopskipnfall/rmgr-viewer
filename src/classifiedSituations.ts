@@ -18,9 +18,8 @@
  * See docs/superpowers/specs/2026-09-10-classifier-aware-recovery-stats.md for the design this
  * implements (phase 1: the correlation layer + validation, no UI yet).
  */
-import type { PortIndex, Replay } from "@rmg-k/rmgr";
+import { isLedgeState, type PortIndex, type Replay } from "@rmg-k/rmgr";
 import { computeEdgeGuardEvents, type EdgeGuardEvent } from "./edgeGuard.js";
-import { LEDGE_ACTION_STATES } from "./ledgeTrap.js";
 import {
   computeRecoveryVerdictSpans,
   type VerdictSpan,
@@ -48,7 +47,7 @@ export interface ClassifiedSituation {
 
   readonly category: SituationCategory;
 
-  /** Did the edge-guarding port occupy the ledge (any LEDGE_ACTION_STATES state) at any point
+  /** Did the edge-guarding port occupy the ledge (any isLedgeState state) at any point
    * between the situation opening and its resolution? */
   readonly edgeGuarderHeldLedge: boolean;
 
@@ -175,12 +174,12 @@ function edgeGuarderHeldLedgeInWindow(
       : undefined;
   let carryingPreExistingLedge =
     prevBeforeWindow !== undefined &&
-    LEDGE_ACTION_STATES.has(prevBeforeWindow.actionStateId);
+    isLedgeState(prevBeforeWindow.actionStateId);
 
   const end = Math.min(toFrameIndex, replay.frames.length - 1);
   for (let i = fromFrameIndex; i <= end; i++) {
     const guarderState = replay.frames[i]?.ports[edgeGuardingPort]?.state;
-    if (!guarderState || !LEDGE_ACTION_STATES.has(guarderState.actionStateId)) {
+    if (!guarderState || !isLedgeState(guarderState.actionStateId)) {
       carryingPreExistingLedge = false;
       continue;
     }
@@ -243,7 +242,7 @@ function portTookDamageInWindow(
  * their own damagePercent rather than summing individual "hits". Found via a
  * real bug report (2026-09-25): extractAllHitsWithDI's calculateHitDI
  * explicitly returns null for any damage instance touching a
- * CAPTURE_OR_THROW_STATES action state ("in Smash 64, throws and grab
+ * capture/throw action state ("in Smash 64, throws and grab
  * captures cannot be DI'd" - di.ts), which is correct for DI purposes but
  * meant grab/throw damage was silently invisible to the sum that used to
  * live here - a real situation (260828205834-nue-Kurabba-69-2.rmgr, frame
@@ -438,7 +437,7 @@ function computeClassifiedSituationsUncached(
     const recoveringEscapedViaLedge =
       resolution.kind === "recovery-success" &&
       recoveringAtResolution !== undefined &&
-      LEDGE_ACTION_STATES.has(recoveringAtResolution.actionStateId);
+      isLedgeState(recoveringAtResolution.actionStateId);
 
     // Scoped strictly to `entryVerdict === "dead-if-ledge-occupied"` (mutually
     // exclusive with `possibleAccidentalSave`): mid-situation degradation from

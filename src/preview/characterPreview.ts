@@ -1,6 +1,29 @@
 import type { Frame, ItemUpdate, PortIndex, Replay } from "@rmg-k/rmgr";
-import { ItemLinkId, WPKind, ITKind } from "@rmg-k/rmgr";
+import {
+  ActionStateId,
+  CharacterId,
+  ItemLinkId,
+  WPKind,
+  ITKind,
+  getActionStateName,
+} from "@rmg-k/rmgr";
 import { StageRenderer, type BackgroundTheme } from "../renderer.js";
+import {
+  isBowserCharacter,
+  isDonkeyKongCharacter,
+  isFalconCharacter,
+  isFireFoxFlightState,
+  isFoxCharacter,
+  isJigglypuffCharacter,
+  isKirbyCharacter,
+  isLinkCharacter,
+  isLuigiCharacter,
+  isMarioCharacter,
+  isNessCharacter,
+  isPikachuCharacter,
+  isSamusCharacter,
+  isYoshiCharacter,
+} from "../renderer/common/index.js";
 import { Camera } from "../camera.js";
 import {
   CHARACTER_NAMES,
@@ -48,6 +71,29 @@ function makeCharacterOption(id: number): CharacterOption {
     CHARACTER_NAMES[id] ?? `Unknown (0x${id.toString(16).padStart(2, "0")})`;
   const nameJa = CHARACTER_NAMES_JA[id] ?? "";
   return { id, name, nameJa };
+}
+
+function makeStateOption(
+  id: number,
+  category: StateOption["category"],
+  options?: {
+    characterId?: number;
+    visualized?: boolean;
+    visualizedDesc?: string;
+  },
+): StateOption {
+  const opt: StateOption = {
+    id,
+    name: getActionStateName(id, { characterId: options?.characterId }),
+    category,
+  };
+  if (options?.visualized !== undefined) {
+    opt.visualized = options.visualized;
+  }
+  if (options?.visualizedDesc !== undefined) {
+    opt.visualizedDesc = options.visualizedDesc;
+  }
+  return opt;
 }
 
 export const CHARACTER_GROUPS: CharacterGroupOption[] = [
@@ -121,667 +167,296 @@ export const ORIGINAL_CHARACTERS: CharacterOption[] = CHARACTER_GROUPS.flatMap(
 
 export const COMMON_STATES: StateOption[] = [
   // Movement
-  { id: 0x00a, name: "Idle", category: "movement" },
-  { id: 0x00b, name: "Walk1", category: "movement" },
-  { id: 0x00f, name: "Dash", category: "movement" },
-  { id: 0x010, name: "Run", category: "movement" },
-  { id: 0x011, name: "RunBrake", category: "movement" },
-  {
-    id: 0x012,
-    name: "Turn (Turnaround Yaw)",
-    category: "movement",
+  makeStateOption(ActionStateId.Idle, "movement"),
+  makeStateOption(ActionStateId.Walk1, "movement"),
+  makeStateOption(ActionStateId.Dash, "movement"),
+  makeStateOption(ActionStateId.Run, "movement"),
+  makeStateOption(ActionStateId.RunBrake, "movement"),
+  makeStateOption(ActionStateId.Turn, "movement", {
     visualized: true,
     visualizedDesc: "3D Yaw & Inverted Body Geometry",
-  },
-  {
-    id: 0x013,
-    name: "TurnRun",
-    category: "movement",
+  }),
+  makeStateOption(ActionStateId.TurnRun, "movement", {
     visualized: true,
     visualizedDesc: "Turnrun 3D Yaw Direction Flip",
-  },
-  { id: 0x014, name: "JumpSquat", category: "movement" },
-  { id: 0x016, name: "JumpF", category: "movement" },
-  { id: 0x01a, name: "Fall", category: "movement" },
+  }),
+  makeStateOption(ActionStateId.JumpSquat, "movement"),
+  makeStateOption(ActionStateId.JumpF, "movement"),
+  makeStateOption(ActionStateId.Fall, "movement"),
 
   // Crouch & Landings
-  { id: 0x01c, name: "Crouch (Squat)", category: "crouch" },
-  { id: 0x01d, name: "CrouchIdle", category: "crouch" },
-  { id: 0x01e, name: "CrouchEnd", category: "crouch" },
-  { id: 0x01f, name: "LandingLight", category: "crouch" },
-  {
-    id: 0x020,
-    name: "LandingHeavy",
-    category: "crouch",
+  makeStateOption(ActionStateId.Crouch, "crouch"),
+  makeStateOption(ActionStateId.CrouchIdle, "crouch"),
+  makeStateOption(ActionStateId.CrouchEnd, "crouch"),
+  makeStateOption(ActionStateId.LandingLight, "crouch"),
+  makeStateOption(ActionStateId.LandingHeavy, "crouch", {
     visualized: true,
     visualizedDesc: "Ground Impact Shockwave Dust Puff",
-  },
-  { id: 0x023, name: "Teeter (Ledge Balance)", category: "crouch" },
+  }),
+  makeStateOption(ActionStateId.Teeter, "crouch"),
 
   // Defense & Shields
-  {
-    id: 0x098,
-    name: "ShieldOn",
-    category: "defense",
+  makeStateOption(ActionStateId.ShieldOn, "defense", {
     visualized: true,
     visualizedDesc: "Forcefield Energy Sphere Activation",
-  },
-  {
-    id: 0x099,
-    name: "Shield (Hold)",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.Shield, "defense", {
     visualized: true,
     visualizedDesc: "Dynamic Forcefield Bubble Energy Shield",
-  },
-  {
-    id: 0x09a,
-    name: "ShieldOff",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.ShieldOff, "defense", {
     visualized: true,
     visualizedDesc: "Shield Depletion Collapse",
-  },
-  {
-    id: 0x09b,
-    name: "ShieldStun (Vibrating)",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.ShieldStun, "defense", {
     visualized: true,
     visualizedDesc: "Shield Stun Vibration & Impact Ripple",
-  },
-  {
-    id: 0x09c,
-    name: "RollF (Ghost Translucent)",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.RollF, "defense", {
     visualized: true,
     visualizedDesc: "Translucent Motion Blur Trail",
-  },
-  {
-    id: 0x09d,
-    name: "RollB",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.RollB, "defense", {
     visualized: true,
     visualizedDesc: "Translucent Motion Blur Trail",
-  },
-  {
-    id: 0x09e,
-    name: "ShieldBreakFly",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.ShieldBreakFly, "defense", {
     visualized: true,
     visualizedDesc: "Shield Break Pop Animation & Dizzy Stars",
-  },
-  {
-    id: 0x0a0,
-    name: "Tech In Place",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.Tech, "defense", {
     visualized: true,
     visualizedDesc: "Breakfall Ground Flash & Upward Burst",
-  },
-  {
-    id: 0x0a1,
-    name: "Tech Forward",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.TechF, "defense", {
     visualized: true,
     visualizedDesc: "Tech Roll Speed Lines & Breakfall Flash",
-  },
-  {
-    id: 0x0a2,
-    name: "Tech Backward",
-    category: "defense",
+  }),
+  makeStateOption(ActionStateId.TechB, "defense", {
     visualized: true,
     visualizedDesc: "Tech Roll Speed Lines & Breakfall Flash",
-  },
+  }),
 
   // Damage & Status Effects
-  { id: 0x025, name: "DamageHigh", category: "damage" },
-  { id: 0x028, name: "DamageMid", category: "damage" },
-  { id: 0x02b, name: "DamageLow", category: "damage" },
-  { id: 0x031, name: "DamageElec (Electric)", category: "damage" },
-  { id: 0x033, name: "DamageFly (Hitstun Outline)", category: "damage" },
-  {
-    id: 0x039,
-    name: "Tumble",
-    category: "damage",
+  makeStateOption(ActionStateId.DamageHigh1, "damage"),
+  makeStateOption(ActionStateId.DamageMid1, "damage"),
+  makeStateOption(ActionStateId.DamageLow1, "damage"),
+  makeStateOption(ActionStateId.DamageElec1, "damage"),
+  makeStateOption(ActionStateId.DamageFlyHigh, "damage"),
+  makeStateOption(ActionStateId.Tumble, "damage", {
     visualized: true,
     visualizedDesc: "Swirling Reeling Wind Motion Streaks",
-  },
-  {
-    id: 0x044,
-    name: "Sleep",
-    category: "damage",
+  }),
+  makeStateOption(ActionStateId.Sleep, "damage", {
     visualized: true,
     visualizedDesc: "Floating Animated Zzz Sleep Bubbles",
-  },
-  {
-    id: 0x0a3,
-    name: "Dizzy",
-    category: "damage",
+  }),
+  makeStateOption(ActionStateId.FuraFura, "damage", {
     visualized: true,
     visualizedDesc: "3 Orbiting Golden Dizzy Stars",
-  },
+  }),
+  makeStateOption(ActionStateId.Stun, "damage", {
+    visualized: true,
+    visualizedDesc: "3 Orbiting Golden Dizzy Stars",
+  }),
+  makeStateOption(ActionStateId.CaptureEgg, "damage", {
+    visualized: true,
+    visualizedDesc: "Enclosing Yoshi Egg Shell Trap",
+  }),
 
   // Attacks
-  { id: 0x0be, name: "Jab1", category: "attack" },
-  { id: 0x0c0, name: "Dash Attack", category: "attack" },
-  { id: 0x0c3, name: "FTilt", category: "attack" },
-  { id: 0x0c7, name: "UTilt", category: "attack" },
-  { id: 0x0c9, name: "DTilt", category: "attack" },
-  { id: 0x0cc, name: "FSmash", category: "attack" },
-  { id: 0x0cf, name: "USmash", category: "attack" },
-  { id: 0x0d0, name: "DSmash", category: "attack" },
-  { id: 0x0d1, name: "Nair", category: "attack" },
-  {
-    id: 0x0a6,
-    name: "Grab",
-    category: "attack",
+  makeStateOption(ActionStateId.Jab1, "attack"),
+  makeStateOption(ActionStateId.DashAttack, "attack"),
+  makeStateOption(ActionStateId.FTilt3, "attack"),
+  makeStateOption(ActionStateId.UTilt, "attack"),
+  makeStateOption(ActionStateId.DTilt, "attack"),
+  makeStateOption(ActionStateId.FSmash3, "attack"),
+  makeStateOption(ActionStateId.USmash, "attack"),
+  makeStateOption(ActionStateId.DSmash, "attack"),
+  makeStateOption(ActionStateId.Nair, "attack"),
+  makeStateOption(ActionStateId.Grab, "attack", {
     visualized: true,
     visualizedDesc:
       "Cartoon Gloved Hand / Chain Hookshot / Grapple Beam / Muscular Tongue Grab",
-  },
-  {
-    id: 0x0a9,
-    name: "Grabbed",
-    category: "attack",
+  }),
+  makeStateOption(ActionStateId.CapturePulled, "attack", {
     visualized: true,
     visualizedDesc: "Capture Hold Lock Brackets [ ]",
-  },
-  {
-    id: 0x0ab,
-    name: "Capture Wait",
-    category: "attack",
+  }),
+  makeStateOption(ActionStateId.CaptureWait, "attack", {
     visualized: true,
     visualizedDesc: "Capture Lock Brackets [ ]",
-  },
-  {
-    id: 0x0aa,
-    name: "Taunt",
-    category: "attack",
+  }),
+  makeStateOption(ActionStateId.Taunt, "attack", {
     visualized: true,
     visualizedDesc: "Rainbow Color Cycling Taunt Animation",
-  },
-  {
-    id: 0x0bd,
-    name: "Egg Encased (Yoshi Trap)",
-    category: "damage",
-    visualized: true,
-    visualizedDesc: "Enclosing Yoshi Egg Shell Trap",
-  },
+  }),
 ];
 
 export function getCharacterSpecialStates(characterId: number): StateOption[] {
+  const opt = (
+    id: number,
+    visualizedDesc?: string,
+    options?: { category?: StateOption["category"]; visualized?: boolean },
+  ): StateOption =>
+    makeStateOption(id, options?.category ?? "special", {
+      characterId,
+      visualized: options?.visualized ?? visualizedDesc !== undefined,
+      visualizedDesc,
+    });
+
   // Captain Falcon
-  if (characterId === 0x07 || characterId === 0x15 || characterId === 0x28) {
+  if (isFalconCharacter(characterId)) {
     return [
-      {
-        id: 0x0e6,
-        name: "Falcon Punch (Ground)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Flame Punch & Raptor Fire Aura",
-      },
-      {
-        id: 0x0e7,
-        name: "Falcon Punch (Air)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Aerial Falcon Punch Fire Aura",
-      },
-      {
-        id: 0x0e8,
-        name: "Falcon Dive Reach (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Falcon Dive Upward Reach Flare",
-      },
-      {
-        id: 0x0ea,
-        name: "Falcon Dive Catch (Lock)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Falcon Dive Catch Lock",
-      },
-      {
-        id: 0x0ee,
-        name: "Falcon Dive Explosion",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Fiery Detonation Explosion",
-      },
-      {
-        id: 0x0e9,
-        name: "Falcon Kick (Air)",
-        category: "special",
-        visualized: true,
-        visualizedDesc:
-          "Aerial Falcon Kick Steep Dive Spear (20° from straight down)",
-      },
-      {
-        id: 0x0eb,
-        name: "Falcon Kick (Ground)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Flame Kick Forward Streak",
-      },
-      {
-        id: 0x0ec,
-        name: "Falcon Kick (Landing / Slide)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Falcon Kick Active Slide",
-      },
-      {
-        id: 0x0ed,
-        name: "Falcon Kick End",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Falcon Kick Deceleration",
-      },
+      opt(0x0e4, "Flame Punch & Raptor Fire Aura"),
+      opt(0x0e5, "Aerial Flame Punch Fire Aura"),
+      opt(0x0eb, "Upward Dive Reach Flare"),
+      opt(0x0ee, "Aerial Upward Dive Reach Flare"),
+      opt(0x0ec, "Upward Dive Catch Lock"),
+      opt(0x0ed, "Fiery Detonation Explosion"),
+      opt(0x0e6, "Flame Kick Forward Streak"),
+      opt(0x0e7, "Flame Kick Air-from-Ground Streak"),
+      opt(0x0e8, "Flame Kick Landing Deceleration"),
+      opt(0x0e9, "Aerial Flame Kick Steep Dive Spear (20° from straight down)"),
+      opt(0x0ea, "Flame Kick Rebound Deceleration"),
     ];
   }
 
   // Fox / Falco / Wolf
-  if (
-    characterId === 0x01 ||
-    characterId === 0x0f ||
-    characterId === 0x1d ||
-    characterId === 0x29 ||
-    characterId === 0x37 ||
-    characterId === 0x55
-  ) {
+  if (isFoxCharacter(characterId) || characterId === CharacterId.Wolf) {
     return [
-      {
-        id: 0x0e4,
-        name: "Fire Fox Charge (Sparks)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Charging Fire Spark Aura",
-      },
-      {
-        id: 0x0e8,
-        name: "Fire Fox Flight (Directional Flame)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Directional Flame Jet & Streak Trail",
-      },
-      {
-        id: 0x0ea,
-        name: "Fire Fox End",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Flight Deceleration Flare",
-      },
-      {
-        id: 0x0ed,
-        name: "Reflector / Shine Start",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Hexagonal Reflector Burst",
-      },
-      {
-        id: 0x0ee,
-        name: "Reflector / Shine Loop",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Hexagonal Energy Forcefield",
-      },
-      {
-        id: 0x0ef,
-        name: "Reflector / Shine Hit",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Reflector Reflect Impact Flash",
-      },
-      {
-        id: 0x0f0,
-        name: "Reflector / Shine End",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Reflector Collapse",
-      },
-      {
-        id: 0x0e1,
-        name: "Blaster (Laser Shot)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Blaster Muzzle Flash & Laser",
-      },
+      opt(0x0e1, "Blaster Muzzle Flash & Laser"),
+      opt(0x0e2, "Aerial Blaster Muzzle Flash & Laser"),
+      opt(0x0e3, "Charging Fire Spark Aura"),
+      opt(0x0e5, "Charging Fire Spark Hold Aura"),
+      opt(0x0e7, "Directional Flame Jet & Streak Trail"),
+      opt(0x0e8, "Aerial Directional Flame Jet & Streak Trail"),
+      opt(0x0e9, "Flight Deceleration Flare"),
+      opt(0x0ec, "Hexagonal Reflector Burst"),
+      opt(0x0ef, "Hexagonal Energy Forcefield"),
+      opt(0x0ed, "Reflector Impact Flash"),
+      opt(0x0ee, "Reflector Collapse"),
     ];
   }
 
   // Pikachu
-  if (
-    characterId === 0x09 ||
-    characterId === 0x17 ||
-    characterId === 0x2d ||
-    characterId === 0x32
-  ) {
+  if (isPikachuCharacter(characterId)) {
     return [
-      {
-        id: 0x0e6,
-        name: "Thunder Jolt Ground (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Rolling Electric Ground Wave",
-      },
-      {
-        id: 0x0e7,
-        name: "Thunder Jolt Air (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Bouncing Electric Spark Orb",
-      },
-      {
-        id: 0x0e3,
-        name: "Thunder (Down-B Cloud/Bolt)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Thunder Cloud & Electric Strike",
-      },
-      {
-        id: 0x0e8,
-        name: "Quick Attack (Up-B Startup)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Quick Attack Charging Sparks",
-      },
-      {
-        id: 0x0ec,
-        name: "Quick Attack Zip (Electric)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Electric Streak Motion Trail",
-      },
-      {
-        id: 0x0ea,
-        name: "Quick Attack Landing",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Electric Deceleration Flash",
-      },
-      {
-        id: 0x0c7,
-        name: "Up Tilt (Tail Whip)",
+      opt(0x0de, undefined, { visualized: false }),
+      opt(0x0df, undefined, { visualized: false }),
+      opt(0x0e0, undefined, { visualized: false }),
+      opt(0x0e8, "Up-B Charging Sparks"),
+      opt(0x0e9, "Ground Electric Streak Motion Trail"),
+      opt(0x0ea, "Electric Deceleration Flash"),
+      opt(0x0eb, "Aerial Up-B Charging Sparks"),
+      opt(0x0ec, "Aerial Electric Streak Motion Trail"),
+      opt(0x0ed, "Aerial Electric Deceleration Flash"),
+      opt(ActionStateId.UTilt, "Animated Keyframed Tail Whip & Stretch", {
         category: "attack",
-        visualized: true,
-        visualizedDesc: "Animated Keyframed Tail Whip & Stretch",
-      },
+      }),
     ];
   }
 
-  // Mario / Luigi / Dr. Mario
-  if (
-    characterId === 0x00 ||
-    characterId === 0x04 ||
-    characterId === 0x0d ||
-    characterId === 0x0e ||
-    characterId === 0x12 ||
-    characterId === 0x20 ||
-    characterId === 0x45 ||
-    characterId === 0x4b
-  ) {
+  // Mario / Luigi / Dr. Mario / Dr. Luigi / Metal Mario / Metal Luigi
+  if (isMarioCharacter(characterId) || isLuigiCharacter(characterId)) {
     return [
-      {
-        id: 0x0dc,
-        name: "Fireball (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Fiery Muzzle Launch Effect",
-      },
-      {
-        id: 0x0e0,
-        name: "Super Jump Punch (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Coin Sparks & Upward Leap",
-      },
-      {
-        id: 0x0e4,
-        name: "Tornado / Cyclone (Down-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Spinning Cyclone Wind Vortex",
-      },
+      opt(0x0df, undefined, { visualized: false }),
+      opt(0x0e0, undefined, { visualized: false }),
+      opt(0x0e1, "Coin Sparks & Upward Leap"),
+      opt(0x0e2, "Aerial Coin Sparks & Upward Leap"),
+      opt(0x0e3, "Spinning Cyclone Wind Vortex"),
+      opt(0x0e4, "Aerial Spinning Cyclone Wind Vortex"),
     ];
   }
 
   // Kirby
-  if (characterId === 0x08 || characterId === 0x16) {
+  if (isKirbyCharacter(characterId)) {
     return [
-      {
-        id: 0x0dc,
-        name: "Inhale (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Vacuum Inhale Wind Funnel",
-      },
-      {
-        id: 0x0e5,
-        name: "Final Cutter (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Rising Blade & Downward Wave",
-      },
-      {
-        id: 0x0eb,
-        name: "Stone (Down-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Solid Stone Form Transmutation",
-      },
+      opt(0x10d, "Vacuum Suction Wind Funnel Startup"),
+      opt(0x10e, "Vacuum Suction Wind Funnel"),
+      opt(0x100, "Rising Blade & Downward Wave"),
+      opt(0x101, "Landing Blade Shockwave"),
+      opt(0x106, "Solid Rock Form Transmutation"),
     ];
   }
 
   // Jigglypuff
-  if (characterId === 0x0a || characterId === 0x18) {
+  if (isJigglypuffCharacter(characterId)) {
     return [
-      {
-        id: 0x0dc,
-        name: "Pound (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Forward Pound Wind Gust",
-      },
-      {
-        id: 0x0e2,
-        name: "Sing (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Hypnotic Sing Musical Notes",
-      },
-      {
-        id: 0x0ea,
-        name: "Rest (Down-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Critical Detonation & Sleep Flare",
-      },
+      opt(0x0e6, "Forward Lunging Punch Wind Gust"),
+      opt(0x0e7, "Aerial Forward Lunging Punch Wind Gust"),
+      opt(0x0e8, "Hypnotic Musical Soundwave Rings"),
+      opt(0x0e9, "Aerial Hypnotic Musical Soundwave Rings"),
+      opt(0x0ea, "Critical Detonation & Sleep Flare"),
+      opt(0x0eb, "Aerial Critical Detonation & Sleep Flare"),
     ];
   }
 
   // Ness / Lucas
-  if (characterId === 0x0b || characterId === 0x19 || characterId === 0x26) {
+  if (isNessCharacter(characterId)) {
     return [
-      {
-        id: 0x0dc,
-        name: "PK Fire (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "PK Fire Energy Spark Release",
-      },
-      {
-        id: 0x0e0,
-        name: "PK Thunder (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "PK Thunder Guiding Lightning Ball",
-      },
-      {
-        id: 0x0e3,
-        name: "PSI Magnet (Down-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Spherical Absorption Barrier",
-      },
+      opt(0x0e2, undefined, { visualized: false }),
+      opt(0x0e5, "Guiding Lightning Charge Aura"),
+      opt(0x0e7, "High-Speed Electric Rocket"),
+      opt(0x0ec, "Aerial High-Speed Electric Rocket"),
+      opt(0x0ee, "Spherical Absorption Barrier"),
     ];
   }
 
   // Link / Young Link
-  if (characterId === 0x06 || characterId === 0x14 || characterId === 0x1f) {
+  if (isLinkCharacter(characterId)) {
     return [
-      {
-        id: 0x0dc,
-        name: "Boomerang (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Boomerang Toss Wind Stream",
-      },
-      {
-        id: 0x0e3,
-        name: "Spin Attack (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Whirlwind Sword Spin Aura",
-      },
-      {
-        id: 0x0e6,
-        name: "Bomb Pull (Down-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Link Bomb Extraction",
-      },
+      opt(0x0e5, undefined, { visualized: false }),
+      opt(0x0e2, "Whirlwind Sword Spin Aura"),
+      opt(0x0e4, "Aerial Whirlwind Sword Spin Aura"),
+      opt(0x0eb, "Bomb Extraction"),
+      opt(0x0ec, "Aerial Bomb Extraction"),
     ];
   }
 
   // Samus / Dark Samus
-  if (characterId === 0x03 || characterId === 0x11 || characterId === 0x22) {
+  if (isSamusCharacter(characterId)) {
     return [
-      {
-        id: 0x0dc,
-        name: "Charge Shot Charging",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Pulsing Energy Cannon Glow",
-      },
-      {
-        id: 0x0df,
-        name: "Charge Shot Release",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Energy Blast Muzzle Flare",
-      },
-      {
-        id: 0x0e4,
-        name: "Screw Attack (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Spinning Electric Somersault Field",
-      },
-      {
-        id: 0x0e6,
-        name: "Morph Ball / Bomb (Down-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Spherical Morph Transmutation",
-      },
+      opt(0x0de, "Arm Cannon Draw Startup"),
+      opt(0x0df, "Pulsing Energy Cannon Glow"),
+      opt(0x0e0, "Energy Blast Muzzle Flare"),
+      opt(0x0e2, "Aerial Energy Blast Muzzle Flare"),
+      opt(0x0e3, "Spinning Electric Somersault Field"),
+      opt(0x0e4, "Aerial Spinning Electric Somersault Field"),
+      opt(0x0e5, undefined, { visualized: false }),
     ];
   }
 
   // Yoshi
-  if (characterId === 0x05 || characterId === 0x13) {
+  if (isYoshiCharacter(characterId)) {
     return [
-      {
-        id: 0x0df,
-        name: "Egg Lay Tongue (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Lashing Tongue Catch",
-      },
-      {
-        id: 0x0de,
-        name: "Egg Throw (Up-B)",
-        category: "special",
-        visualized: false,
-      },
-      {
-        id: 0x0e4,
-        name: "Yoshi Bomb (Down-B Start)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Somersault Bomb Flip",
-      },
-      {
-        id: 0x0e2,
-        name: "Yoshi Bomb (Plummet)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Downward Hip Drop Plummet",
-      },
-      {
-        id: 0x0e1,
-        name: "Yoshi Bomb (Landing)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Ground Slam Stars & Shockwave",
-      },
+      opt(0x0e4, "Lashing Tongue Catch"),
+      opt(0x0e7, "Aerial Lashing Tongue Catch"),
+      opt(0x0de, "Tossing Egg Arc"),
+      opt(0x0df, "Aerial Tossing Egg Arc"),
+      opt(0x0e0, "Somersault Flip Startup"),
+      opt(0x0e2, "Downward Hip Drop Plummet"),
+      opt(0x0e1, "Ground Slam Stars & Shockwave"),
     ];
   }
 
   // Donkey Kong
-  if (characterId === 0x02 || characterId === 0x10) {
+  if (isDonkeyKongCharacter(characterId)) {
     return [
-      {
-        id: 0x0dc,
-        name: "Giant Punch Windup (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Arm Windup Rotation",
-      },
-      {
-        id: 0x0dd,
-        name: "Giant Punch Release",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Heavy Impact Punch Blast",
-      },
-      {
-        id: 0x0e4,
-        name: "Spinning Kong (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Whirling Dual Fist Spin",
-      },
-      {
-        id: 0x0e6,
-        name: "Hand Slap (Down-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Ground Quake Slap Shockwave",
-      },
+      opt(0x0e0, "Arm Windup Rotation"),
+      opt(0x0e2, "Heavy Impact Punch Blast"),
+      opt(0x0e4, "Full-Charge Impact Punch Blast"),
+      opt(0x0e6, "Whirling Dual Fist Spin"),
+      opt(0x0e9, "Ground Quake Slap Shockwave"),
     ];
   }
 
   // Bowser / Giga Bowser
-  if (characterId === 0x34 || characterId === 0x35) {
+  if (isBowserCharacter(characterId)) {
     return [
-      {
-        id: 0x0dc,
-        name: "Fire Breath (Neutral-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Continuous Flame Blast Stream",
-      },
-      {
-        id: 0x0e0,
-        name: "Whirling Fortress (Up-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Spinning Spiked Shell Fortress",
-      },
-      {
-        id: 0x0e4,
-        name: "Bowser Bomb (Down-B)",
-        category: "special",
-        visualized: true,
-        visualizedDesc: "Crushing Shell Ground Pound",
-      },
+      opt(0x0dc, "Continuous Flame Blast Stream"),
+      opt(0x0e0, "Spinning Spiked Shell Fortress"),
+      opt(0x0e4, "Crushing Shell Ground Pound"),
     ];
   }
 
@@ -1231,8 +906,8 @@ export class CharacterPreviewController {
   public activeMode: "characters" | "items" = "characters";
 
   // Character Mode State
-  public characterId = 0x07; // Captain Falcon
-  public actionStateId = 0x00a; // Idle
+  public characterId: number = CharacterId.CaptainFalcon;
+  public actionStateId: number = ActionStateId.Idle;
   public selectedCategory: string = "visualized";
   public currentTheme: PreviewTheme = "grid";
   public compareAllThemes = false;
@@ -1314,7 +989,7 @@ export class CharacterPreviewController {
           <canvas class="preview-canvas" width="960" height="540"></canvas>
           <div class="preview-overlay-badge">
             <div class="preview-overlay-title" id="previewBadgeTitle">Character Preview</div>
-            <div class="preview-overlay-subtitle" id="previewBadgeSubtitle">State: 0x00a (Idle)</div>
+            <div class="preview-overlay-subtitle" id="previewBadgeSubtitle">State: 0x${ActionStateId.Idle.toString(16).padStart(3, "0")} (${getActionStateName(ActionStateId.Idle)})</div>
           </div>
         </div>
       </div>
@@ -1845,14 +1520,8 @@ export class CharacterPreviewController {
 
   private updateAngleControlVisibility(): void {
     const isFoxOrFalco =
-      this.characterId === 0x01 ||
-      this.characterId === 0x0f ||
-      this.characterId === 0x1d ||
-      this.characterId === 0x29 ||
-      this.characterId === 0x37 ||
-      this.characterId === 0x55;
-    const isFireFox =
-      this.actionStateId === 0x0e8 || this.actionStateId === 0x0ec;
+      isFoxCharacter(this.characterId) || this.characterId === CharacterId.Wolf;
+    const isFireFox = isFireFoxFlightState(this.actionStateId);
     this.angleControlWrap.hidden = !(isFoxOrFalco && isFireFox);
   }
 
@@ -1871,10 +1540,11 @@ export class CharacterPreviewController {
       filtered = states.filter(
         (s) =>
           s.category === "damage" ||
-          s.id === 0x044 ||
-          s.id === 0x0a3 ||
-          s.id === 0x09e ||
-          s.id === 0x0bd,
+          s.id === ActionStateId.Sleep ||
+          s.id === ActionStateId.FuraFura ||
+          s.id === ActionStateId.Stun ||
+          s.id === ActionStateId.ShieldBreakFly ||
+          s.id === ActionStateId.CaptureEgg,
       );
     } else if (this.selectedCategory !== "all") {
       filtered = states.filter((s) => s.category === this.selectedCategory);
@@ -2343,7 +2013,7 @@ export class CharacterPreviewController {
     const items = this.getFilteredItems();
 
     // Replay setup (with Luigi if fireball luigi variant is checked)
-    const charId = this.isLuigiFireball ? 0x04 : 0x00; // Luigi vs Mario
+    const charId = this.isLuigiFireball ? CharacterId.Luigi : CharacterId.Mario;
     const synthReplay: Replay = {
       header: { gameFamily: "smash64", schemaVersion: 1 },
       matchStart: {
