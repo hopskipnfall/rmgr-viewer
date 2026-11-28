@@ -7,7 +7,11 @@ import {
   type PortIndex,
   type Replay,
 } from "@rmg-k/rmgr";
-import { isHitstunState, isOutsideZone } from "./edgeGuard.js";
+import {
+  computeEdgeGuardEvents,
+  isHitstunState,
+  isOutsideZone,
+} from "./edgeGuard.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 
 /** Number of consecutive safe grounded frames required on stage to count as a successful getup. */
@@ -60,124 +64,29 @@ interface ActiveLedgeSituation {
 
 /**
  * Builds a fast lookup table indicating which port (if any) is currently in
- * an active offstage recovery situation on each frame.
+ * an active offstage recovery situation on each frame, projected directly
+ * from `computeEdgeGuardEvents`.
  */
-export function buildRecoveryMap(
-  replay: Replay,
-  portA: PortIndex,
-  portB: PortIndex,
-): (PortIndex | null)[] {
+export function buildRecoveryMap(replay: Replay): (PortIndex | null)[] {
   const map: (PortIndex | null)[] = new Array(replay.frames.length).fill(null);
-  let situation: {
-    recoveringPort: PortIndex;
-    edgeGuardingPort: PortIndex;
-    safeStreak: number;
-    hasTouchedGround: boolean;
-    recStocks: number;
-    egStocks: number;
-  } | null = null;
-
-  const lastHitstunFrame: Partial<Record<PortIndex, number>> = {
-    [portA]: -1,
-    [portB]: -1,
-  };
+  const events = computeEdgeGuardEvents(replay);
+  let activePort: PortIndex | null = null;
+  let eventIdx = 0;
 
   for (let i = 0; i < replay.frames.length; i++) {
-    const frame = replay.frames[i];
-    if (!frame) continue;
-    const postA = frame.ports[portA]?.state;
-    const postB = frame.ports[portB]?.state;
-    if (!postA || !postB) continue;
-
-    const aInHitstun = isHitstunState(
-      postA.actionStateId,
-      postA.hitstunCounter,
-    );
-    const bInHitstun = isHitstunState(
-      postB.actionStateId,
-      postB.hitstunCounter,
-    );
-
-    if (aInHitstun) lastHitstunFrame[portA] = i;
-    if (bInHitstun) lastHitstunFrame[portB] = i;
-
-    if (situation !== null) {
-      map[i] = situation.recoveringPort;
-      const { recoveringPort, edgeGuardingPort } = situation;
-      const recPost = recoveringPort === portA ? postA : postB;
-      const egPost = edgeGuardingPort === portA ? postA : postB;
-      const recInHitstun = recoveringPort === portA ? aInHitstun : bInHitstun;
-
-      if (recPost.stocksRemaining < situation.recStocks) {
-        situation = null;
-        continue;
+    while (eventIdx < events.length && events[eventIdx]!.frameIndex === i) {
+      const ev = events[eventIdx]!;
+      if (ev.kind === "situation-entered") {
+        activePort = ev.recoveringPort;
+      } else {
+        map[i] = activePort;
+        activePort = null;
       }
-      if (egPost.stocksRemaining < situation.egStocks) {
-        situation = null;
-        continue;
-      }
-      if (isLedgeState(recPost.actionStateId)) {
-        situation = null;
-        continue;
-      }
-      if (recPost.grounded && !recInHitstun) {
-        situation.hasTouchedGround = true;
-      }
-      if (recInHitstun) {
-        situation.safeStreak = 0;
-      } else if (situation.hasTouchedGround) {
-        situation.safeStreak++;
-        if (situation.safeStreak >= LEDGE_GETUP_GROUNDED_FRAMES) {
-          situation = null;
-          continue;
-        }
-      }
-      continue;
+      eventIdx++;
     }
-
-    if (
-      isDeadOrRespawningState(postA.actionStateId) ||
-      isDeadOrRespawningState(postB.actionStateId)
-    ) {
-      continue;
+    if (activePort !== null) {
+      map[i] = activePort;
     }
-
-    const aOutside = isOutsideZone(postA.positionX, postA.positionY);
-    const bOutside = isOutsideZone(postB.positionX, postB.positionY);
-
-    if (!aOutside && !bOutside) continue;
-
-    let recoveringPort: PortIndex | null = null;
-    if (aOutside && !aInHitstun && (!bOutside || !bInHitstun)) {
-      if (!bOutside) {
-        recoveringPort = portA;
-      } else if (!bInHitstun) {
-        recoveringPort =
-          (lastHitstunFrame[portA] ?? -1) >= (lastHitstunFrame[portB] ?? -1)
-            ? portA
-            : portB;
-      }
-    } else if (bOutside && !bInHitstun && (!aOutside || !aInHitstun)) {
-      if (!aOutside) {
-        recoveringPort = portB;
-      }
-    }
-
-    if (recoveringPort === null) continue;
-
-    const edgeGuardingPort = recoveringPort === portA ? portB : portA;
-    const recPost = recoveringPort === portA ? postA : postB;
-    const egPost = edgeGuardingPort === portA ? postA : postB;
-
-    situation = {
-      recoveringPort,
-      edgeGuardingPort,
-      safeStreak: 0,
-      hasTouchedGround: false,
-      recStocks: recPost.stocksRemaining,
-      egStocks: egPost.stocksRemaining,
-    };
-    map[i] = recoveringPort;
   }
 
   return map;
@@ -206,7 +115,7 @@ export function computeLedgeTrapEvents(replay: Replay): LedgeTrapEvent[] {
   if (seated.length !== 2) return events;
 
   const [portA, portB] = seated as [PortIndex, PortIndex];
-  const recoveryMap = buildRecoveryMap(replay, portA, portB);
+  const recoveryMap = buildRecoveryMap(replay);
 
   let situation: ActiveLedgeSituation | null = null;
 

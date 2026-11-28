@@ -40,7 +40,7 @@ export function classifyMatchFrames(
     }
   }
 
-  const recoveryMap = buildRecoveryMap(replay, perspectivePort, opponentPort);
+  const recoveryMap = buildRecoveryMap(replay);
   const ledgeMap = buildLedgeMap(replay);
 
   const result: FrameClassification[] = new Array(replay.frames.length);

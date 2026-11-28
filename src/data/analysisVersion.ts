@@ -9,7 +9,7 @@
  * until you do, and `npm run generate:demo-summaries` refuses to overwrite
  * changed output without a bump.
  */
-export const ANALYSIS_VERSION = 11;
+export const ANALYSIS_VERSION = 12;
 // History:
 // 1 - initial persistent library.
 // 2 - GameSummary.lobbyNames (whole lobby, for rotating 3-4 player sessions).
@@ -40,6 +40,10 @@ export const ANALYSIS_VERSION = 11;
 //     multi-jump vs attack classification, LandingAirN..Lw lag states,
 //     platform grounded standing-hit detection, and attacker-side whiff-punish
 //     verification.
+// 12 - ledgeTrap/neutralHits/matchTimeline: buildRecoveryMap now projects
+//     directly from computeEdgeGuardEvents instead of duplicating an outdated
+//     edge-guard state machine, inheriting voluntary-chase filtering, capture
+//     resets, forced-recovery states, and immediate Dead* resolution.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {
