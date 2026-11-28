@@ -490,12 +490,12 @@ describe("extractAllQuickAttackPaths", () => {
         characterId: [0x09, 0x01],
       },
       frames: [
-        // Frame 0: Offstage outside danger zone (starts recovery situation)
+        // Frame 0: Offstage outside danger zone in Tumble (starts recovery situation)
         {
           frame: 0,
           ports: [
             {
-              state: { actionStateId: 0x18, positionX: -3500, positionY: 500 },
+              state: { actionStateId: 0x39, positionX: -3500, positionY: 500 },
             },
             { state: { actionStateId: 0x0a, positionX: 0, positionY: 0 } },
           ],
@@ -556,13 +556,13 @@ describe("extractAllQuickAttackPaths", () => {
         characterId: [0x09, 0x01],
       },
       frames: [
-        // Frame 0: Offstage falling (starts recovery)
+        // Frame 0: Offstage tumbling (starts recovery)
         {
           frame: 0,
           ports: [
             {
-              state: { actionStateId: 0x1a, positionX: -3600, positionY: 300 },
-            }, // Fall
+              state: { actionStateId: 0x39, positionX: -3600, positionY: 300 },
+            }, // Tumble
             { state: { actionStateId: 0x0a, positionX: 0, positionY: 0 } },
           ],
         },

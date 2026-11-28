@@ -1,0 +1,215 @@
+import { describe, it, expect } from "vitest";
+import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
+import { computeRecoveryVerdictSpans } from "./recoveryVerdicts.js";
+import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
+
+const CHAR_LINK = 0x05;
+const CHAR_SAMUS = 0x03;
+const CHAR_DK = 0x02;
+const CHAR_PIKACHU = 0x09;
+const CHAR_KIRBY = 0x08;
+
+const ACTION_STATE_STAND = 0x00e;
+const ACTION_STATE_HITSTUN = 0x037;
+const ACTION_STATE_TUMBLE = 0x039;
+
+interface PortState {
+  characterId: number;
+  state: number;
+  x: number;
+  y: number;
+  vx?: number;
+  vy?: number;
+  hitstun?: number;
+  jumpsRemaining?: number;
+  facingDirection?: 1 | -1;
+  grounded?: boolean;
+}
+
+function makeReplay(recoveringCharId: number, frames: Frame[]): Replay {
+  return {
+    header: {
+      version: 5,
+      gameFamily: "smash64",
+      goodName: "Super Smash Bros. (U) (V1.0) [!]",
+      recorderSchemaVersion: 1,
+      recordedAtEpochMillis: 1724300000000,
+      uncompressedLength: 0,
+      compressedLength: 0,
+    },
+    matchStart: {
+      playerNames: ["guarder", "recoverer", "", ""],
+      slotType: ["human", "human", "empty", "empty"],
+    },
+    matchSettings: {
+      stageId: DREAM_LAND_STAGE_ID,
+      gameType: 2,
+      stockCountSetting: 4,
+      timeLimitMinutes: 100,
+      damageRatio: 100,
+      itemFrequency: 0,
+      teamsEnabled: false,
+      handicapMode: "off",
+      characterId: [CHAR_KIRBY, recoveringCharId, 0, 0],
+      costumeId: [0, 0, 0, 0],
+      teamColor: [0, 0, 0, 0],
+      portTeam: [0, 1, 0, 0],
+      portHandicap: [0, 0, 0, 0],
+      portCpuLevel: [0, 0, 0, 0],
+    },
+    frames,
+    matchEnd: {
+      finalFrame: frames.at(-1)?.frame ?? 0,
+      endReason: "normal",
+    },
+    matchResult: {
+      placements: [1, 2, -1, -1],
+    },
+  };
+}
+
+function makeFrame(frameNumber: number, p0: PortState, p1: PortState): Frame {
+  const post = (port: PortIndex, p: PortState) => ({
+    input: {
+      frame: frameNumber,
+      port,
+      buttons: 0,
+      stickX: 0,
+      stickY: 0,
+    },
+    state: {
+      frame: frameNumber,
+      port,
+      characterId: p.characterId,
+      actionStateId: p.state,
+      positionX: p.x,
+      positionY: p.y,
+      facingDirection: p.facingDirection ?? (-1 as const),
+      velocityX: p.vx ?? 0,
+      velocityY: p.vy ?? 0,
+      damagePercent: 50,
+      stocksRemaining: 3,
+      jumpsRemaining: p.jumpsRemaining ?? 0,
+      grounded: p.grounded ?? false,
+      hurtboxState: 0,
+      hitstunCounter: p.hitstun ?? 0,
+      actionFrameCounter: 0,
+      comboHitCount: 0,
+    },
+  });
+
+  return {
+    frame: frameNumber,
+    ports: [
+      post(0 as PortIndex, p0),
+      post(1 as PortIndex, p1),
+    ] as unknown as Frame["ports"],
+  };
+}
+
+const ONSTAGE: PortState = {
+  characterId: CHAR_KIRBY,
+  state: ACTION_STATE_STAND,
+  x: 0,
+  y: 0,
+  grounded: true,
+};
+
+describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
+  it("computes real verdict spans for Pikachu below Dream Land's original diagonal zone", () => {
+    const frames: Frame[] = [
+      makeFrame(0, ONSTAGE, {
+        characterId: CHAR_PIKACHU,
+        state: ACTION_STATE_HITSTUN,
+        x: 0,
+        y: -2450,
+        hitstun: 5,
+      }),
+      makeFrame(1, ONSTAGE, {
+        characterId: CHAR_PIKACHU,
+        state: ACTION_STATE_TUMBLE,
+        x: 0,
+        y: -2500,
+        hitstun: 0,
+      }),
+    ];
+
+    const spans = computeRecoveryVerdictSpans(makeReplay(CHAR_PIKACHU, frames));
+    expect(spans).toHaveLength(1);
+    expect(spans[0]).toMatchObject({
+      port: 1,
+      kind: "recovery-verdict",
+      verdict: "dead-if-ledge-occupied",
+    });
+  });
+
+  it("suppresses below-diagonal verdicts (not-implemented) for non-Pikachu characters whose simulators lack cliff-wall collision", () => {
+    // Mirrors the real wall-riding recoveries beside Dream Land's cliff wall (y ~ -1420)
+    // and under the stage corner (x ~ 2212, y ~ -1114) where wall-free simulators would
+    // otherwise emit false "dead" verdicts.
+    for (const [charId, pos] of [
+      [CHAR_LINK, { x: 2293, y: -1420, vx: -31, vy: -64 }],
+      [CHAR_SAMUS, { x: 2212, y: -1114, vx: -20, vy: -20 }],
+      [CHAR_DK, { x: -2304, y: -1420, vx: 30, vy: -20 }],
+    ] as const) {
+      const frames: Frame[] = [
+        makeFrame(0, ONSTAGE, {
+          characterId: charId,
+          state: ACTION_STATE_HITSTUN,
+          x: pos.x,
+          y: pos.y + 40,
+          vx: pos.vx,
+          vy: pos.vy,
+          hitstun: 5,
+          facingDirection: pos.x < 0 ? 1 : -1,
+        }),
+        makeFrame(1, ONSTAGE, {
+          characterId: charId,
+          state: ACTION_STATE_TUMBLE,
+          x: pos.x,
+          y: pos.y,
+          vx: pos.vx,
+          vy: pos.vy,
+          hitstun: 0,
+          facingDirection: pos.x < 0 ? 1 : -1,
+        }),
+      ];
+
+      const spans = computeRecoveryVerdictSpans(makeReplay(charId, frames));
+      expect(spans).toHaveLength(0);
+    }
+  });
+
+  it("still computes normal verdicts for non-Pikachu characters outside the original diagonal zone", () => {
+    const frames: Frame[] = [
+      makeFrame(0, ONSTAGE, {
+        characterId: CHAR_LINK,
+        state: ACTION_STATE_HITSTUN,
+        x: 4500,
+        y: -1500,
+        vx: 0,
+        vy: -50,
+        hitstun: 5,
+        facingDirection: -1,
+      }),
+      makeFrame(1, ONSTAGE, {
+        characterId: CHAR_LINK,
+        state: ACTION_STATE_TUMBLE,
+        x: 4500,
+        y: -1550,
+        vx: 0,
+        vy: -50,
+        hitstun: 0,
+        facingDirection: -1,
+      }),
+    ];
+
+    const spans = computeRecoveryVerdictSpans(makeReplay(CHAR_LINK, frames));
+    expect(spans).toHaveLength(1);
+    expect(spans[0]).toMatchObject({
+      port: 1,
+      kind: "recovery-verdict",
+      verdict: "dead",
+    });
+  });
+});

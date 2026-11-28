@@ -158,12 +158,16 @@ function edgeGuarderHeldLedgeInWindow(
   fromFrameIndex: number,
   toFrameIndex: number,
   fallbackRecoveringSideX?: number,
+  targetSide?: "left" | "right",
 ): boolean {
+  const fixedTargetSign =
+    targetSide === "left" ? -1 : targetSide === "right" ? 1 : 0;
   const entrySideX =
     fallbackRecoveringSideX ??
     replay.frames[fromFrameIndex]?.ports[recoveringPort]?.state?.positionX ??
     0;
-  const entrySide = Math.sign(entrySideX);
+  const entrySide =
+    fixedTargetSign !== 0 ? fixedTargetSign : Math.sign(entrySideX);
 
   const prevBeforeWindow =
     fromFrameIndex > 0
@@ -183,11 +187,14 @@ function edgeGuarderHeldLedgeInWindow(
 
     const guarderSide = Math.sign(guarderState.positionX);
     if (guarderSide !== 0) {
-      const recState = replay.frames[i]?.ports[recoveringPort]?.state;
-      const recSide =
-        recState && !recState.grounded && recState.positionX !== 0
-          ? Math.sign(recState.positionX)
-          : entrySide;
+      let recSide = fixedTargetSign;
+      if (recSide === 0) {
+        const recState = replay.frames[i]?.ports[recoveringPort]?.state;
+        recSide =
+          recState && !recState.grounded && recState.positionX !== 0
+            ? Math.sign(recState.positionX)
+            : entrySide;
+      }
       if (recSide !== 0 && guarderSide !== recSide) {
         continue;
       }
@@ -340,7 +347,7 @@ function computeClassifiedSituationsUncached(
     // a contestable recovery into "dead" and kills them still earns a KILL
     // (+100) rather than becoming an unscored hopeless situation, while
     // scanning `windowSpans` below catches mid-situation degradation into an
-    // accidental save or missed ledge-hog opportunity.
+    // accidental save.
     const windowSpans: VerdictSpan[] = [];
     if (entrySpan !== null) windowSpans.push(entrySpan);
     for (const span of spans) {
@@ -365,6 +372,7 @@ function computeClassifiedSituationsUncached(
       enteredFrameIndex,
       resolutionFrameIndex,
       entryRecoveringX,
+      entrySpan?.side,
     );
 
     const edgeGuarderWasHit = portTookDamageInWindow(
@@ -402,6 +410,7 @@ function computeClassifiedSituationsUncached(
               spanStart,
               resolutionFrameIndex,
               spanSideX,
+              span.side,
             ));
         if (!spanUnsurvivable) continue;
         const hitAtOrAfterSpan =
@@ -431,31 +440,16 @@ function computeClassifiedSituationsUncached(
       recoveringAtResolution !== undefined &&
       LEDGE_ACTION_STATES.has(recoveringAtResolution.actionStateId);
 
-    // Mutually exclusive with possibleAccidentalSave (if the recoverer degraded
-    // to "dead" and was saved by a hit, that takes precedence over a missed
-    // ledge hog).
-    let missedLedgeHogOpportunity = false;
-    if (!possibleAccidentalSave && recoveringEscapedViaLedge) {
-      for (const span of windowSpans) {
-        if (span.verdict !== "dead-if-ledge-occupied") continue;
-        const spanStart = Math.max(enteredFrameIndex, span.verdictFrameIndex);
-        const spanSideX =
-          replay.frames[spanStart]?.ports[recoveringPort]?.state?.positionX ??
-          entryRecoveringX;
-        const heldAfterSpan = edgeGuarderHeldLedgeInWindow(
-          replay,
-          recoveringPort,
-          edgeGuardingPort,
-          spanStart,
-          resolutionFrameIndex,
-          spanSideX,
-        );
-        if (!heldAfterSpan) {
-          missedLedgeHogOpportunity = true;
-          break;
-        }
-      }
-    }
+    // Scoped strictly to `entryVerdict === "dead-if-ledge-occupied"` (mutually
+    // exclusive with `possibleAccidentalSave`): mid-situation degradation from
+    // `reaches-stage` to `dead-if-ledge-occupied` often occurs while the
+    // edge-guarder is far onstage or offstage contesting, where holding the
+    // ledge is not realistically an option.
+    const missedLedgeHogOpportunity =
+      !possibleAccidentalSave &&
+      entryVerdict === "dead-if-ledge-occupied" &&
+      !edgeGuarderHeldLedge &&
+      recoveringEscapedViaLedge;
 
     const damageDealtByGuarder = recoveringPlayerDamageGained(
       replay,

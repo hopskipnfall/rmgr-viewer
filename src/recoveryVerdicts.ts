@@ -11,6 +11,7 @@ import type { PortIndex, Replay, StateFrame } from "@rmg-k/rmgr";
 import { getSeatedPorts } from "@rmg-k/rmgr";
 import {
   isOutsideZone,
+  isOutsideDiagonalZone,
   isHitstunState,
   DEAD_OR_RESPAWNING_STATES,
 } from "./edgeGuard.js";
@@ -26,6 +27,11 @@ import {
   type RecoveryVerdict,
 } from "./recoveryHeuristics.js";
 
+// Characters whose simulator models Dream Land's underside wall/ceiling
+// collision (104_StagePupupuFile2.c) and is therefore valid below the original
+// diagonal zone.
+const UNDERSIDE_MODELED_CHARACTERS = new Set([0x09, 0x32]); // Pikachu (US/JP)
+
 export type RecoveryVerdictEventKind = "recovery-verdict" | "jumped-verdict";
 
 export interface RecoveryVerdictFrame {
@@ -40,6 +46,12 @@ export interface RecoveryVerdictFrame {
 
 function classifyState(state: StateFrame): RecoveryVerdict | null {
   if (!SUPPORTED_CHARACTERS.has(state.characterId)) return null;
+  if (
+    !UNDERSIDE_MODELED_CHARACTERS.has(state.characterId) &&
+    !isOutsideDiagonalZone(state.positionX, state.positionY)
+  ) {
+    return "not-implemented";
+  }
   return classify(
     state.characterId,
     state.positionX,

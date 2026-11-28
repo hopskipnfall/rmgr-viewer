@@ -3,7 +3,9 @@ import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
 import {
   computeEdgeGuardEvents,
   computeEdgeGuardStats,
+  isOutsideDiagonalZone,
   isOutsideZone,
+  recoveryZoneBoundary,
   type EdgeGuardEvent,
 } from "./edgeGuard.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
@@ -447,6 +449,37 @@ describe("computeEdgeGuardEvents", () => {
       recoveringPort: 0,
       edgeGuardingPort: 1,
     });
+  });
+
+  it("does not open a situation on frame 0 when a player starts voluntarily airborne offstage without hitstun or a forced-recovery state", () => {
+    // Verifies inDanger starts false (no test-fixture leak into production code):
+    // a high-altitude Fall (0x1a) at frame 0 without prior hitstun/Tumble does not open.
+    const frames: Frame[] = [
+      makeFrame(
+        0,
+        { state: 0x1a, x: -3500, y: 500, jumps: 1 },
+        { ...ONSTAGE, x: 0 },
+      ),
+      makeFrame(1, ONSTAGE, { ...ONSTAGE, x: 0 }),
+    ];
+    expect(computeEdgeGuardEvents(makeMockReplay(frames))).toHaveLength(0);
+  });
+
+  it("distinguishes isOutsideDiagonalZone from below-stage space and exposes the full polygon via recoveryZoneBoundary", () => {
+    expect(isOutsideDiagonalZone(3000, 0)).toBe(true);
+    expect(isOutsideDiagonalZone(0, -1500)).toBe(false);
+    expect(isOutsideDiagonalZone(2500, -1500)).toBe(false);
+
+    expect(recoveryZoneBoundary(DREAM_LAND_STAGE_ID)).toEqual({
+      xAtLow: 2916,
+      yLow: 58,
+      xAtHigh: 3570,
+      yHigh: 4158,
+      xLedgeHalf: 2318,
+      yBottom: -1072,
+      yCliffBottom: -1400,
+    });
+    expect(recoveryZoneBoundary(undefined)).toBeNull();
   });
 });
 

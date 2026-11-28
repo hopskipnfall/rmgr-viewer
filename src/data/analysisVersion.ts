@@ -30,9 +30,11 @@ export const ANALYSIS_VERSION = 10;
 //     MicroStatId maps to a number, not {attempted, punished}).
 // 9 - microStats: added punished up tilt for Pikachu, Ness, Yoshi, and Link
 //     (US+JP) as four new stat ids.
-// 10 - edge-guard/recovery classifiers: below-stage zone & voluntary-chase
-//     filtering, mid-situation verdict degradation, same-side/hang ledge checks,
-//     trade/grab damage checks, and Pikachu Dream Land underside hull collision.
+// 10 - edge-guard/ledge-trap/recovery classifiers: below-stage Dream Land zone
+//     (affecting edgeGuard.ts, ledgeTrap.ts, and recoveryVerdicts.ts),
+//     voluntary-chase filtering, mid-situation accidental-save detection,
+//     same-side/hang ledge checks, trade/grab damage checks, Pikachu underside
+//     wall/ceiling collision, and non-Pikachu below-diagonal not-implemented gating.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {

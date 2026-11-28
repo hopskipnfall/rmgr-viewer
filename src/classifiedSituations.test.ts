@@ -30,7 +30,10 @@ const ACTION_STATE_STAND = 0x00e;
 const ACTION_STATE_DEAD = 0x000;
 const ACTION_STATE_CLIFF_CATCH = 0x054;
 
-function makeMockReplay(frames: Frame[]): Replay {
+function makeMockReplay(
+  frames: Frame[],
+  recoveringCharId: number = CHAR_FOX,
+): Replay {
   return {
     header: {
       version: 5,
@@ -54,7 +57,7 @@ function makeMockReplay(frames: Frame[]): Replay {
       itemFrequency: 0,
       teamsEnabled: false,
       handicapMode: "off",
-      characterId: [CHAR_KIRBY, CHAR_FOX, 0, 0],
+      characterId: [CHAR_KIRBY, recoveringCharId, 0, 0],
       costumeId: [0, 0, 0, 0],
       teamColor: [0, 0, 0, 0],
       portTeam: [0, 1, 0, 0],
@@ -610,7 +613,7 @@ describe("computeClassifiedSituations", () => {
     expect(situations[0]?.possibleAccidentalSave).toBe(false);
   });
 
-  it("flags missedLedgeHogOpportunity when a recovery degrades to dead-if-ledge-occupied mid-situation and guarder never holds ledge", () => {
+  it("does not flag missedLedgeHogOpportunity from a mid-situation degradation when entryVerdict was reaches-stage", () => {
     const frames: Frame[] = [
       makeFrame(0, EDGE_GUARDER_ONSTAGE, {
         characterId: CHAR_FOX,
@@ -663,8 +666,66 @@ describe("computeClassifiedSituations", () => {
     expect(situations[0]).toMatchObject({
       entryVerdict: "reaches-stage",
       edgeGuarderHeldLedge: false,
-      missedLedgeHogOpportunity: true,
+      missedLedgeHogOpportunity: false,
       possibleAccidentalSave: false,
+    });
+  });
+
+  it("uses entrySpan.side for edgeGuarderHeldLedge even when the recovering player crosses x = 0 under Dream Land", () => {
+    // Recoverer enters under stage on the RIGHT side (x = +100, y = -2500 -> span.side = "right"),
+    // briefly drifts across x = 0 to x = -50 while guarder hangs on the RIGHT ledge (+2375),
+    // then recovers to the right ledge. Anchoring on entrySpan.side keeps the right-ledge hog valid.
+    const CHAR_PIKACHU = 9;
+    const frames: Frame[] = [
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_PIKACHU,
+        state: ACTION_STATE_HITSTUN,
+        x: 100,
+        y: -2450,
+        hitstun: 5,
+        dmg: 60,
+      }),
+      makeFrame(1, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_PIKACHU,
+        state: ACTION_STATE_FALL,
+        x: 100,
+        y: -2500,
+        hitstun: 0,
+        dmg: 60,
+      }),
+      makeFrame(
+        2,
+        {
+          characterId: CHAR_KIRBY,
+          state: 0x055, // CliffWait on RIGHT ledge
+          x: 2375,
+          y: -330,
+        },
+        {
+          characterId: CHAR_PIKACHU,
+          state: ACTION_STATE_FALL,
+          x: -50, // Crossed x = 0 underneath stage while guarder holds right ledge
+          y: -2520,
+          hitstun: 0,
+          dmg: 60,
+        },
+      ),
+      makeFrame(3, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_PIKACHU,
+        state: ACTION_STATE_CLIFF_CATCH,
+        x: 2318,
+        y: 0,
+        hitstun: 0,
+        dmg: 60,
+      }),
+    ];
+    const replay = makeMockReplay(frames, CHAR_PIKACHU);
+    const situations = computeClassifiedSituations(replay);
+    expect(situations).toHaveLength(1);
+    expect(situations[0]).toMatchObject({
+      entryVerdict: "dead-if-ledge-occupied",
+      edgeGuarderHeldLedge: true,
+      missedLedgeHogOpportunity: false,
     });
   });
 

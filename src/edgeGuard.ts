@@ -37,6 +37,15 @@ function xThresholdAtY(y: number): number {
   return ZONE_X_AT_Y_LO + t * (ZONE_X_AT_Y_HI - ZONE_X_AT_Y_LO);
 }
 
+/**
+ * Original diagonal-only boundary (`|x| > xThresholdAtY(y)`). Used by
+ * `recoveryVerdicts.ts` to gate characters whose simulators do not yet
+ * model Dream Land's underside wall/ceiling collision.
+ */
+export function isOutsideDiagonalZone(x: number, y: number): boolean {
+  return Math.abs(x) > xThresholdAtY(y);
+}
+
 export function isOutsideZone(x: number, y: number): boolean {
   const absX = Math.abs(x);
   if (absX > xThresholdAtY(y)) return true;
@@ -54,6 +63,9 @@ export function recoveryZoneBoundary(stageId: number | undefined): {
   yLow: number;
   xAtHigh: number;
   yHigh: number;
+  xLedgeHalf: number;
+  yBottom: number;
+  yCliffBottom: number;
 } | null {
   if (stageId !== DREAM_LAND_STAGE_ID) return null;
   return {
@@ -61,6 +73,9 @@ export function recoveryZoneBoundary(stageId: number | undefined): {
     yLow: ZONE_Y_LO,
     xAtHigh: ZONE_X_AT_Y_HI,
     yHigh: ZONE_Y_HI,
+    xLedgeHalf: DREAM_LAND_LEDGE_HALF_X,
+    yBottom: ZONE_Y_BOTTOM,
+    yCliffBottom: ZONE_Y_CLIFF_BOTTOM,
   };
 }
 
@@ -85,9 +100,9 @@ const ALL_LEDGE_STATES = new Set([
 // Airborne forced-recovery / helpless / knockback states that unmistakably
 // indicate a player is recovering even without an observed preceding hitstun
 // frame (e.g. direct FallSpecial after an offstage up-B, or replay/fixture
-// start mid-tumble).
+// start mid-tumble). WallBounce (0x038) is omitted because isHitstunState
+// always treats it as hitstun, so a port is never actionable there.
 const FORCED_RECOVERY_STATES = new Set([
-  0x038, // WallBounce
   0x039, // Tumble
   0x03a, // FallSpecial
   0x042, // CeilingBonk
@@ -239,13 +254,12 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
   };
   // Tracks whether each port has been put in danger (hitstun or grab/throw)
   // since their last safe grounded onstage, ledge, or respawn frame. Starts
-  // true until a port is first observed safe (entry/respawn, ledge, or
-  // grounded onstage) so synthetic snippet fixtures that begin mid-recovery
-  // on frame 0 still open normally, while real matches clear it immediately
-  // on spawn/onstage frames and filter out voluntary high-altitude chases.
+  // false so voluntary high-altitude offstage chases do not open phantom
+  // edge-guard situations; real recoveries open via prior hitstun/capture,
+  // FORCED_RECOVERY_STATES (e.g. Tumble / FallSpecial), or deep offstage drops.
   const inDanger: Record<PortIndex, boolean> = {
-    [portA]: true,
-    [portB]: true,
+    [portA]: false,
+    [portB]: false,
   } as Record<PortIndex, boolean>;
 
   // Depth threshold below which even a player with jumps remaining who was

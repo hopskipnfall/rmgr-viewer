@@ -1113,20 +1113,21 @@ describe("Pikachu: Dream Land underside hull collision", () => {
       "dead",
     );
 
-    // Directly under center stage (y = -1500, j = 0): cannot zip straight up through the
-    // floor to "reaches-stage"; can only route around the corner to reach the ledge.
-    expect(classify(CHAR_PIKACHU, 0, -1500, 0, -30, 0, FALL_STATE, 1)).toBe(
-      "dead-if-ledge-occupied",
-    );
-
-    // Directly under center stage with a double jump (y = -1200, j = 1): cannot double-jump
-    // straight through the underside ceiling to "reaches-stage".
-    expect(classify(CHAR_PIKACHU, 0, -1200, 0, -30, 1, FALL_STATE, 1)).toBe(
+    // Moderately deep under center stage (y = -2500, j = 0): without hull collision, two upward
+    // zips (1650 + 1485 > 2500) would clip straight through the floor to "reaches-stage"; with
+    // Dream Land's solid hull, Pikachu must route around the corner and can only reach the ledge.
+    expect(classify(CHAR_PIKACHU, 0, -2500, 0, 0, 0, FALL_STATE, 1)).toBe(
       "dead-if-ledge-occupied",
     );
   });
 
-  it("still allows clear-of-wall recoveries around Dream Land's lip to reach stage", () => {
+  it("allows decomp-accurate wall-riding and clear-of-wall recoveries around Dream Land's lip", () => {
+    // Higher under center stage (y = -1500, j = 0): Zip 1 clears the underside corner and Zip 2
+    // slides up Dream Land's sloped cliff wall (shallower than the 135 deg halt angle) onto stage.
+    expect(classify(CHAR_PIKACHU, 0, -1500, 0, 0, 0, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+
     // Real replay fixture (20261117-222952-nue-nobu.rmgr P1 f1575): Pikachu outside the
     // left descending slope recovers around the lip onto the stage.
     expect(classify(CHAR_PIKACHU, -2139, -1329, 0, -16, 0, FALL_STATE, 1)).toBe(
