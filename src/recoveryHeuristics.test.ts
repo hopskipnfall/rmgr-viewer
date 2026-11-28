@@ -1101,3 +1101,41 @@ describe("JP region variants", () => {
     },
   );
 });
+
+describe("Pikachu: Dream Land underside hull collision", () => {
+  const CHAR_PIKACHU = 0x09;
+  const FALL_STATE = 0x1a;
+
+  it("blocks Quick Attack zips from passing straight through Dream Land's solid underside landmass", () => {
+    // Deep under center stage with 0 jumps: without hull collision, straight-up Quick Attack
+    // falsely passed through Dream Land to "reaches-stage".
+    expect(classify(CHAR_PIKACHU, 0, -3000, 0, -30, 0, FALL_STATE, 1)).toBe(
+      "dead",
+    );
+
+    // Directly under center stage (y = -1500, j = 0): cannot zip straight up through the
+    // floor to "reaches-stage"; can only route around the corner to reach the ledge.
+    expect(classify(CHAR_PIKACHU, 0, -1500, 0, -30, 0, FALL_STATE, 1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+
+    // Directly under center stage with a double jump (y = -1200, j = 1): cannot double-jump
+    // straight through the underside ceiling to "reaches-stage".
+    expect(classify(CHAR_PIKACHU, 0, -1200, 0, -30, 1, FALL_STATE, 1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+  });
+
+  it("still allows clear-of-wall recoveries around Dream Land's lip to reach stage", () => {
+    // Real replay fixture (20261117-222952-nue-nobu.rmgr P1 f1575): Pikachu outside the
+    // left descending slope recovers around the lip onto the stage.
+    expect(classify(CHAR_PIKACHU, -2139, -1329, 0, -16, 0, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+
+    // Below and clear of the left lip: 2-zip path around the wall still reaches stage.
+    expect(classify(CHAR_PIKACHU, -2500, -1200, 0, -30, 0, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+  });
+});

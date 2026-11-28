@@ -410,6 +410,529 @@ describe("computeClassifiedSituations", () => {
       edgeGuarderWasHit: true,
     });
   });
+
+  it("flags a possible accidental save when a contestable recovery degrades to dead mid-situation and a subsequent hit saves them", () => {
+    // Mirrors 260823171117-Wario-Player-38.rmgr f3412..f3919: enters "reaches-stage",
+    // gets hit into a "dead" hitstun-exit span mid-situation, then gets hit AGAIN and survives.
+    const frames: Frame[] = [
+      // f0-f1: enters at FREE_FIXTURE -> entryVerdict "reaches-stage", category "contestable"
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        vx: FREE_FIXTURE.vx,
+        vy: FREE_FIXTURE.vy,
+        hitstun: 5,
+        dmg: 25,
+      }),
+      makeFrame(1, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        vx: FREE_FIXTURE.vx,
+        vy: FREE_FIXTURE.vy,
+        hitstun: 0,
+        dmg: 25,
+      }),
+      // f2: guarder hits recoverer far offstage (dmg 25 -> 40)
+      makeFrame(2, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: DEAD_FIXTURE.x,
+        y: DEAD_FIXTURE.y,
+        vx: DEAD_FIXTURE.vx,
+        vy: DEAD_FIXTURE.vy,
+        hitstun: 5,
+        dmg: 40,
+      }),
+      // f3: exits hitstun in DEAD_FIXTURE -> mid-situation "dead" verdict span!
+      makeFrame(3, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: DEAD_FIXTURE.x,
+        y: DEAD_FIXTURE.y,
+        vx: DEAD_FIXTURE.vx,
+        vy: DEAD_FIXTURE.vy,
+        hitstun: 0,
+        dmg: 40,
+      }),
+      // f4: guarder hits recoverer AGAIN after the dead span (dmg 40 -> 50), saving them
+      makeFrame(4, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        vx: 0,
+        vy: 0,
+        hitstun: 0,
+        dmg: 50,
+      }),
+      // f5: grabs ledge and survives
+      makeFrame(5, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_CLIFF_CATCH,
+        x: 2318,
+        y: 0,
+        hitstun: 0,
+        dmg: 50,
+      }),
+    ];
+
+    const situations = computeClassifiedSituations(makeMockReplay(frames));
+    expect(situations).toHaveLength(1);
+    expect(situations[0]).toMatchObject({
+      resolutionKind: "recovery-success",
+      entryVerdict: "reaches-stage",
+      category: "contestable",
+      possibleAccidentalSave: true,
+      missedLedgeHogOpportunity: false,
+    });
+    expect(edgeGuardEffectivenessScore(situations[0]!)).toBe(
+      EDGE_GUARD_EFFECTIVENESS_SCORE.ACCIDENTAL_SAVE,
+    );
+  });
+
+  it("still scores KILL (+100) when the edge-guarder knocks a contestable recovery into dead mid-situation and finishes the stock", () => {
+    const frames: Frame[] = [
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        hitstun: 5,
+        dmg: 25,
+      }),
+      makeFrame(1, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        hitstun: 0,
+        dmg: 25,
+      }),
+      makeFrame(2, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: DEAD_FIXTURE.x,
+        y: DEAD_FIXTURE.y,
+        vx: DEAD_FIXTURE.vx,
+        vy: DEAD_FIXTURE.vy,
+        hitstun: 5,
+        dmg: 40,
+      }),
+      makeFrame(3, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: DEAD_FIXTURE.x,
+        y: DEAD_FIXTURE.y,
+        vx: DEAD_FIXTURE.vx,
+        vy: DEAD_FIXTURE.vy,
+        hitstun: 0,
+        dmg: 40,
+      }),
+      makeFrame(4, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_DEAD,
+        x: DEAD_FIXTURE.x,
+        y: -4000,
+        stocks: 2,
+        dmg: 40,
+      }),
+    ];
+
+    const situations = computeClassifiedSituations(makeMockReplay(frames));
+    expect(situations).toHaveLength(1);
+    expect(situations[0]).toMatchObject({
+      resolutionKind: "recovery-failure",
+      entryVerdict: "reaches-stage",
+      category: "contestable",
+      possibleAccidentalSave: false,
+    });
+    expect(edgeGuardEffectivenessScore(situations[0]!)).toBe(
+      EDGE_GUARD_EFFECTIVENESS_SCORE.KILL,
+    );
+  });
+
+  it("does not blame an earlier hit that caused mid-situation degradation into dead as an accidental save when no hit occurs after", () => {
+    const frames: Frame[] = [
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        hitstun: 5,
+        dmg: 25,
+      }),
+      makeFrame(1, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        hitstun: 0,
+        dmg: 25,
+      }),
+      // f2: hit puts recoverer into DEAD_FIXTURE
+      makeFrame(2, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: DEAD_FIXTURE.x,
+        y: DEAD_FIXTURE.y,
+        vx: DEAD_FIXTURE.vx,
+        vy: DEAD_FIXTURE.vy,
+        hitstun: 5,
+        dmg: 40,
+      }),
+      // f3: exits hitstun with "dead" verdict; NO hit happens after f3
+      makeFrame(3, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: DEAD_FIXTURE.x,
+        y: DEAD_FIXTURE.y,
+        vx: DEAD_FIXTURE.vx,
+        vy: DEAD_FIXTURE.vy,
+        hitstun: 0,
+        dmg: 40,
+      }),
+      makeFrame(4, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_CLIFF_CATCH,
+        x: 2318,
+        y: 0,
+        hitstun: 0,
+        dmg: 40,
+      }),
+    ];
+
+    const situations = computeClassifiedSituations(makeMockReplay(frames));
+    expect(situations).toHaveLength(1);
+    expect(situations[0]?.possibleAccidentalSave).toBe(false);
+  });
+
+  it("flags missedLedgeHogOpportunity when a recovery degrades to dead-if-ledge-occupied mid-situation and guarder never holds ledge", () => {
+    const frames: Frame[] = [
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        hitstun: 5,
+        dmg: 25,
+      }),
+      makeFrame(1, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        hitstun: 0,
+        dmg: 25,
+      }),
+      makeFrame(2, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: CONTESTABLE_FIXTURE.x,
+        y: CONTESTABLE_FIXTURE.y,
+        vx: CONTESTABLE_FIXTURE.vx,
+        vy: CONTESTABLE_FIXTURE.vy,
+        hitstun: 5,
+        dmg: 40,
+      }),
+      makeFrame(3, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: CONTESTABLE_FIXTURE.x,
+        y: CONTESTABLE_FIXTURE.y,
+        vx: CONTESTABLE_FIXTURE.vx,
+        vy: CONTESTABLE_FIXTURE.vy,
+        hitstun: 0,
+        dmg: 40,
+      }),
+      makeFrame(4, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_CLIFF_CATCH,
+        x: 2318,
+        y: 0,
+        hitstun: 0,
+        dmg: 40,
+      }),
+    ];
+
+    const situations = computeClassifiedSituations(makeMockReplay(frames));
+    expect(situations).toHaveLength(1);
+    expect(situations[0]).toMatchObject({
+      entryVerdict: "reaches-stage",
+      edgeGuarderHeldLedge: false,
+      missedLedgeHogOpportunity: true,
+      possibleAccidentalSave: false,
+    });
+  });
+
+  it("does not count opposite-side ledge hangs or pre-existing ledge getups as edgeGuarderHeldLedge", () => {
+    // Recoverer is on the RIGHT (x = +5100). Guarder hangs on the OPPOSITE (left) ledge at x = -2375.
+    const oppositeSideFrames: Frame[] = [
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: CONTESTABLE_FIXTURE.x,
+        y: CONTESTABLE_FIXTURE.y,
+        vx: CONTESTABLE_FIXTURE.vx,
+        vy: CONTESTABLE_FIXTURE.vy,
+        hitstun: 5,
+        dmg: 50,
+      }),
+      makeFrame(
+        1,
+        {
+          characterId: CHAR_KIRBY,
+          state: 0x055, // CliffWait on LEFT ledge (opposite side!)
+          x: -2375,
+          y: -330,
+        },
+        {
+          characterId: CHAR_FOX,
+          state: ACTION_STATE_FALL,
+          x: CONTESTABLE_FIXTURE.x,
+          y: CONTESTABLE_FIXTURE.y,
+          vx: CONTESTABLE_FIXTURE.vx,
+          vy: CONTESTABLE_FIXTURE.vy,
+          hitstun: 0,
+          dmg: 50,
+        },
+      ),
+      makeFrame(2, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_CLIFF_CATCH,
+        x: 2318,
+        y: 0,
+        hitstun: 0,
+        dmg: 50,
+      }),
+    ];
+    const oppSits = computeClassifiedSituations(
+      makeMockReplay(oppositeSideFrames),
+    );
+    expect(oppSits).toHaveLength(1);
+    expect(oppSits[0]).toMatchObject({
+      edgeGuarderHeldLedge: false,
+      missedLedgeHogOpportunity: true,
+    });
+
+    // Guarder is ALREADY mid-getup (CliffEscapeQuick2 0x061) on the same side BEFORE the situation opens
+    // and never hangs (CliffCatch/CliffWait) during the window.
+    const preExistingGetupFrames: Frame[] = [
+      makeFrame(
+        0,
+        {
+          characterId: CHAR_KIRBY,
+          state: 0x061, // CliffEscapeQuick2 already underway before entry
+          x: 2200,
+          y: 0,
+          grounded: true,
+        },
+        {
+          characterId: CHAR_FOX,
+          state: ACTION_STATE_HITSTUN,
+          x: CONTESTABLE_FIXTURE.x,
+          y: CONTESTABLE_FIXTURE.y,
+          vx: CONTESTABLE_FIXTURE.vx,
+          vy: CONTESTABLE_FIXTURE.vy,
+          hitstun: 5,
+          dmg: 50,
+        },
+      ),
+      makeFrame(
+        1,
+        {
+          characterId: CHAR_KIRBY,
+          state: 0x061, // Still finishing the pre-existing getup
+          x: 2000,
+          y: 0,
+          grounded: true,
+        },
+        {
+          characterId: CHAR_FOX,
+          state: ACTION_STATE_FALL,
+          x: CONTESTABLE_FIXTURE.x,
+          y: CONTESTABLE_FIXTURE.y,
+          vx: CONTESTABLE_FIXTURE.vx,
+          vy: CONTESTABLE_FIXTURE.vy,
+          hitstun: 0,
+          dmg: 50,
+        },
+      ),
+      makeFrame(2, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_CLIFF_CATCH,
+        x: 2318,
+        y: 0,
+        hitstun: 0,
+        dmg: 50,
+      }),
+    ];
+    const getupSits = computeClassifiedSituations(
+      makeMockReplay(preExistingGetupFrames),
+    );
+    expect(getupSits).toHaveLength(1);
+    expect(getupSits[0]).toMatchObject({
+      edgeGuarderHeldLedge: false,
+      missedLedgeHogOpportunity: true,
+    });
+
+    // Guarder actively hanging (CliffWait 0x055) on the SAME side DOES count as holding ledge.
+    const sameSideHangFrames: Frame[] = [
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: CONTESTABLE_FIXTURE.x,
+        y: CONTESTABLE_FIXTURE.y,
+        vx: CONTESTABLE_FIXTURE.vx,
+        vy: CONTESTABLE_FIXTURE.vy,
+        hitstun: 5,
+        dmg: 50,
+      }),
+      makeFrame(
+        1,
+        {
+          characterId: CHAR_KIRBY,
+          state: 0x055, // CliffWait on RIGHT ledge (same side!)
+          x: 2375,
+          y: -330,
+        },
+        {
+          characterId: CHAR_FOX,
+          state: ACTION_STATE_FALL,
+          x: CONTESTABLE_FIXTURE.x,
+          y: CONTESTABLE_FIXTURE.y,
+          vx: CONTESTABLE_FIXTURE.vx,
+          vy: CONTESTABLE_FIXTURE.vy,
+          hitstun: 0,
+          dmg: 50,
+        },
+      ),
+      makeFrame(2, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_DEAD,
+        x: CONTESTABLE_FIXTURE.x,
+        y: -4000,
+        stocks: 2,
+        dmg: 50,
+      }),
+    ];
+    const hangSits = computeClassifiedSituations(
+      makeMockReplay(sameSideHangFrames),
+    );
+    expect(hangSits).toHaveLength(1);
+    expect(hangSits[0]).toMatchObject({
+      edgeGuarderHeldLedge: true,
+      missedLedgeHogOpportunity: false,
+    });
+  });
+
+  it("detects edgeGuarderWasHit on simultaneous trades and grab/throw damage that DI extraction skips", () => {
+    // Case 1: Simultaneous trade on f2 where BOTH ports take damage on the same frame
+    // (extractAllHitsWithDI breaks after the first seated port and drops the second).
+    const tradeFrames: Frame[] = [
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        hitstun: 5,
+        dmg: 50,
+      }),
+      makeFrame(1, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: FREE_FIXTURE.x,
+        y: FREE_FIXTURE.y,
+        hitstun: 0,
+        dmg: 50,
+      }),
+      makeFrame(
+        2,
+        { ...EDGE_GUARDER_ONSTAGE, dmg: 12 },
+        {
+          characterId: CHAR_FOX,
+          state: ACTION_STATE_FALL,
+          x: FREE_FIXTURE.x,
+          y: FREE_FIXTURE.y,
+          hitstun: 0,
+          dmg: 62,
+        },
+      ),
+      makeFrame(
+        3,
+        { ...EDGE_GUARDER_ONSTAGE, dmg: 12 },
+        {
+          characterId: CHAR_FOX,
+          state: ACTION_STATE_CLIFF_CATCH,
+          x: 2318,
+          y: 0,
+          hitstun: 0,
+          dmg: 62,
+        },
+      ),
+    ];
+    const tradeSits = computeClassifiedSituations(makeMockReplay(tradeFrames));
+    expect(tradeSits).toHaveLength(1);
+    expect(tradeSits[0]?.edgeGuarderWasHit).toBe(true);
+
+    // Case 2: Grab/throw damage (CaptureFalconDive 0x0b3 -> DamageThrown 0x0ba), which
+    // extractAllHitsWithDI intentionally returns null for.
+    const grabFrames: Frame[] = [
+      makeFrame(0, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_HITSTUN,
+        x: DEAD_FIXTURE.x,
+        y: DEAD_FIXTURE.y,
+        vx: DEAD_FIXTURE.vx,
+        vy: DEAD_FIXTURE.vy,
+        hitstun: 5,
+        dmg: 50,
+      }),
+      makeFrame(1, EDGE_GUARDER_ONSTAGE, {
+        characterId: CHAR_FOX,
+        state: ACTION_STATE_FALL,
+        x: DEAD_FIXTURE.x,
+        y: DEAD_FIXTURE.y,
+        vx: DEAD_FIXTURE.vx,
+        vy: DEAD_FIXTURE.vy,
+        hitstun: 0,
+        dmg: 50,
+      }),
+      makeFrame(
+        2,
+        { ...EDGE_GUARDER_ONSTAGE, state: 0x0b3, grounded: false, dmg: 0 },
+        {
+          characterId: CHAR_FOX,
+          state: ACTION_STATE_FALL,
+          x: DEAD_FIXTURE.x,
+          y: DEAD_FIXTURE.y,
+          hitstun: 0,
+          dmg: 50,
+        },
+      ),
+      makeFrame(
+        3,
+        { ...EDGE_GUARDER_ONSTAGE, state: 0x0ba, grounded: false, dmg: 14 },
+        {
+          characterId: CHAR_FOX,
+          state: ACTION_STATE_CLIFF_CATCH,
+          x: 2318,
+          y: 0,
+          hitstun: 0,
+          dmg: 50,
+        },
+      ),
+    ];
+    const grabSits = computeClassifiedSituations(makeMockReplay(grabFrames));
+    expect(grabSits).toHaveLength(1);
+    expect(grabSits[0]).toMatchObject({
+      edgeGuarderWasHit: true,
+      possibleAccidentalSave: true,
+    });
+  });
 });
 
 describe("computeClassifiedSituationEvents", () => {

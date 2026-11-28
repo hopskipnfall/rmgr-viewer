@@ -1,25 +1,36 @@
 import type { PortIndex, Replay } from "@rmg-k/rmgr";
 import { getSeatedPorts } from "@rmg-k/rmgr";
-import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
+import {
+  DREAM_LAND_RIGHT_SLOPE,
+  DREAM_LAND_STAGE_ID,
+} from "./stageGeometry.js";
 
 // ---------------------------------------------------------------------------
 // Zone geometry (Dream Land only)
 // ---------------------------------------------------------------------------
 //
 // The danger zone is defined by a diagonal boundary: a line from (2916, 58)
-// to (3570, 4158), mirrored across X=0 for the left side. A player whose
-// |positionX| exceeds the X threshold at their Y is considered "outside."
+// to (3570, 4158), mirrored across X=0 for the left side, plus below-stage
+// space: directly underneath Dream Land's solid underside hull
+// (|x| <= 2318, y < -1072) and deep below the cliff wall (y < -1400).
 //
 // Linear interpolation: at positionY y (clamped to [Y_LO, Y_HI]) the X
 // threshold is lerp(X_LO, X_HI, t) where t = (y - Y_LO) / (Y_HI - Y_LO).
 // Points below Y_LO or above Y_HI use the nearest endpoint threshold.
-// (A straight-down spike that stays within X may never trigger — known gap,
-// flagged to user.)
+// Keeping the narrow strip beside the cliff wall (2318 < |x| <= 2916) inside
+// down to y = -1400 avoids false triggers on deep ledge hangs (DK CliffWait
+// sits at ~-948) and routine fast-fall ledge-drop-jumps (measured down to
+// ~-1318 in real replays), while still catching straight-down spikes and
+// under-stage recoveries.
 
 const ZONE_Y_LO = 58;
 const ZONE_Y_HI = 4158;
 const ZONE_X_AT_Y_LO = 2916;
 const ZONE_X_AT_Y_HI = 3570;
+const DREAM_LAND_LEDGE_HALF_X = DREAM_LAND_RIGHT_SLOPE[0]!.x; // 2318
+const ZONE_Y_BOTTOM =
+  DREAM_LAND_RIGHT_SLOPE[DREAM_LAND_RIGHT_SLOPE.length - 1]!.y; // -1072
+const ZONE_Y_CLIFF_BOTTOM = -1400;
 
 function xThresholdAtY(y: number): number {
   const t = Math.max(0, Math.min(1, (y - ZONE_Y_LO) / (ZONE_Y_HI - ZONE_Y_LO)));
@@ -27,7 +38,10 @@ function xThresholdAtY(y: number): number {
 }
 
 export function isOutsideZone(x: number, y: number): boolean {
-  return Math.abs(x) > xThresholdAtY(y);
+  const absX = Math.abs(x);
+  if (absX > xThresholdAtY(y)) return true;
+  if (y < ZONE_Y_BOTTOM && absX <= DREAM_LAND_LEDGE_HALF_X) return true;
+  return y < ZONE_Y_CLIFF_BOTTOM;
 }
 
 /**
@@ -59,6 +73,24 @@ const LEDGE_STATES = new Set([
   0x055, // CliffWait
   0x056, // CliffQuick
   0x059, // CliffSlow
+]);
+
+// Full 0x054-0x063 ledge-action range (matches ledgeTrap.ts LEDGE_ACTION_STATES,
+// defined locally to avoid a circular import since ledgeTrap imports from here).
+const ALL_LEDGE_STATES = new Set([
+  0x054, 0x055, 0x056, 0x057, 0x058, 0x059, 0x05a, 0x05b, 0x05c, 0x05d, 0x05e,
+  0x05f, 0x060, 0x061, 0x062, 0x063,
+]);
+
+// Airborne forced-recovery / helpless / knockback states that unmistakably
+// indicate a player is recovering even without an observed preceding hitstun
+// frame (e.g. direct FallSpecial after an offstage up-B, or replay/fixture
+// start mid-tumble).
+const FORCED_RECOVERY_STATES = new Set([
+  0x038, // WallBounce
+  0x039, // Tumble
+  0x03a, // FallSpecial
+  0x042, // CeilingBonk
 ]);
 
 // Action states that indicate a player is dead or going through the respawn
@@ -205,6 +237,23 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
     [portA]: -1,
     [portB]: -1,
   };
+  // Tracks whether each port has been put in danger (hitstun or grab/throw)
+  // since their last safe grounded onstage, ledge, or respawn frame. Starts
+  // true until a port is first observed safe (entry/respawn, ledge, or
+  // grounded onstage) so synthetic snippet fixtures that begin mid-recovery
+  // on frame 0 still open normally, while real matches clear it immediately
+  // on spawn/onstage frames and filter out voluntary high-altitude chases.
+  const inDanger: Record<PortIndex, boolean> = {
+    [portA]: true,
+    [portB]: true,
+  } as Record<PortIndex, boolean>;
+
+  // Depth threshold below which even a player with jumps remaining who was
+  // never hit (e.g. a deep offstage chase gone wrong) is treated as needing
+  // to recover. Sits well below Dream Land's -1072 hull bottom so routine
+  // ledgestalls and multi-jump ledge dips (~-1080 to -1130) do not open
+  // phantom edge-guards.
+  const VOLUNTARY_DEEP_OFFSTAGE_Y = -1500;
 
   for (let i = 0; i < replay.frames.length; i++) {
     const frame = replay.frames[i];
@@ -224,9 +273,37 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
       postB.actionStateId,
       postB.hitstunCounter,
     );
+    const aInCapture = CAPTURE_STATES.has(postA.actionStateId);
+    const bInCapture = CAPTURE_STATES.has(postB.actionStateId);
+    const aDead = DEAD_OR_RESPAWNING_STATES.has(postA.actionStateId);
+    const bDead = DEAD_OR_RESPAWNING_STATES.has(postB.actionStateId);
+    const aOnLedge = ALL_LEDGE_STATES.has(postA.actionStateId);
+    const bOnLedge = ALL_LEDGE_STATES.has(postB.actionStateId);
 
     if (aInHitstun) lastHitstunFrame[portA] = i;
     if (bInHitstun) lastHitstunFrame[portB] = i;
+
+    if (aDead || aOnLedge) {
+      inDanger[portA] = false;
+    } else if (aInHitstun || aInCapture) {
+      inDanger[portA] = true;
+    } else if (
+      postA.grounded &&
+      !isOutsideZone(postA.positionX, postA.positionY)
+    ) {
+      inDanger[portA] = false;
+    }
+
+    if (bDead || bOnLedge) {
+      inDanger[portB] = false;
+    } else if (bInHitstun || bInCapture) {
+      inDanger[portB] = true;
+    } else if (
+      postB.grounded &&
+      !isOutsideZone(postB.positionX, postB.positionY)
+    ) {
+      inDanger[portB] = false;
+    }
 
     // -----------------------------------------------------------------------
     // If a situation is active, check resolution conditions first.
@@ -361,21 +438,19 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
     // -----------------------------------------------------------------------
     // No active situation: check whether one is opening this frame.
     //
-    // A recovery situation only begins when a player is outside the danger
-    // zone AND actionable (not in hitstun). If a player is launched offstage
-    // in hitstun, we wait until hitstun ends. If they die during hitstun,
-    // it was a direct launch KO (not an edge-guard recovery situation).
+    // A recovery situation begins when a player is outside the danger zone,
+    // actionable (not in hitstun, capture, or ledge states), AND either was
+    // put in danger since their last safe grounded/ledge frame, is in a
+    // forced-recovery/helpless state, or has dropped deep below the stage
+    // (genuine deep recovery / SD).
     //
-    // If an actionable player voluntarily jumps offstage to chase an opponent
-    // who is currently in hitstun, the chaser is NOT marked as recovering.
+    // If an actionable player voluntarily jumps offstage at normal altitude
+    // (e.g. chasing an opponent to edge-guard), they are NOT marked as
+    // recovering unless they get hit or drop deep below the stage.
     // -----------------------------------------------------------------------
 
     // Don't open a situation while either player is dead or respawning.
-    if (
-      DEAD_OR_RESPAWNING_STATES.has(postA.actionStateId) ||
-      DEAD_OR_RESPAWNING_STATES.has(postB.actionStateId)
-    )
-      continue;
+    if (aDead || bDead) continue;
 
     const aOutside = isOutsideZone(postA.positionX, postA.positionY);
     const bOutside = isOutsideZone(postB.positionX, postB.positionY);
@@ -385,21 +460,49 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
     const aActionable = !aInHitstun;
     const bActionable = !bInHitstun;
 
+    const aForced =
+      inDanger[portA] || FORCED_RECOVERY_STATES.has(postA.actionStateId);
+    const bForced =
+      inDanger[portB] || FORCED_RECOVERY_STATES.has(postB.actionStateId);
+    const aDeepOffstage =
+      (postA.positionY < ZONE_Y_BOTTOM && postA.jumpsRemaining === 0) ||
+      postA.positionY < VOLUNTARY_DEEP_OFFSTAGE_Y;
+    const bDeepOffstage =
+      (postB.positionY < ZONE_Y_BOTTOM && postB.jumpsRemaining === 0) ||
+      postB.positionY < VOLUNTARY_DEEP_OFFSTAGE_Y;
+
+    const aEligible =
+      aOutside &&
+      aActionable &&
+      !aOnLedge &&
+      !aInCapture &&
+      (aForced || aDeepOffstage);
+    const bEligible =
+      bOutside &&
+      bActionable &&
+      !bOnLedge &&
+      !bInCapture &&
+      (bForced || bDeepOffstage);
+
     let recoveringPort: PortIndex | null = null;
 
-    if (aOutside && aActionable && (!bOutside || bActionable)) {
-      if (!bInHitstun) {
-        if (bOutside && bActionable) {
-          // Both outside and actionable: whichever was hit into hitstun most recently is recovering
-          recoveringPort =
-            (lastHitstunFrame[portA] ?? -1) >= (lastHitstunFrame[portB] ?? -1)
-              ? portA
-              : portB;
-        } else {
-          recoveringPort = portA;
-        }
+    if (aEligible && bEligible) {
+      // Both outside, actionable, and eligible: prefer a port that was put in
+      // danger / forced-recovery over a voluntary deep chase, then tie-break
+      // by whichever was hit into hitstun most recently.
+      if (aForced !== bForced) {
+        recoveringPort = aForced ? portA : portB;
+      } else {
+        recoveringPort =
+          (lastHitstunFrame[portA] ?? -1) >= (lastHitstunFrame[portB] ?? -1)
+            ? portA
+            : portB;
       }
-    } else if (bOutside && bActionable && (!aOutside || aActionable)) {
+    } else if (aEligible) {
+      if (!bInHitstun) {
+        recoveringPort = portA;
+      }
+    } else if (bEligible) {
       if (!aInHitstun) {
         recoveringPort = portB;
       }

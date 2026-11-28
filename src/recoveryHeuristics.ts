@@ -12,7 +12,10 @@
  * SUPPORTED_CHARACTERS' own doc comment for the full character list. Dream Land only.
  */
 
-import { DREAM_LAND_BLAST_ZONE } from "./stageGeometry.js";
+import {
+  DREAM_LAND_BLAST_ZONE,
+  DREAM_LAND_RIGHT_SLOPE,
+} from "./stageGeometry.js";
 
 // ---------------------------------------------------------------------------
 // Shared Dream Land geometry/physics helpers (dreamland_common.py, ported 1:1)
@@ -21,6 +24,107 @@ import { DREAM_LAND_BLAST_ZONE } from "./stageGeometry.js";
 export const LEDGE_L_X = -2318.0;
 export const LEDGE_R_X = 2318.0;
 const CORNER_WINDOW = 800.0;
+
+// Dream Land solid underside hull bounds (from DREAM_LAND_RIGHT_SLOPE in
+// stageGeometry.ts, mirrored symmetrically across x = 0).
+const DREAM_LAND_HULL_TOP_HALF_X = DREAM_LAND_RIGHT_SLOPE[0]!.x; // 2318
+const DREAM_LAND_HULL_BOTTOM_VERTEX =
+  DREAM_LAND_RIGHT_SLOPE[DREAM_LAND_RIGHT_SLOPE.length - 1]!;
+const DREAM_LAND_HULL_BOTTOM_Y = DREAM_LAND_HULL_BOTTOM_VERTEX.y; // -1072
+const DREAM_LAND_HULL_BOTTOM_HALF_X = DREAM_LAND_HULL_BOTTOM_VERTEX.x; // 1972
+
+function dreamLandHullHalfWidthAtY(y: number): number {
+  const pts = DREAM_LAND_RIGHT_SLOPE;
+  if (y >= pts[0]!.y) return pts[0]!.x;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    if (y <= a.y && y >= b.y) {
+      const t = (a.y - y) / (a.y - b.y);
+      return a.x + t * (b.x - a.x);
+    }
+  }
+  return DREAM_LAND_HULL_BOTTOM_HALF_X;
+}
+
+function isInsideDreamLandHull(x: number, y: number): boolean {
+  return (
+    y < 0 &&
+    y > DREAM_LAND_HULL_BOTTOM_Y &&
+    Math.abs(x) < dreamLandHullHalfWidthAtY(y)
+  );
+}
+
+function segmentsIntersect(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+  dx: number,
+  dy: number,
+): boolean {
+  const d1x = bx - ax;
+  const d1y = by - ay;
+  const d2x = dx - cx;
+  const d2y = dy - cy;
+  const denom = d1x * d2y - d1y * d2x;
+  if (Math.abs(denom) < 1e-9) return false;
+  const t = ((cx - ax) * d2y - (cy - ay) * d2x) / denom;
+  const u = ((cx - ax) * d1y - (cy - ay) * d1x) / denom;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+/**
+ * Returns true if the directed movement segment `(prevX, prevY) -> (x, y)`
+ * enters or crosses Dream Land's solid underside landmass (below `y = 0`,
+ * bounded by `DREAM_LAND_LEFT_SLOPE`, `DREAM_LAND_RIGHT_SLOPE`, and the bottom
+ * ceiling at `y = -1072`). Callers check `outcomeThisFrame` first when
+ * `prevY >= 0` so valid descending landings onto the top floor (`y = 0`) still
+ * register as stage landings rather than hull collisions.
+ */
+function hitsDreamLandUndersideHull(
+  prevX: number,
+  prevY: number,
+  x: number,
+  y: number,
+): boolean {
+  if (prevY >= 0 && y >= 0) return false;
+  if (prevY <= DREAM_LAND_HULL_BOTTOM_Y && y <= DREAM_LAND_HULL_BOTTOM_Y)
+    return false;
+  if (
+    (prevX <= -DREAM_LAND_HULL_TOP_HALF_X &&
+      x <= -DREAM_LAND_HULL_TOP_HALF_X) ||
+    (prevX >= DREAM_LAND_HULL_TOP_HALF_X && x >= DREAM_LAND_HULL_TOP_HALF_X)
+  ) {
+    return false;
+  }
+
+  if (isInsideDreamLandHull(x, y) || isInsideDreamLandHull(prevX, prevY)) {
+    return true;
+  }
+
+  if (
+    (prevY <= DREAM_LAND_HULL_BOTTOM_Y && y > DREAM_LAND_HULL_BOTTOM_Y) ||
+    (prevY > DREAM_LAND_HULL_BOTTOM_Y && y <= DREAM_LAND_HULL_BOTTOM_Y)
+  ) {
+    const t = (DREAM_LAND_HULL_BOTTOM_Y - prevY) / (y - prevY);
+    const crossX = prevX + t * (x - prevX);
+    if (Math.abs(crossX) < DREAM_LAND_HULL_BOTTOM_HALF_X) return true;
+  }
+
+  const pts = DREAM_LAND_RIGHT_SLOPE;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    if (segmentsIntersect(prevX, prevY, x, y, a.x, a.y, b.x, b.y)) return true;
+    if (segmentsIntersect(prevX, prevY, x, y, -a.x, a.y, -b.x, b.y))
+      return true;
+  }
+
+  return false;
+}
 
 // canReachStage -> canReachLedge holds by construction (see checkLedgeGrab below), so
 // outcomeThisFrame can no longer return a bare "stage" in practice -- landing on the floor always
@@ -1092,6 +1196,9 @@ function pikaSimulateWindup(
       PIKA.CLIFFCATCH_Y,
     );
     if (outcome) return { outcome, x, y };
+    if (hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
+      return { outcome: "died", x, y };
+    }
     if (y < DEATH_Y) return { outcome: "died", x, y };
   }
   return { outcome: null, x, y };
@@ -1120,6 +1227,12 @@ function pikaSimulateZip(
     const prevY = y;
     x += vx;
     y += vy;
+    // Block trajectories that enter or pass through Dream Land's solid
+    // underside hull (while still letting valid landings onto y=0 from
+    // prevY >= 0 register via outcomeThisFrame first).
+    if (prevY < 0 && hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
+      return { outcome: "died", x, y, actualAngle, vx, vy };
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1129,6 +1242,9 @@ function pikaSimulateZip(
       PIKA.CLIFFCATCH_Y,
     );
     if (outcome) return { outcome, x, y, actualAngle, vx, vy };
+    if (prevY >= 0 && hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
+      return { outcome: "died", x, y, actualAngle, vx, vy };
+    }
     if (y < DEATH_Y) return { outcome: "died", x, y, actualAngle, vx, vy };
   }
   return { outcome: null, x, y, actualAngle, vx, vy };
@@ -1261,6 +1377,9 @@ function pikaSimulateEndAndBeyond(
     vx = applyFriction(vx, PIKA.AIR_FRICTION);
     x += vx;
     y += vy;
+    if (prevY < 0 && hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
+      return { reachedLedge: false, reachedStage: false };
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1274,6 +1393,9 @@ function pikaSimulateEndAndBeyond(
         reachedLedge: outcome === "ledge" || outcome === "both",
         reachedStage: outcome === "stage" || outcome === "both",
       };
+    }
+    if (prevY >= 0 && hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
+      return { reachedLedge: false, reachedStage: false };
     }
     if (y < DEATH_Y) return { reachedLedge: false, reachedStage: false };
   }
@@ -1366,6 +1488,9 @@ function pikaSimulateEndAndBeyond(
     vx = applyFriction(vx, PIKA.AIR_FRICTION);
     x += vx;
     y += vy;
+    if (prevY < 0 && hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
+      return { reachedLedge, reachedStage };
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1377,6 +1502,9 @@ function pikaSimulateEndAndBeyond(
     if (outcome) {
       if (outcome === "ledge" || outcome === "both") reachedLedge = true;
       if (outcome === "stage" || outcome === "both") reachedStage = true;
+      return { reachedLedge, reachedStage };
+    }
+    if (prevY >= 0 && hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
       return { reachedLedge, reachedStage };
     }
     if (y < DEATH_Y) return { reachedLedge, reachedStage };
@@ -1565,6 +1693,10 @@ export function pikachuRecoveryOutcomes(
         );
         x += vx;
         y += vy;
+        if (prevY < 0 && hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
+          died = true;
+          break;
+        }
         const outcome = outcomeThisFrame(
           prevX,
           prevY,
@@ -1577,6 +1709,10 @@ export function pikachuRecoveryOutcomes(
           if (outcome === "ledge" || outcome === "both") reachedLedge = true;
           if (outcome === "stage" || outcome === "both") reachedStage = true;
           activated = true;
+          break;
+        }
+        if (prevY >= 0 && hitsDreamLandUndersideHull(prevX, prevY, x, y)) {
+          died = true;
           break;
         }
         if (y < DEATH_Y) {
