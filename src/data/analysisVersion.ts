@@ -9,7 +9,7 @@
  * until you do, and `npm run generate:demo-summaries` refuses to overwrite
  * changed output without a bump.
  */
-export const ANALYSIS_VERSION = 13;
+export const ANALYSIS_VERSION = 14;
 // History:
 // 1 - initial persistent library.
 // 2 - GameSummary.lobbyNames (whole lobby, for rotating 3-4 player sessions).
@@ -49,6 +49,10 @@ export const ANALYSIS_VERSION = 13;
 //     aerial Falcon Punch and 240-frame delay search, fixed Kirby JumpAerialF5
 //     velocity (40.0), SpecialAirHiFall constant meteor fall (-150.85), facing-away
 //     j=0 ledge gating, and enabled Kirby dead verdicts.
+// 14 - recovery classifier & verdicts: gate committed aerial Up-B states
+//     (SpecialAirHi*) across Fox, DK, Samus, Link, Captain Falcon, and Kirby
+//     (matching Pikachu) and evaluate pre-input kinematics on frame-0 hitstun-
+//     exit buffered Up-Bs.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {

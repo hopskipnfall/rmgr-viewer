@@ -22,11 +22,10 @@ import {
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 import {
   classify,
+  isCommittedSpecialAirHiState,
   SUPPORTED_CHARACTERS,
   ACTION_STATE_JUMP_AERIAL_F,
   ACTION_STATE_JUMP_AERIAL_B,
-  ACTION_STATE_PIKACHU_SPECIAL_AIR_HI,
-  ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END,
   LEDGE_L_X,
   LEDGE_R_X,
   type RecoveryVerdict,
@@ -79,24 +78,15 @@ function isFreshDoubleJump(state: StateFrame): boolean {
   );
 }
 
-/** FallSpecial: the generic post-aerial-special helpless fall (e.g. Pikachu after Quick Attack
- * commits). The character has already used their move and has no further input -- no jump, no
- * re-activation, nothing -- until landing or death. classify()'s whole search space assumes the
- * character can still act starting from the given frame (press B now, or after some delay), which
- * isn't true here, so this must be excluded the same way hitstun is. */
-function isPikachuCommittedQuickAttack(state: StateFrame): boolean {
-  return (
-    PIKACHU_CHARACTER_IDS.has(state.characterId) &&
-    (state.actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI ||
-      state.actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END)
-  );
-}
-
+/** FallSpecial and committed aerial Up-B states: the character has already used their recovery
+ * move and has no further jump or re-activation until landing or death. classify()'s search space
+ * assumes the character can still act from scratch starting on the given frame, so these must be
+ * excluded the same way hitstun is. */
 function isNonActionableForRecovery(state: StateFrame): boolean {
   return (
     isHitstunState(state.actionStateId, state.hitstunCounter) ||
     state.actionStateId === ActionStateId.FallSpecial ||
-    isPikachuCommittedQuickAttack(state) ||
+    isCommittedSpecialAirHiState(state.characterId, state.actionStateId) ||
     isDeadOrRespawningState(state.actionStateId)
   );
 }
@@ -296,7 +286,37 @@ function computeRecoveryVerdictSpansUncached(replay: Replay): VerdictSpan[] {
           !isInHitstun &&
           (wasInHitstun || justCrossedOutsideWhileActionable)
         ) {
-          const found = findFirstVerdictFrame(replay, port, i, true);
+          // If the player buffered Up-B on the exact tick hitstun ended
+          // (`ftmain.c` runs `proc_update` -> `proc_interrupt` -> `proc_physics`),
+          // no intermediate `Fall` frame is recorded and `state` has already
+          // committed into `SpecialAirHi` (overwriting `jumpsRemaining` and
+          // velocity). Classify `prevState` -- the exact pre-input kinematics
+          // when hitstun expired -- anchored at frame `i`.
+          let found: { frameIndex: number; verdict: RecoveryVerdict } | null =
+            null;
+          if (
+            wasInHitstun &&
+            state.actionFrameCounter === 0 &&
+            isCommittedSpecialAirHiState(
+              state.characterId,
+              state.actionStateId,
+            ) &&
+            isOutsideZone(prevState.positionX, prevState.positionY)
+          ) {
+            const preInputVerdict = classifyState({
+              ...prevState,
+              actionStateId: ActionStateId.Fall,
+            });
+            if (
+              preInputVerdict !== null &&
+              preInputVerdict !== "not-implemented"
+            ) {
+              found = { frameIndex: i, verdict: preInputVerdict };
+            }
+          }
+          if (found === null) {
+            found = findFirstVerdictFrame(replay, port, i, true);
+          }
           if (found !== null) {
             const verdictState =
               replay.frames[found.frameIndex]!.ports[port]!.state!;
