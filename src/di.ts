@@ -1,4 +1,13 @@
-import { getSeatedPorts, type PortIndex, type Replay } from "@rmg-k/rmgr";
+import {
+  ActionStateId,
+  getSeatedPorts,
+  isCaptureState,
+  isCrouchState,
+  isElectricHitState,
+  isProneState,
+  type PortIndex,
+  type Replay,
+} from "@rmg-k/rmgr";
 
 /** Deadzone threshold for stick centered box. */
 export const DI_DEADZONE_STICK = 30;
@@ -11,18 +20,6 @@ export const DI_STICK_MAX = 80;
 
 /** Multiplier per stick unit for DI displacement in Smash 64 engine: 2.1 units per clamped stick coordinate. */
 export const DI_STICK_DISPLACEMENT_FACTOR = 2.1;
-
-/** Action states corresponding to electrical attacks that inflict 1.5x hitlag. */
-const ELECTRIC_HIT_STATES = new Set([
-  0x037, // DamageElec
-]);
-
-/** Action states for crouching in Smash 64. */
-const CROUCH_ACTION_STATES = new Set([
-  0x018, // Squat
-  0x019, // SquatWait
-  0x01a, // SquatRv
-]);
 
 export type GameRegionVersion = "U" | "J";
 
@@ -286,24 +283,13 @@ export function classifyDIRelative(
   return "neutral";
 }
 
-const CAPTURE_OR_THROW_STATES = new Set([
-  0x0a9, // ThrowF
-  0x0aa, // ThrowB
-  0x0ab, // CapturePull / ThrowLw
-  0x0ac, // CaptureWait
-  0x0ad, // CaptureDamage
-  0x0b2, // FalconDive
-  0x0b3, // CaptureFalconDive
-  0x0b4, // CargoThrowF
-  0x0b5, // CargoThrowB
-  0x0b6, // CaptureCargo
-  0x0b7, // CargoThrowHi
-  0x0b8, // CargoThrowLw
-  0x0b9, // CapturePulled
-  0x0ba, // DamageThrown / Thrown
-  0x0bb, // DamageThrown
-  0x0bc, // DamageThrown
-]);
+function isCaptureOrThrowState(actionStateId: number): boolean {
+  return (
+    actionStateId === ActionStateId.ThrowF ||
+    actionStateId === ActionStateId.ThrowB ||
+    isCaptureState(actionStateId)
+  );
+}
 
 /**
  * Analyzes DI for a specific hit on `victimPort` starting at `hitFrameIndex`.
@@ -335,17 +321,16 @@ export function calculateHitDI(
 
   // In Smash 64, throws and grab captures cannot be DI'd
   if (
-    CAPTURE_OR_THROW_STATES.has(prevPost.actionStateId) ||
-    CAPTURE_OR_THROW_STATES.has(startPost.actionStateId) ||
-    (attackerPost && CAPTURE_OR_THROW_STATES.has(attackerPost.actionStateId))
+    isCaptureOrThrowState(prevPost.actionStateId) ||
+    isCaptureOrThrowState(startPost.actionStateId) ||
+    (attackerPost && isCaptureOrThrowState(attackerPost.actionStateId))
   ) {
     return null;
   }
 
-  const isElectric = ELECTRIC_HIT_STATES.has(startPost.actionStateId);
-  const isCrouching = CROUCH_ACTION_STATES.has(prevPost.actionStateId);
-  const isLaying =
-    prevPost.actionStateId === 0x0bb || prevPost.actionStateId === 0x0bc;
+  const isElectric = isElectricHitState(startPost.actionStateId);
+  const isCrouching = isCrouchState(prevPost.actionStateId);
+  const isLaying = isProneState(prevPost.actionStateId);
   const targetState = isLaying
     ? "laying"
     : isCrouching
@@ -517,12 +502,15 @@ export function extractAllHitsWithDI(replay: Replay): HitDIResult[] {
   const seated = getSeatedPorts(replay);
   if (seated.length < 2) return results;
 
+  const nextEligibleFrame = new Map<PortIndex, number>();
+
   for (let f = 1; f < replay.frames.length; f++) {
     const prev = replay.frames[f - 1];
     const curr = replay.frames[f];
     if (!prev || !curr) continue;
 
     for (const victimPort of seated) {
+      if (f < (nextEligibleFrame.get(victimPort) ?? 1)) continue;
       const pPrev = prev.ports[victimPort]?.state;
       const pCurr = curr.ports[victimPort]?.state;
       if (pPrev && pCurr && pCurr.damagePercent > pPrev.damagePercent) {
@@ -532,9 +520,12 @@ export function extractAllHitsWithDI(replay: Replay): HitDIResult[] {
         const hitDI = calculateHitDI(replay, f, victimPort, attackerPort);
         if (hitDI) {
           results.push(hitDI);
-          // Advance f past hitlag to avoid double counting same hit
-          f += Math.max(0, hitDI.diWindowFrames - 1);
-          break;
+          // Advance only this victim's next eligible frame past hitlag so
+          // simultaneous trades and hits on other ports are still captured.
+          nextEligibleFrame.set(
+            victimPort,
+            f + Math.max(1, hitDI.diWindowFrames),
+          );
         }
       }
     }

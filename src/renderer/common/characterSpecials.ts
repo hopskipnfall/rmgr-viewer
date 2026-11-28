@@ -1,119 +1,94 @@
-import { CHARACTER_NAMES, type PortIndex, type Replay } from "@rmg-k/rmgr";
+import {
+  CharacterId,
+  isCaptainFalconCharacter as rmgrIsCaptainFalconCharacter,
+  isDonkeyKongCharacter as rmgrIsDonkeyKongCharacter,
+  isFoxCharacter as rmgrIsFoxCharacter,
+  isJigglypuffCharacter as rmgrIsJigglypuffCharacter,
+  isKirbyCharacter as rmgrIsKirbyCharacter,
+  isLinkCharacter as rmgrIsLinkCharacter,
+  isLuigiCharacter as rmgrIsLuigiCharacter,
+  isMarioCharacter as rmgrIsMarioCharacter,
+  isNessCharacter as rmgrIsNessCharacter,
+  isPikachuCharacter as rmgrIsPikachuCharacter,
+  isSamusCharacter as rmgrIsSamusCharacter,
+  isYoshiCharacter as rmgrIsYoshiCharacter,
+  type PortIndex,
+  type Replay,
+} from "@rmg-k/rmgr";
 
 export function isMarioCharacter(characterId: number): boolean {
   return (
-    characterId === 0x00 || // Mario
-    characterId === 0x0d || // Metal Mario
-    characterId === 0x0e || // Polygon Mario
-    characterId === 0x20 || // Dr. Mario
-    characterId === 0x2a || // Mario (JP)
-    characterId === 0x51 // Polygon Dr. Mario
+    rmgrIsMarioCharacter(characterId) ||
+    characterId === CharacterId.MetalMario ||
+    characterId === CharacterId.DrMario ||
+    characterId === CharacterId.PolygonDrMario
   );
 }
 
 export function isLuigiCharacter(characterId: number): boolean {
   return (
-    characterId === 0x04 || // Luigi
-    characterId === 0x12 || // Polygon Luigi
-    characterId === 0x2b || // Luigi (JP)
-    characterId === 0x45 || // Metal Luigi
-    characterId === 0x4b // Dr. Luigi
+    rmgrIsLuigiCharacter(characterId) ||
+    characterId === CharacterId.MetalLuigi ||
+    characterId === CharacterId.DrLuigi
   );
 }
 
 export function isDonkeyKongCharacter(characterId: number): boolean {
-  const name = CHARACTER_NAMES[characterId];
-  if (
-    name &&
-    (name === "Donkey Kong" ||
-      name.startsWith("Donkey Kong ") ||
-      name === "DK" ||
-      name.startsWith("DK "))
-  ) {
-    return true;
-  }
   return (
-    characterId === 0x02 || // Donkey Kong
-    characterId === 0x10 || // Polygon DK
-    characterId === 0x1a || // Giant DK
-    characterId === 0x2c // DK (JP)
+    rmgrIsDonkeyKongCharacter(characterId) ||
+    characterId === CharacterId.GiantDK
   );
 }
 
 export function isSamusCharacter(characterId: number): boolean {
-  const name = CHARACTER_NAMES[characterId];
-  if (name && (name === "Samus" || name.startsWith("Samus "))) return true;
   return (
-    characterId === 0x03 || // Samus
-    characterId === 0x11 || // Polygon Samus
-    characterId === 0x22 || // Dark Samus
-    characterId === 0x24 || // Samus (JP)
-    characterId === 0x33 || // Samus (EU)
-    characterId === 0x57 // Polygon Dark Samus
+    rmgrIsSamusCharacter(characterId) ||
+    characterId === CharacterId.DarkSamus ||
+    characterId === CharacterId.PolygonDarkSamus
   );
 }
 
 export function isLinkCharacter(characterId: number): boolean {
   return (
-    characterId === 0x05 || // Link
-    characterId === 0x13 || // Polygon Link
-    characterId === 0x1f || // Young Link
-    characterId === 0x23 || // Link (EU)
-    characterId === 0x27 || // Link (JP)
-    characterId === 0x5b // Polygon Young Link
+    rmgrIsLinkCharacter(characterId) ||
+    characterId === CharacterId.YoungLink ||
+    characterId === CharacterId.PolygonYoungLink
   );
 }
 
 export function isYoshiCharacter(characterId: number): boolean {
-  return (
-    characterId === 0x06 || // Yoshi
-    characterId === 0x14 || // Polygon Yoshi
-    characterId === 0x31 // Yoshi (JP)
-  );
+  return rmgrIsYoshiCharacter(characterId);
 }
 
 export function isKirbyCharacter(characterId: number): boolean {
-  return (
-    characterId === 0x08 || // Kirby
-    characterId === 0x16 || // Polygon Kirby
-    characterId === 0x30 // Kirby (JP)
-  );
+  return rmgrIsKirbyCharacter(characterId);
 }
 
 export function isJigglypuffCharacter(characterId: number): boolean {
-  return (
-    characterId === 0x0a || // Jigglypuff
-    characterId === 0x18 || // Polygon Jigglypuff
-    characterId === 0x2e || // Jigglypuff (JP)
-    characterId === 0x2f // Jigglypuff (EU)
-  );
+  return rmgrIsJigglypuffCharacter(characterId);
 }
 
 export function isNessCharacter(characterId: number): boolean {
   return (
-    characterId === 0x0b || // Ness
-    characterId === 0x19 || // Polygon Ness
-    characterId === 0x25 || // Ness (JP)
-    characterId === 0x26 || // Lucas
-    characterId === 0x4e // Polygon Lucas
+    rmgrIsNessCharacter(characterId) ||
+    characterId === CharacterId.Lucas ||
+    characterId === CharacterId.PolygonLucas
   );
 }
 
 export function isBowserCharacter(characterId: number): boolean {
   return (
-    characterId === 0x34 || // Bowser
-    characterId === 0x35 || // Giga Bowser
-    characterId === 0x4f // Polygon Bowser
+    characterId === CharacterId.Bowser ||
+    characterId === CharacterId.GigaBowser ||
+    characterId === CharacterId.PolygonBowser
   );
 }
 
 export function isFoxCharacter(characterId: number): boolean {
   return (
-    characterId === 0x01 || // Fox
-    characterId === 0x0f || // Polygon Fox
-    characterId === 0x1d || // Falco
-    characterId === 0x29 || // Fox (JP)
-    characterId === 0x55 // Polygon Falco
+    rmgrIsFoxCharacter(characterId) ||
+    characterId === CharacterId.Falco ||
+    characterId === CharacterId.PolygonFalco
   );
 }
 
@@ -133,40 +108,41 @@ export function getFoxSpecialType(
 ): FoxSpecialType | null {
   if (!isFoxCharacter(characterId)) return null;
 
-  // Neutral-B: Blaster gun stance (0x0dc - 0x0e3).
-  // Fox draws and aims his blaster pistol (the flying laser bolt is WPKind.Blaster).
-  if (actionStateId >= 0x0dc && actionStateId <= 0x0e3) {
+  // Neutral-B: Blaster gun stance (SpecialN 0x0e1, SpecialAirN 0x0e2).
+  // The flying laser bolt itself is drawn via WPKind.Blaster.
+  if (actionStateId === 0x0e1 || actionStateId === 0x0e2) {
     return "blaster_gun";
   }
 
-  // Up-B Fire Fox Charge / Startup: 0x0e4 - 0x0e7
-  if (actionStateId >= 0x0e4 && actionStateId <= 0x0e7) {
+  // Up-B Fire Fox Charge / Hold: SpecialHiStart..SpecialAirHiHold (0x0e3-0x0e6)
+  if (actionStateId >= 0x0e3 && actionStateId <= 0x0e6) {
     return "firefox_charge";
   }
-  // Up-B Fire Fox Flight: 0x0e8, 0x0ec
-  if (actionStateId === 0x0e8 || actionStateId === 0x0ec) {
+  // Up-B Fire Fox Flight: SpecialHi (0x0e7), SpecialAirHi (0x0e8)
+  if (actionStateId === 0x0e7 || actionStateId === 0x0e8) {
     return "firefox_fly";
   }
-  // Up-B Fire Fox End / Decel / Landing: 0x0e9, 0x0ea, 0x0eb, 0x0ed - 0x0f0
-  if (actionStateId >= 0x0e9 && actionStateId <= 0x0f0) {
+  // Up-B Fire Fox End / Bound: SpecialHiEnd (0x0e9), SpecialAirHiEnd (0x0ea), SpecialAirHiBound (0x0eb)
+  if (actionStateId >= 0x0e9 && actionStateId <= 0x0eb) {
     return "firefox_end";
   }
 
-  // Down-B Reflector / Shine: 0x0f1 - 0x0fa
-  if (actionStateId === 0x0f1 || actionStateId === 0x0f2) {
+  // Down-B Reflector / Shine: ground (0x0ec-0x0f0) and air (0x0f1-0x0f5)
+  if (actionStateId === 0x0ec || actionStateId === 0x0f1) {
     return "shine_start";
   }
-  if (actionStateId === 0x0f5 || actionStateId === 0x0f6) {
+  if (actionStateId === 0x0ed || actionStateId === 0x0f2) {
     return "shine_hit";
   }
-  if (
-    actionStateId === 0x0f3 ||
-    actionStateId === 0x0f7 ||
-    actionStateId === 0x0f8
-  ) {
+  if (actionStateId === 0x0ee || actionStateId === 0x0f3) {
     return "shine_end";
   }
-  if (actionStateId >= 0x0f1 && actionStateId <= 0x0fa) {
+  if (
+    actionStateId === 0x0ef ||
+    actionStateId === 0x0f0 ||
+    actionStateId === 0x0f4 ||
+    actionStateId === 0x0f5
+  ) {
     return "shine_loop";
   }
 
@@ -233,7 +209,7 @@ export function getFoxFlightAngle(
 }
 
 export function isFalconCharacter(characterId: number): boolean {
-  return characterId === 0x07 || characterId === 0x15 || characterId === 0x28;
+  return rmgrIsCaptainFalconCharacter(characterId);
 }
 
 export type FalconSpecialType =
@@ -250,41 +226,35 @@ export function getFalconSpecialType(
   actionStateId: number,
 ): FalconSpecialType | null {
   if (!isFalconCharacter(characterId)) return null;
-  if (
-    actionStateId === 0x0e5 ||
-    actionStateId === 0x0e6 ||
-    actionStateId === 0x0e7
-  ) {
+  // Neutral-B: Falcon Punch (SpecialN 0x0e4, SpecialAirN 0x0e5)
+  if (actionStateId === 0x0e4 || actionStateId === 0x0e5) {
     return "punch";
   }
-  if (actionStateId === 0x0e8) {
-    return "dive_reach";
+  // Down-B: Falcon Kick (SpecialLw 0x0e6, SpecialLwAir 0x0e7, SpecialLwLanding 0x0e8, SpecialAirLw 0x0e9, SpecialLwBound 0x0ea)
+  if (actionStateId === 0x0e6 || actionStateId === 0x0e7) {
+    return "kick";
   }
-  if (actionStateId === 0x0ea) {
-    return "dive_catch";
-  }
-  if (actionStateId === 0x0ee) {
-    return "dive_explosion";
+  if (actionStateId === 0x0e8 || actionStateId === 0x0ea) {
+    return "kick_end";
   }
   if (actionStateId === 0x0e9) {
     return "kick_air";
   }
-  if (actionStateId === 0x0eb || actionStateId === 0x0ec) {
-    return "kick";
+  // Up-B: Falcon Dive (SpecialHi 0x0eb, SpecialHiCatch 0x0ec, SpecialHiThrow 0x0ed, SpecialAirHi 0x0ee)
+  if (actionStateId === 0x0eb || actionStateId === 0x0ee) {
+    return "dive_reach";
+  }
+  if (actionStateId === 0x0ec) {
+    return "dive_catch";
   }
   if (actionStateId === 0x0ed) {
-    return "kick_end";
+    return "dive_explosion";
   }
   return null;
 }
 
 export function isPikachuCharacter(characterId: number): boolean {
-  return (
-    characterId === 0x09 || // Pikachu
-    characterId === 0x17 || // Polygon Pikachu
-    characterId === 0x2d || // Pikachu (EU)
-    characterId === 0x32 // Pikachu (JP)
-  );
+  return rmgrIsPikachuCharacter(characterId);
 }
 
 export type PikachuSpecialType = "quick_attack" | "quick_attack_zip";
@@ -294,41 +264,27 @@ export function getPikachuSpecialType(
   actionStateId: number,
 ): PikachuSpecialType | null {
   if (!isPikachuCharacter(characterId)) return null;
-  // Neutral-B: Thunder Jolt (0x0dc..0x0e0). No synthetic animation drawn for
-  // this anymore - the recorded Weapon objects (WPKind.ThunderJoltAir /
-  // WPKind.ThunderJoltGround, drawn by drawItemObjects() in renderer.ts)
-  // are the real Thunder Jolt projectiles now.
-  if (
-    actionStateId === 0x0dc ||
-    actionStateId === 0x0dd ||
-    actionStateId === 0x0de ||
-    actionStateId === 0x0df ||
-    actionStateId === 0x0e0
-  ) {
+  // Neutral-B: Thunder Jolt (SpecialN 0x0de, SpecialAirN 0x0df) - rendered via
+  // recorded Weapon objects (WPKind.ThunderJoltAir / WPKind.ThunderJoltGround).
+  if (actionStateId === 0x0de || actionStateId === 0x0df) {
     return null;
   }
-  // Down-B: Thunder (0x0e3..0x0e7). No synthetic lightning bolt drawn for this
-  // anymore - the recorded Weapon objects (WPKind.ThunderHead / WPKind.ThunderTrail,
-  // drawn by drawItemObjects() in renderer.ts) are the real descending lightning bolt.
-  if (
-    actionStateId === 0x0e3 ||
-    actionStateId === 0x0e4 ||
-    actionStateId === 0x0e5 ||
-    actionStateId === 0x0e6 ||
-    actionStateId === 0x0e7
-  ) {
+  // Down-B: Thunder (SpecialLwStart..SpecialAirLwEnd, 0x0e0..0x0e7) - rendered via
+  // recorded Weapon objects (WPKind.ThunderHead / WPKind.ThunderTrail).
+  if (actionStateId >= 0x0e0 && actionStateId <= 0x0e7) {
     return null;
   }
-  // Up-B Quick Attack zip/flight states: 0xec (Zip 1), 0xed (Zip 2)
-  if (actionStateId === 0x0ec || actionStateId === 0x0ed) {
+  // Up-B Quick Attack zip/flight states: SpecialHi (0x0e9), SpecialAirHi (0x0ec)
+  if (actionStateId === 0x0e9 || actionStateId === 0x0ec) {
     return "quick_attack_zip";
   }
-  // Up-B Quick Attack startup/landing: 0x0e8, 0x0e9, 0x0ea, 0x0eb
+  // Up-B Quick Attack startup/end states: SpecialHiStart (0x0e8), SpecialHiEnd (0x0ea),
+  // SpecialAirHiStart (0x0eb), SpecialAirHiEnd (0x0ed)
   if (
     actionStateId === 0x0e8 ||
-    actionStateId === 0x0e9 ||
     actionStateId === 0x0ea ||
-    actionStateId === 0x0eb
+    actionStateId === 0x0eb ||
+    actionStateId === 0x0ed
   ) {
     return "quick_attack";
   }
@@ -347,37 +303,23 @@ export function getYoshiSpecialType(
   actionStateId: number,
 ): YoshiSpecialType | null {
   if (!isYoshiCharacter(characterId)) return null;
-  // Neutral-B: Egg Lay (Tongue Catch). 0x0e7 confirmed empirically to be the
-  // tongue lashing out to grab the opponent (previously misclassified as the
-  // Down-B landing below). 0x0e1 confirmed empirically to be the landing
-  // after Down-B, not part of this move (moved below).
-  if (
-    actionStateId === 0x0df ||
-    actionStateId === 0x0e0 ||
-    actionStateId === 0x0e7
-  ) {
-    return "egg_lay_tongue";
-  }
-  // Egg Throw (grounded, confirmed empirically). 0x0e3 unconfirmed but left as-is.
-  if (actionStateId === 0x0de || actionStateId === 0x0e3) {
+  // Up-B: Egg Throw (SpecialHi 0x0de, SpecialAirHi 0x0df)
+  if (actionStateId === 0x0de || actionStateId === 0x0df) {
     return "egg_throw";
   }
-  // Down-B: Yoshi Bomb (Hip Drop). 0x0e2 confirmed empirically to be the
-  // aerial/falling phase (previously misclassified as Egg Throw above).
-  if (actionStateId === 0x0e4) {
+  // Down-B: Yoshi Bomb (SpecialLwStart 0x0e0, SpecialLwLanding 0x0e1, SpecialAirLwStart 0x0e2, SpecialAirLwLoop 0x0e3)
+  if (actionStateId === 0x0e0) {
     return "yoshi_bomb_start";
   }
-  if (
-    actionStateId === 0x0e2 ||
-    actionStateId === 0x0e5 ||
-    actionStateId === 0x0e6
-  ) {
-    return "yoshi_bomb_plummet";
-  }
-  // 0x0e1 confirmed empirically to be the Down-B landing (was misclassified
-  // as Egg Lay above).
   if (actionStateId === 0x0e1) {
     return "yoshi_bomb_land";
+  }
+  if (actionStateId === 0x0e2 || actionStateId === 0x0e3) {
+    return "yoshi_bomb_plummet";
+  }
+  // Neutral-B: Egg Lay (SpecialN..SpecialAirNRelease, 0x0e4..0x0e9)
+  if (actionStateId >= 0x0e4 && actionStateId <= 0x0e9) {
+    return "egg_lay_tongue";
   }
   return null;
 }
@@ -390,39 +332,21 @@ export function getDKSpecialType(
   actionStateId: number,
 ): DKSpecialType | null {
   if (!isDonkeyKongCharacter(characterId)) return null;
-  // Up-B: Spinning Kong
+  // Neutral-B: Giant Punch windup (SpecialNStart 0x0de, SpecialAirNStart 0x0df, SpecialNLoop 0x0e0, SpecialAirNLoop 0x0e1)
+  if (actionStateId >= 0x0de && actionStateId <= 0x0e1) {
+    return "giant_punch_windup";
+  }
+  // Neutral-B: Giant Punch release (SpecialNEnd 0x0e2, SpecialAirNEnd 0x0e3, SpecialNFull 0x0e4, SpecialAirNFull 0x0e5)
+  if (actionStateId >= 0x0e2 && actionStateId <= 0x0e5) {
+    return "giant_punch";
+  }
+  // Up-B: Spinning Kong (SpecialHi 0x0e6, SpecialAirHi 0x0e7)
   if (actionStateId === 0x0e6 || actionStateId === 0x0e7) {
     return "spinning_kong";
   }
-  // Down-B: Hand Slap
-  if (
-    actionStateId === 0x0e8 ||
-    actionStateId === 0x0e9 ||
-    actionStateId === 0x0ea
-  ) {
+  // Down-B: Hand Slap (SpecialLwStart 0x0e8, SpecialLwLoop 0x0e9, SpecialLwEnd 0x0ea)
+  if (actionStateId >= 0x0e8 && actionStateId <= 0x0ea) {
     return "hand_slap";
-  }
-  // Neutral-B: Giant Punch windup (0x0de startup, 0x0df/0x0e0 grounded windup,
-  // 0x0e1 aerial windup, 0x0eb).
-  if (
-    actionStateId === 0x0de ||
-    actionStateId === 0x0df ||
-    actionStateId === 0x0e0 ||
-    actionStateId === 0x0e1 ||
-    actionStateId === 0x0eb
-  ) {
-    return "giant_punch_windup";
-  }
-  // Neutral-B: Giant Punch punch execution / swing (0x0e2 grounded startup,
-  // 0x0e3 grounded punch, 0x0e4 aerial punch startup, 0x0e5 aerial punch, 0x0ec full execution).
-  if (
-    actionStateId === 0x0e2 ||
-    actionStateId === 0x0e3 ||
-    actionStateId === 0x0e4 ||
-    actionStateId === 0x0e5 ||
-    actionStateId === 0x0ec
-  ) {
-    return "giant_punch";
   }
   return null;
 }
@@ -435,24 +359,27 @@ export function getNessSpecialType(
   actionStateId: number,
 ): NessSpecialType | null {
   if (!isNessCharacter(characterId)) return null;
-  // 0x0e6 confirmed empirically to be the landing lag after PK Fire 2
-  // (0x0ec) - just a normal landing, not the active move, so no overlay.
-  if (actionStateId === 0x0e6) return null;
-  // Neutral-B: PK Fire (0x0e7, 0x0ec). No synthetic animation drawn for
-  // this anymore - the recorded Weapon object (WPKind.PKFire, drawn by
-  // drawItemObjects() in renderer.ts) is the real PK Fire projectile now.
-  if (actionStateId === 0x0e7 || actionStateId === 0x0ec) {
+  // Neutral-B: PK Fire (SpecialN 0x0e2, SpecialAirN 0x0e3) - rendered via
+  // recorded Weapon object (WPKind.PKFire).
+  if (actionStateId === 0x0e2 || actionStateId === 0x0e3) {
     return null;
   }
-  // Up-B: PK Thunder
-  if (actionStateId === 0x0e8 || actionStateId === 0x0e9) {
-    return "pk_thunder_charge";
-  }
-  if (actionStateId === 0x0ea) {
+  // Up-B: PK Thunder rocket / jibaku (SpecialHiJibaku 0x0e7, SpecialAirHiJibaku 0x0ec)
+  if (actionStateId === 0x0e7 || actionStateId === 0x0ec) {
     return "pk_thunder_rocket";
   }
-  // Down-B: PSI Magnet
-  if (actionStateId === 0x0eb || actionStateId === 0x0ed) {
+  // Up-B: PK Thunder charge / guide (SpecialHiStart 0x0e4, SpecialHiHold 0x0e5,
+  // SpecialAirHiStart 0x0e8, SpecialAirHiHold 0x0e9)
+  if (
+    actionStateId === 0x0e4 ||
+    actionStateId === 0x0e5 ||
+    actionStateId === 0x0e8 ||
+    actionStateId === 0x0e9
+  ) {
+    return "pk_thunder_charge";
+  }
+  // Down-B: PSI Magnet (SpecialLwStart..SpecialAirLwEnd, 0x0ed..0x0f4)
+  if (actionStateId >= 0x0ed && actionStateId <= 0x0f4) {
     return "psi_magnet";
   }
   return null;
@@ -467,34 +394,17 @@ export function getMarioSpecialType(
   if (!isMarioCharacter(characterId) && !isLuigiCharacter(characterId)) {
     return null;
   }
-  // Character-specific action states (>= 0x0dc) are NOT shared across
-  // characters (docs/RMGR_SPEC.md §8) - Mario and Luigi's IDs only
-  // coincidentally overlapped for most of this range.
-  //
-  // Neutral-B: Fireball (0x0dc, 0x0dd, 0x0de, 0x0df, 0x0e0).
-  // 0x0df is Mario's grounded SpecialN (fireball throw) and Luigi's throw landing lag.
-  // No synthetic animation is drawn for this - the recorded Weapon object (WPKind.Fireball,
-  // drawn by drawItemObjects() in renderer.ts) is the real fireball,
-  // so drawing an Up-B coin animation or fake fireball would be incorrect.
-  if (
-    actionStateId === 0x0dc ||
-    actionStateId === 0x0dd ||
-    actionStateId === 0x0de ||
-    actionStateId === 0x0df ||
-    actionStateId === 0x0e0
-  ) {
+  // Neutral-B: Fireball (SpecialN 0x0df, SpecialAirN 0x0e0) - rendered via
+  // recorded Weapon object (WPKind.Fireball).
+  if (actionStateId === 0x0df || actionStateId === 0x0e0) {
     return null;
   }
-  // Up-B Super Jump Punch: 0x0e1, 0x0e2
+  // Up-B: Super Jump Punch (SpecialHi 0x0e1, SpecialAirHi 0x0e2)
   if (actionStateId === 0x0e1 || actionStateId === 0x0e2) {
     return "super_jump_punch";
   }
-  // Down-B Tornado / Cyclone: 0x0e3, 0x0e4, 0x0e5
-  if (
-    actionStateId === 0x0e3 ||
-    actionStateId === 0x0e4 ||
-    actionStateId === 0x0e5
-  ) {
+  // Down-B: Mario Tornado / Luigi Cyclone (SpecialLw 0x0e3, SpecialAirLw 0x0e4)
+  if (actionStateId === 0x0e3 || actionStateId === 0x0e4) {
     return "tornado";
   }
   return null;
@@ -508,47 +418,25 @@ export function getSamusSpecialType(
   actionStateId: number,
 ): SamusSpecialType | null {
   if (!isSamusCharacter(characterId)) return null;
-  // Neutral-B: Startup (drawing the arm cannon out) - confirmed empirically
-  // to be a distinct early phase before the charge itself, previously
-  // misclassified as the firing animation.
-  if (actionStateId === 0x0de) {
+  // Neutral-B: Charge Shot startup (SpecialNStart 0x0de, SpecialAirNStart 0x0e1)
+  if (actionStateId === 0x0de || actionStateId === 0x0e1) {
     return "charge_shot_startup";
   }
-  // Neutral-B: Charging (holding the shot). 0x0df confirmed empirically to
-  // belong here (previously unmapped).
-  if (
-    actionStateId === 0x0dc ||
-    actionStateId === 0x0dd ||
-    actionStateId === 0x0df
-  ) {
+  // Neutral-B: Charge Shot charging loop (SpecialNLoop 0x0df)
+  if (actionStateId === 0x0df) {
     return "charge_shot";
   }
-  // Neutral-B: Firing the charged shot while airborne - confirmed
-  // empirically (previously unmapped).
-  if (actionStateId === 0x0e2) {
+  // Neutral-B: Charge Shot fire (SpecialNEnd 0x0e0, SpecialAirNEnd 0x0e2)
+  if (actionStateId === 0x0e0 || actionStateId === 0x0e2) {
     return "charge_shot_fire";
   }
-  // Up-B: Screw Attack. 0x0e3 (ground) and 0x0e4 (air) confirmed empirically
-  // to belong here (previously unmapped). 0x0e5 confirmed empirically to be
-  // the landing after dropping the bomb, not part of Screw Attack (excluded
-  // below). 0x0e6 moved to Bomb below.
-  if (
-    actionStateId === 0x0e3 ||
-    actionStateId === 0x0e4 ||
-    actionStateId === 0x0e7
-  ) {
+  // Up-B: Screw Attack (SpecialHi 0x0e3, SpecialAirHi 0x0e4)
+  if (actionStateId === 0x0e3 || actionStateId === 0x0e4) {
     return "screw_attack";
   }
-  // Down-B: Bomb (0x0e6, 0x0e8, 0x0e9, 0x0ea). No synthetic bomb drawn for
-  // this anymore - the recorded Weapon object (WPKind.SamusBomb, drawn by
-  // drawItemObjects() in renderer.ts) is Samus's real bomb now, so drawing
-  // a second, fake one here would visually double up.
-  if (
-    actionStateId === 0x0e6 ||
-    actionStateId === 0x0e8 ||
-    actionStateId === 0x0e9 ||
-    actionStateId === 0x0ea
-  ) {
+  // Down-B: Bomb (SpecialLw 0x0e5, SpecialAirLw 0x0e6) - rendered via
+  // recorded Weapon object (WPKind.SamusBomb).
+  if (actionStateId === 0x0e5 || actionStateId === 0x0e6) {
     return null;
   }
   return null;
@@ -561,30 +449,17 @@ export function getLinkSpecialType(
   actionStateId: number,
 ): LinkSpecialType | null {
   if (!isLinkCharacter(characterId)) return null;
-  // Neutral-B: Boomerang throw (0x0dc - 0x0de: charge/wind-up, 0x0e5 and
-  // 0x0e8: ground and air throw - same animation either way, confirmed
-  // empirically). No synthetic animation drawn for this anymore - the
-  // recorded Weapon object (WPKind.Boomerang, drawn by drawItemObjects()
-  // in renderer.ts) is Link's real boomerang now, so drawing a second,
-  // fake one here would just visually double up with it.
-  // Up-B: Spin Attack. 0x0e2 is the grounded version, 0x0e4 the aerial
-  // version (both confirmed empirically, were previously unmapped).
-  // 0x0e6/0x0e7 unconfirmed but left as-is.
-  if (
-    actionStateId === 0x0e2 ||
-    actionStateId === 0x0e4 ||
-    actionStateId === 0x0e6 ||
-    actionStateId === 0x0e7
-  ) {
+  // Up-B: Spin Attack (SpecialHi 0x0e2, SpecialHiEnd 0x0e3, SpecialAirHi 0x0e4)
+  if (actionStateId >= 0x0e2 && actionStateId <= 0x0e4) {
     return "spin_attack";
   }
-  // Down-B: Bomb. 0x0e9/0x0ea/0x0eb pull out on the ground, 0x0ec pulls out
-  // in the air (landing while holding a pulled bomb transitions back into
-  // this same state - not a second bomb). 0x74 is the shared/universal
-  // item-throw state Link enters when throwing the bomb he's holding.
+  // Neutral-B: Boomerang (SpecialN..SpecialAirNEmpty, 0x0e5..0x0ea) - rendered via
+  // recorded Weapon object (WPKind.Boomerang).
+  if (actionStateId >= 0x0e5 && actionStateId <= 0x0ea) {
+    return null;
+  }
+  // Down-B: Bomb pull (SpecialLw 0x0eb, SpecialAirLw 0x0ec) and shared item throw (0x074)
   if (
-    actionStateId === 0x0e9 ||
-    actionStateId === 0x0ea ||
     actionStateId === 0x0eb ||
     actionStateId === 0x0ec ||
     actionStateId === 0x074
@@ -601,27 +476,17 @@ export function getKirbySpecialType(
   actionStateId: number,
 ): KirbySpecialType | null {
   if (!isKirbyCharacter(characterId)) return null;
-  // Neutral-B: Inhale (0x0dc - 0x0de only, 0x0df+ are Kirby midair jumps)
-  if (
-    actionStateId === 0x0dc ||
-    actionStateId === 0x0dd ||
-    actionStateId === 0x0de
-  ) {
-    return "inhale";
-  }
-  // Up-B: Final Cutter (0x0e5 - 0x0e8, 0x0fe - 0x104)
-  if (
-    (actionStateId >= 0x0e5 && actionStateId <= 0x0e8) ||
-    (actionStateId >= 0x0fe && actionStateId <= 0x104)
-  ) {
+  // Up-B: Final Cutter (SpecialHi..SpecialAirHiFall, 0x100..0x103)
+  if (actionStateId >= 0x100 && actionStateId <= 0x103) {
     return "final_cutter";
   }
-  // Down-B: Stone (0x0e9 - 0x0ec, 0x105 - 0x108)
-  if (
-    (actionStateId >= 0x0e9 && actionStateId <= 0x0ec) ||
-    (actionStateId >= 0x105 && actionStateId <= 0x108)
-  ) {
+  // Down-B: Stone (SpecialLwStart..SpecialAirLwEnd, 0x104..0x10c)
+  if (actionStateId >= 0x104 && actionStateId <= 0x10c) {
     return "stone";
+  }
+  // Neutral-B: Inhale (SpecialNStart..SpecialAirNCopy, 0x10d..0x11e)
+  if (actionStateId >= 0x10d && actionStateId <= 0x11e) {
+    return "inhale";
   }
   return null;
 }
@@ -633,31 +498,16 @@ export function getJigglypuffSpecialType(
   actionStateId: number,
 ): JigglypuffSpecialType | null {
   if (!isJigglypuffCharacter(characterId)) return null;
-  // 0x0df, 0x0e0, 0x0e1, 0x0e2 confirmed empirically to just be extra
-  // mid-air jumps (Puff has more than 2 jumps, hence the extra states) - not
-  // special moves, so they're excluded from the ranges below and fall
-  // through to no overlay.
-  if (
-    actionStateId === 0x0df ||
-    actionStateId === 0x0e0 ||
-    actionStateId === 0x0e1 ||
-    actionStateId === 0x0e2
-  ) {
-    return null;
-  }
-  // Neutral-B: Pound (0x0dc - 0x0e1, 0x0e6 - 0x0e8: Straight, Angled Up, Angled Down, Ground & Air)
-  if (
-    (actionStateId >= 0x0dc && actionStateId <= 0x0e1) ||
-    (actionStateId >= 0x0e6 && actionStateId <= 0x0e8)
-  ) {
+  // Neutral-B: Pound (SpecialN 0x0e6, SpecialAirN 0x0e7)
+  if (actionStateId === 0x0e6 || actionStateId === 0x0e7) {
     return "pound";
   }
-  // Up-B: Sing (0x0e2 - 0x0e5: Ground & Air)
-  if (actionStateId >= 0x0e2 && actionStateId <= 0x0e5) {
+  // Up-B: Sing (SpecialHi 0x0e8, SpecialAirHi 0x0e9)
+  if (actionStateId === 0x0e8 || actionStateId === 0x0e9) {
     return "sing";
   }
-  // Down-B: Rest (0x0e9 - 0x0eb: Ground & Air, Sleep)
-  if (actionStateId >= 0x0e9 && actionStateId <= 0x0eb) {
+  // Down-B: Rest (SpecialLw 0x0ea, SpecialAirLw 0x0eb)
+  if (actionStateId === 0x0ea || actionStateId === 0x0eb) {
     return "rest";
   }
   return null;

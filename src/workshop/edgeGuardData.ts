@@ -1,10 +1,10 @@
-import type { Replay, PortIndex } from "@rmg-k/rmgr";
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
 import {
-  computeEdgeGuardEvents,
-  isHitstunState,
-  DEAD_OR_RESPAWNING_STATES,
-} from "../edgeGuard.js";
+  isDeadOrRespawningState,
+  type Replay,
+  type PortIndex,
+} from "@rmg-k/rmgr";
+import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
+import { computeEdgeGuardEvents, isHitstunState } from "../edgeGuard.js";
 import { classify, SUPPORTED_CHARACTERS } from "../recoveryHeuristics.js";
 import {
   computeClassifiedSituations,
@@ -192,7 +192,7 @@ export function extractEdgeGuardSituations(
         if (recoveringState) {
           // Skip situations where the recovering player was already dead/dying at entry —
           // these are not genuine edge-guard opportunities.
-          if (DEAD_OR_RESPAWNING_STATES.has(recoveringState.actionStateId)) {
+          if (isDeadOrRespawningState(recoveringState.actionStateId)) {
             openSituation = null;
             continue;
           }

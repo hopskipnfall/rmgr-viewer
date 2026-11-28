@@ -1,6 +1,7 @@
 import {
   ActionStateId,
   getSeatedPorts,
+  isCaptureState,
   isJigglypuffCharacter,
   isNessCharacter,
   isShieldBreakState,
@@ -384,9 +385,7 @@ export function computeShieldPressureEvents(
       const attInGrab =
         (attPost.actionStateId >= ActionStateId.Grab &&
           attPost.actionStateId <= ActionStateId.ThrowB) ||
-        (defPost.actionStateId >= ActionStateId.CapturePulled &&
-          defPost.actionStateId <= 0x0b3) ||
-        (defPost.actionStateId >= 0x0b9 && defPost.actionStateId <= 0x0bb);
+        isCaptureState(defPost.actionStateId);
 
       // Detect hit on shield
       if (defInShieldStun) {
@@ -396,8 +395,11 @@ export function computeShieldPressureEvents(
           qualifiedTwoHits = false;
           resolved = false;
         } else {
-          // Subsequent hit in sequence: 0x9b with actionFrameCounter 0 or transition back to 0x9b
-          if (lastDefenderState !== 0x09b || defPost.actionFrameCounter === 0) {
+          // Subsequent hit in sequence: ShieldStun with actionFrameCounter 0 or transition back into ShieldStun
+          if (
+            lastDefenderState !== ActionStateId.ShieldStun ||
+            defPost.actionFrameCounter === 0
+          ) {
             hitsOnShield++;
             if (hitsOnShield >= 2 && !qualifiedTwoHits) {
               qualifiedTwoHits = true;

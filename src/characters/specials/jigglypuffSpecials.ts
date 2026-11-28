@@ -26,19 +26,9 @@ export function drawJigglypuffSpecial(
 
   if (specialType === "pound") {
     ctx.save();
-    // Sideways Punch (Pound): Dynamic horizontal/angled lunging fist with punch strike arc & impact sparks
-    const isAngledUp =
-      actionStateId === 0x0dd ||
-      actionStateId === 0x0e0 ||
-      actionStateId === 0x0e1 ||
-      actionStateId === 0x0e7;
-    const isAngledDown = actionStateId === 0x0de || actionStateId === 0x0e8;
-
-    const angleOffsetY = isAngledUp
-      ? -heightPx * 0.18
-      : isAngledDown
-        ? heightPx * 0.15
-        : -heightPx * 0.05;
+    // Sideways Punch (Pound): Dynamic horizontal lunging fist with punch strike arc & impact sparks
+    const angleOffsetY = -heightPx * 0.05;
+    void actionStateId;
 
     const punchProgress = Math.min(1, frameCounter / 15);
     const extendDist =
@@ -74,15 +64,7 @@ export function drawJigglypuffSpecial(
 
     // 3. Clenched Fist at punch tip
     const fistR = Math.max(6, halfWidth * 0.4);
-    const rotationAngle = isAngledUp
-      ? facingRight
-        ? -0.28
-        : 0.28
-      : isAngledDown
-        ? facingRight
-          ? 0.28
-          : -0.28
-        : 0;
+    const rotationAngle = 0;
 
     ctx.beginPath();
     ctx.ellipse(

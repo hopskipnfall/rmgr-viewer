@@ -1,5 +1,14 @@
 import {
+  ActionStateId,
   getSeatedPorts,
+  isAttackState,
+  isCaptureState,
+  isDeadOrRespawningState,
+  isDownState,
+  isJumpSquatState,
+  isJumpState,
+  isLandingState,
+  isRespawnState,
   isShieldStunState,
   type PortIndex,
   type Replay,
@@ -9,53 +18,6 @@ import { isHitstunState } from "./edgeGuard.js";
 import { computeRecoveryVerdictSpans } from "./recoveryVerdicts.js";
 
 const PORTS: readonly PortIndex[] = [0, 1, 2, 3];
-
-/** Action states where the player is captured/held/thrown by a grab. */
-export const CAPTURE_STATES = new Set([
-  0x0ab, // CapturePulled
-  0x0ac, // CaptureWait
-  0x0ad, // CaptureDamage
-  0x0ae,
-  0x0af,
-  0x0b0, // Yoshi egg lay capture
-  0x0b1,
-  0x0b2,
-  0x0b3, // CaptureFalconDive (Captain Falcon & J Falcon Up-B grab)
-  0x0b4,
-  0x0b5,
-  0x0b6, // CaptureCargo / CommandGrabHold
-  0x0b7,
-  0x0b8,
-  0x0b9, // CapturePulled / ThrowTransition
-  0x0ba, // DamageThrown / Thrown
-  0x0bb,
-  0x0bc,
-]);
-
-/** Action states corresponding to dead or respawning sequences. */
-export const DEAD_OR_RESPAWNING_STATES = new Set([
-  0x000, // DeadD
-  0x001, // DeadS
-  0x002, // DeadU
-  0x003, // ScreenKO
-  0x004, // ScreenKOWait
-  0x005, // Entry
-  0x007, // Revive1
-  0x008, // Revive2
-  0x009, // ReviveWait
-]);
-
-/** Action states corresponding strictly to death / KO animations (blast zones). */
-export const DEAD_STATES = new Set([
-  0x000, // DeadD
-  0x001, // DeadS
-  0x002, // DeadU
-  0x003, // ScreenKO
-  0x004, // ScreenKOWait
-]);
-
-/** Action states for spawn/respawn platforms. */
-const RESPAWN_STATES = new Set([0x005, 0x007, 0x008, 0x009]);
 
 /** Duration of spawn invulnerability after dropping off the revival platform (120f = 2.0s). */
 const POST_DROP_INVULNERABILITY_FRAMES = 120;
@@ -110,71 +72,84 @@ export interface NeutralHitEvent {
   readonly killFrameIndex?: number;
 }
 
-/** Action states corresponding to landing lag. */
-const LANDING_LAG_STATES = new Set([
-  0x01f, // LandingLight
-  0x020, // LandingHeavy
-  0x03b, // LandingSpecial
-  0x0db, // LandingAirX
-]);
-
-/** Action states for jump squats and jumps. */
-const JUMP_STATES = new Set([
-  0x014, // JumpSquat
-  0x015, // ShieldJumpSquat
-  0x016, // JumpF
-  0x017, // JumpB
-  0x018, // JumpAerialF
-  0x019, // JumpAerialB
-]);
-
 /** Action states corresponding to airborne states. */
-const AIRBORNE_STATES = new Set([
-  0x016, // JumpF
-  0x017, // JumpB
-  0x018, // JumpAerialF
-  0x019, // JumpAerialB
-  0x01a, // Fall
-  0x01b, // FallAerial
-  0x021, // Pass
-  0x022, // ShieldDrop
-  0x02e, // DamageAir1
-  0x02f, // DamageAir2
-  0x030, // DamageAir3
-  0x038, // WallBounce
-  0x039, // Tumble
-  0x03a, // FallSpecial
-  0x0d1, // Nair
-  0x0d2, // Fair
-  0x0d3, // Bair
-  0x0d4, // Uair
-  0x0d5, // Dair
+const AIRBORNE_STATES = new Set<number>([
+  ActionStateId.JumpF,
+  ActionStateId.JumpB,
+  ActionStateId.JumpAerialF,
+  ActionStateId.JumpAerialB,
+  ActionStateId.Fall,
+  ActionStateId.FallAerial,
+  ActionStateId.Pass,
+  ActionStateId.ShieldDrop,
+  ActionStateId.DamageAir1,
+  ActionStateId.DamageAir2,
+  ActionStateId.DamageAir3,
+  ActionStateId.WallBounce,
+  ActionStateId.Tumble,
+  ActionStateId.FallSpecial,
+  ActionStateId.Nair,
+  ActionStateId.Fair,
+  ActionStateId.Bair,
+  ActionStateId.Uair,
+  ActionStateId.Dair,
 ]);
 
 /** Check if an action state is an attack (jab, tilt, smash, aerial, grab, special). */
-export function isAttackActionState(actionStateId: number): boolean {
-  // Standard ground/aerial attacks
-  if (actionStateId >= 0x0be && actionStateId <= 0x0d5) return true;
-  // Grabs
-  if (actionStateId >= 0x0a6 && actionStateId <= 0x0a8) return true;
-  // Special moves
-  if (actionStateId >= 0x0dc) return true;
-  return false;
+export function isAttackActionState(
+  actionStateId: number,
+  characterId?: number,
+): boolean {
+  return isAttackState(actionStateId, { characterId });
 }
 
 /** Check if an action state is a landing lag state. */
 export function isLandingLagActionState(actionStateId: number): boolean {
-  return LANDING_LAG_STATES.has(actionStateId);
+  return isLandingState(actionStateId);
 }
 
 /** Check if an action state is a jump state. */
-export function isJumpActionState(actionStateId: number): boolean {
-  return JUMP_STATES.has(actionStateId);
+export function isJumpActionState(
+  actionStateId: number,
+  characterId?: number,
+): boolean {
+  return isJumpState(actionStateId, { characterId });
 }
 
 /** Check if an action state is an airborne state. */
-export function isAirborneActionState(actionStateId: number): boolean {
-  return AIRBORNE_STATES.has(actionStateId);
+export function isAirborneActionState(
+  actionStateId: number,
+  characterId?: number,
+): boolean {
+  return (
+    AIRBORNE_STATES.has(actionStateId) ||
+    (isJumpState(actionStateId, { characterId }) &&
+      !isJumpSquatState(actionStateId))
+  );
+}
+
+/**
+ * Checks whether a state frame represents an airborne fighter.
+ * Uses the engine's `grounded` flag when available (so players standing on
+ * elevated platforms like Dream Land's y=907 are treated as grounded, not
+ * airborne), falling back to action-state/Y heuristics for synthetic frames.
+ */
+function isPostAirborne(post: {
+  grounded?: boolean;
+  actionStateId: number;
+  characterId?: number;
+  positionY: number;
+}): boolean {
+  if (typeof post.grounded === "boolean") {
+    return (
+      !post.grounded ||
+      isAirborneActionState(post.actionStateId, post.characterId)
+    );
+  }
+  return (
+    isAirborneActionState(post.actionStateId, post.characterId) ||
+    Math.abs(post.positionY) > 5
+  );
 }
 
 /**
@@ -186,11 +161,12 @@ export function isActionableState(
   hitstunCounter: number,
 ): boolean {
   if (isHitstunState(actionStateId, hitstunCounter)) return false;
-  if (CAPTURE_STATES.has(actionStateId)) return false;
-  if (DEAD_OR_RESPAWNING_STATES.has(actionStateId)) return false;
-  if (actionStateId >= 0x032 && actionStateId <= 0x037) return false; // DownBound, DownWait, DownDamage, DownStand, DownForward, DownBack
-  if (actionStateId === 0x023) return false; // ShieldStun
-  if (actionStateId === 0x039 && hitstunCounter > 0) return false; // Tumble with hitstun
+  if (isCaptureState(actionStateId)) return false;
+  if (isDeadOrRespawningState(actionStateId)) return false;
+  if (isDownState(actionStateId)) return false;
+  if (isShieldStunState(actionStateId)) return false;
+  if (actionStateId === ActionStateId.Tumble && hitstunCounter > 0)
+    return false;
   return true;
 }
 
@@ -211,7 +187,7 @@ export function buildAngelMap(
       const post = f.ports[p]?.state;
       if (!post) continue;
 
-      const isPlat = RESPAWN_STATES.has(post.actionStateId);
+      const isPlat = isRespawnState(post.actionStateId);
       if (isPlat) {
         inPlatform = true;
         map[i] = true;
@@ -249,9 +225,7 @@ export function classifyNeutralOpening(
   const victimPrevPost =
     replay.frames[hitFrameIndex - 1]?.ports[victimPort]?.state;
   if (!victimPrevPost) return { reason: "unknown" };
-  const isVictimAirborneAtHit =
-    isAirborneActionState(victimPrevPost.actionStateId) ||
-    Math.abs(victimPrevPost.positionY) > 5;
+  const isVictimAirborneAtHit = isPostAirborne(victimPrevPost);
 
   // Rule 1: Unsafe Shield Pressure
   // Check if victim attacked into attacker's shield within preceding 45 frames (0.75s)
@@ -263,12 +237,8 @@ export function classifyNeutralOpening(
     const aPost = replay.frames[f]?.ports[attackerPort]?.state;
     if (!vPost || !aPost) continue;
 
-    if (isAttackActionState(vPost.actionStateId)) {
-      if (
-        isShieldStunState(aPost.actionStateId) ||
-        aPost.actionStateId === 0x09b ||
-        aPost.actionStateId === 0x023
-      ) {
+    if (isAttackActionState(vPost.actionStateId, vPost.characterId)) {
+      if (isShieldStunState(aPost.actionStateId)) {
         victimAttackedIntoShield = true;
         break;
       }
@@ -291,11 +261,7 @@ export function classifyNeutralOpening(
       const post = replay.frames[f]?.ports[victimPort]?.state;
       if (!post) continue;
 
-      if (
-        isLandingLagActionState(post.actionStateId) ||
-        isAirborneActionState(post.actionStateId) ||
-        Math.abs(post.positionY) > 5
-      ) {
+      if (isLandingLagActionState(post.actionStateId) || isPostAirborne(post)) {
         framesSinceLanding = k;
         break;
       }
@@ -311,7 +277,7 @@ export function classifyNeutralOpening(
 
   // Rule 3: Whiff Punish — Attacked immediately after attacking and missing (within 0.5s = 30 frames of attack ending)
   let foundAttackEnd = -1;
-  let attackHadHit = false;
+  let foundAttackStart = -1;
 
   for (let k = 1; k <= 45; k++) {
     const f = hitFrameIndex - k;
@@ -319,15 +285,36 @@ export function classifyNeutralOpening(
     const post = replay.frames[f]?.ports[victimPort]?.state;
     if (!post) continue;
 
-    if (isAttackActionState(post.actionStateId)) {
-      if (post.comboHitCount > 0) {
-        attackHadHit = true;
-      }
+    if (isAttackActionState(post.actionStateId, post.characterId)) {
       if (foundAttackEnd === -1) {
         foundAttackEnd = f;
       }
+      foundAttackStart = f;
     } else if (foundAttackEnd !== -1) {
       break;
+    }
+  }
+
+  let attackHadHit = false;
+  if (foundAttackEnd !== -1) {
+    const checkEnd = Math.min(hitFrameIndex - 1, foundAttackEnd + 2);
+    for (let f = foundAttackStart; f <= checkEnd; f++) {
+      const attackerCurr = replay.frames[f]?.ports[attackerPort]?.state;
+      if (!attackerCurr) continue;
+      const attackerPrev = replay.frames[f - 1]?.ports[attackerPort]?.state;
+      if (
+        (attackerPrev !== undefined &&
+          attackerCurr.damagePercent > attackerPrev.damagePercent) ||
+        isHitstunState(
+          attackerCurr.actionStateId,
+          attackerCurr.hitstunCounter ?? 0,
+        ) ||
+        isShieldStunState(attackerCurr.actionStateId) ||
+        isCaptureState(attackerCurr.actionStateId)
+      ) {
+        attackHadHit = true;
+        break;
+      }
     }
   }
 
@@ -351,11 +338,11 @@ export function classifyNeutralOpening(
     const post = replay.frames[f]?.ports[victimPort]?.state;
     if (!post) continue;
 
-    if (isAttackActionState(post.actionStateId)) {
+    if (isAttackActionState(post.actionStateId, post.characterId)) {
       usedAttackDuringJump = true;
     }
 
-    if (isJumpActionState(post.actionStateId)) {
+    if (isJumpActionState(post.actionStateId, post.characterId)) {
       foundJumpStart = f;
     } else if (foundJumpStart !== -1) {
       break;
@@ -494,8 +481,8 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
     if (!postA || !postB) continue;
 
     const frameNumber = frame.frame;
-    const aInCapture = CAPTURE_STATES.has(postA.actionStateId);
-    const bInCapture = CAPTURE_STATES.has(postB.actionStateId);
+    const aInCapture = isCaptureState(postA.actionStateId);
+    const bInCapture = isCaptureState(postB.actionStateId);
 
     const aHitB = postB.comboHitCount > (lastBCombo ?? 0) && !lastBInCapture;
     const aGrabbedB = bInCapture && !lastBInCapture;
@@ -507,8 +494,8 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
       recoveryMap[i] !== null ||
       ledgeMap[i] !== null ||
       angelMap[i] ||
-      DEAD_OR_RESPAWNING_STATES.has(postA.actionStateId) ||
-      DEAD_OR_RESPAWNING_STATES.has(postB.actionStateId);
+      isDeadOrRespawningState(postA.actionStateId) ||
+      isDeadOrRespawningState(postB.actionStateId);
 
     if (active === null) {
       // We are in True Neutral — check for fresh opening hit/grab

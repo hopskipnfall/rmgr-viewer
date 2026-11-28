@@ -1,4 +1,4 @@
-import { type PortIndex, type Replay } from "@rmg-k/rmgr";
+import { ActionStateId, type PortIndex, type Replay } from "@rmg-k/rmgr";
 import { computeEdgeGuardEvents } from "../../edgeGuard.js";
 import { characterSize } from "../../characterSizes.js";
 import { isPikachuCharacter } from "./characterSpecials.js";
@@ -107,7 +107,8 @@ export function extractAllQuickAttackPaths(
         const pData = replay.frames[k]?.ports[port]?.state;
         if (
           pData &&
-          (pData.actionStateId === 0x018 || pData.actionStateId === 0x019)
+          (pData.actionStateId === ActionStateId.JumpAerialF ||
+            pData.actionStateId === ActionStateId.JumpAerialB)
         ) {
           firstJumpIdx = k;
           break;
@@ -215,12 +216,17 @@ export function extractAllQuickAttackPaths(
         x: pData.positionX,
         y: pData.positionY + halfHeight,
       });
-      if (pData.actionStateId === 0x0ec || pData.actionStateId === 0x0ed) {
+      // Quick Attack zip/flight states are 0x0e9 (SpecialHi) and 0x0ec (SpecialAirHi).
+      // A transition between 0x0e9 and 0x0ec stays within the same zip (touching/leaving ground);
+      // entering either from a non-zip state starts a new zip.
+      const isZip =
+        pData.actionStateId === 0x0e9 || pData.actionStateId === 0x0ec;
+      if (isZip) {
         const prevAction =
           i > 0
             ? replay.frames[i - 1]?.ports[port]?.state?.actionStateId
             : null;
-        if (prevAction !== pData.actionStateId) {
+        if (prevAction !== 0x0e9 && prevAction !== 0x0ec) {
           zipCount++;
         }
       }

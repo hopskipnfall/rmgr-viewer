@@ -69,7 +69,7 @@ export function drawKirbySpecial(
   if (specialType === "final_cutter") {
     ctx.save();
     const fc = Math.max(1, frameCounter);
-    const isLanded = actionStateId === 0x101 || actionStateId === 0x0e8;
+    const isLanded = actionStateId === 0x101;
     const isFallingFast = !isLanded && fc > 45;
 
     // Blade positioning:

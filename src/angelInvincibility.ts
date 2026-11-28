@@ -1,12 +1,9 @@
-import { getSeatedPorts, type PortIndex, type Replay } from "@rmg-k/rmgr";
-
-/** Action states corresponding to spawn / respawn platform protection. */
-const RESPAWN_STATES = new Set([
-  0x005, // Entry (spawn descent)
-  0x007, // Revive1
-  0x008, // Revive2
-  0x009, // ReviveWait
-]);
+import {
+  getSeatedPorts,
+  isRespawnState,
+  type PortIndex,
+  type Replay,
+} from "@rmg-k/rmgr";
 
 /** Duration of spawn invulnerability after dropping off the revival platform (120f = 2.0s). */
 export const POST_DROP_INVULNERABILITY_FRAMES = 120;
@@ -71,7 +68,7 @@ export function computeAngelInvincibilityEvents(
       const pPost = f.ports[respawnPort]?.state;
       if (!pPost) continue;
 
-      const isPlat = RESPAWN_STATES.has(pPost.actionStateId);
+      const isPlat = isRespawnState(pPost.actionStateId);
 
       if (isPlat && !inPlatform) {
         inPlatform = true;
