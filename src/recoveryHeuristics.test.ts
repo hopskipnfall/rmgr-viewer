@@ -1101,3 +1101,51 @@ describe("JP region variants", () => {
     },
   );
 });
+
+describe("Pikachu: Dream Land underside hull collision", () => {
+  const CHAR_PIKACHU = 0x09;
+  const FALL_STATE = 0x1a;
+
+  it("blocks Quick Attack zips from passing straight through Dream Land's solid underside landmass", () => {
+    // Deep under center stage with 0 jumps: without hull collision, straight-up Quick Attack
+    // falsely passed through Dream Land to "reaches-stage".
+    expect(classify(CHAR_PIKACHU, 0, -3000, 0, -30, 0, FALL_STATE, 1)).toBe(
+      "dead",
+    );
+
+    // Moderately deep under center stage (y = -2500, j = 0): without hull collision, two upward
+    // zips (1650 + 1485 > 2500) would clip straight through the floor to "reaches-stage"; with
+    // Dream Land's solid hull, Pikachu must route around the corner and can only reach the ledge.
+    expect(classify(CHAR_PIKACHU, 0, -2500, 0, 0, 0, FALL_STATE, 1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+  });
+
+  it("allows decomp-accurate wall-riding and clear-of-wall recoveries around Dream Land's lip", () => {
+    // Higher under center stage (y = -1500, j = 0): Zip 1 clears the underside corner and Zip 2
+    // slides up Dream Land's sloped cliff wall (shallower than the 135 deg halt angle) onto stage.
+    expect(classify(CHAR_PIKACHU, 0, -1500, 0, 0, 0, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+
+    // Real replay fixture (20261117-222952-nue-nobu.rmgr P1 f1575): Pikachu outside the
+    // left descending slope recovers around the lip onto the stage.
+    expect(classify(CHAR_PIKACHU, -2139, -1329, 0, -16, 0, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+
+    // Below and clear of the left lip: 2-zip path around the wall still reaches stage.
+    expect(classify(CHAR_PIKACHU, -2500, -1200, 0, -30, 0, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+  });
+
+  it("returns null once Quick Attack is already mid-zip (0x0ec) or ending (0x0ed) for both US and JP Pikachu", () => {
+    for (const charId of [CHAR_PIKACHU, 0x32] as const) {
+      // Exact helpless falling state under Dream Land's hull corner: Up-B is already spent,
+      // so classify() must not simulate a fresh 2-zip Quick Attack to "reaches-stage".
+      expect(classify(charId, -2283, -1094, 8.4, -52, 0, 0x0ed, 1)).toBeNull();
+      expect(classify(charId, -2283, -1094, 8.4, -52, 0, 0x0ec, 1)).toBeNull();
+    }
+  });
+});

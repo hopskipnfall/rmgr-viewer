@@ -440,4 +440,84 @@ describe("Ledge Trap & Getup analysis", () => {
       expect(recoveryMap[f]).toBeNull();
     }
   });
+
+  it("resolves ledge-getup-failure when spiked straight down below the cliff (y < -1400 inside |x| <= 2916)", () => {
+    const frames: Frame[] = [];
+    // F0-F4: Port 0 grabs and hangs on the left ledge
+    frames.push(
+      makeFrame(
+        0,
+        { state: 0x54, x: -2400, y: -450, dmg: 70 },
+        { state: 0x0a, x: -2000, y: 0, dmg: 20 },
+      ),
+    );
+    for (let f = 1; f <= 4; f++) {
+      frames.push(
+        makeFrame(
+          f,
+          { state: 0x55, x: -2378, y: -450, dmg: 70 },
+          { state: 0x0a, x: -2000, y: 0, dmg: 20 },
+        ),
+      );
+    }
+    // F5-F6: Port 0 drops and gets spiked straight down inside |x| <= 2916 past y < -1400
+    frames.push(
+      makeFrame(
+        5,
+        { state: 0x34, x: -2500, y: -900, dmg: 86, hitstun: 30 },
+        { state: 0xd5, x: -2200, y: 100, dmg: 20, grounded: false },
+      ),
+    );
+    frames.push(
+      makeFrame(
+        6,
+        { state: 0x34, x: -2500, y: -1500, dmg: 86, hitstun: 29 },
+        { state: 0xd5, x: -2200, y: 50, dmg: 20, grounded: false },
+      ),
+    );
+
+    const events = computeLedgeTrapEvents(makeMockReplay(frames));
+    expect(events).toHaveLength(2);
+    expect(events[0]?.kind).toBe("ledge-getup-entered");
+    expect(events[1]).toMatchObject({
+      kind: "ledge-getup-failure",
+      frame: 6,
+      ledgePort: 0,
+      trapPort: 1,
+    });
+  });
+
+  it("tracks under-stage recoveries in buildRecoveryMap so a ledge-hogging defender does not open a false ledge-trap", () => {
+    const frames: Frame[] = [
+      // F0: Port 1 is in hitstun directly underneath Dream Land (|x| <= 2318, y < -1072)
+      makeFrame(
+        0,
+        { state: 0x0a, x: -2000, y: 0, grounded: true },
+        { state: 0x34, x: -1200, y: -1500, hitstun: 5, grounded: false },
+      ),
+      // F1: Port 1 exits hitstun underneath Dream Land (recovery active); Port 0 grabs ledge to hog
+      makeFrame(
+        1,
+        { state: 0x54, x: -2378, y: -330, grounded: false },
+        { state: 0x39, x: -1200, y: -1550, hitstun: 0, grounded: false },
+      ),
+      // F2: Port 0 holds ledge while Port 1 is still recovering underneath
+      makeFrame(
+        2,
+        { state: 0x55, x: -2378, y: -330, grounded: false },
+        { state: 0x39, x: -1000, y: -1600, hitstun: 0, grounded: false },
+      ),
+    ];
+
+    const replay = makeMockReplay(frames);
+    const recoveryMap = buildRecoveryMap(
+      replay,
+      0 as PortIndex,
+      1 as PortIndex,
+    );
+    expect(recoveryMap[1]).toBe(1);
+    expect(recoveryMap[2]).toBe(1);
+    // Because Port 1 is actively recovering underneath, Port 0 grabbing ledge is an edge-guard hog, not a ledge-trap
+    expect(computeLedgeTrapEvents(replay)).toHaveLength(0);
+  });
 });

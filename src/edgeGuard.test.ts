@@ -3,6 +3,9 @@ import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
 import {
   computeEdgeGuardEvents,
   computeEdgeGuardStats,
+  isOutsideDiagonalZone,
+  isOutsideZone,
+  recoveryZoneBoundary,
   type EdgeGuardEvent,
 } from "./edgeGuard.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
@@ -57,6 +60,7 @@ interface PortState {
   stocks?: number;
   grounded?: boolean;
   hitstun?: number;
+  jumps?: number;
 }
 
 function makeFrame(frameNumber: number, p0: PortState, p1: PortState): Frame {
@@ -80,7 +84,7 @@ function makeFrame(frameNumber: number, p0: PortState, p1: PortState): Frame {
       velocityY: 0,
       damagePercent: p.dmg ?? 0,
       stocksRemaining: p.stocks ?? 3,
-      jumpsRemaining: 0,
+      jumpsRemaining: p.jumps ?? 0,
       grounded: p.grounded ?? false,
       hurtboxState: 0,
       hitstunCounter: p.hitstun ?? 0,
@@ -327,6 +331,155 @@ describe("computeEdgeGuardEvents", () => {
     // the landing frame itself (f10) already counts as streak 1, so the
     // 30th counted frame is f10 + 29 = f39.
     expect(events[1]?.frameIndex).toBe(39);
+  });
+
+  it("treats below-stage positions under the hull and deep below the cliff as outside the zone without flagging ledge hangs", () => {
+    // Directly underneath Dream Land's solid underside hull (|x| <= 2318, y < -1072)
+    expect(isOutsideZone(0, -1100)).toBe(true);
+    expect(isOutsideZone(-2000, -1200)).toBe(true);
+    // Deep below the cliff wall (2318 < |x| <= 2916, y < -1400)
+    expect(isOutsideZone(-2691, -1990)).toBe(true);
+    expect(isOutsideZone(2571, -1418)).toBe(true);
+    // Normal ledge hangs (Pikachu at -328, DK at -948) and routine fast-fall ledge drops
+    expect(isOutsideZone(-2375, -328)).toBe(false);
+    expect(isOutsideZone(-2318, -948)).toBe(false);
+    expect(isOutsideZone(-2439, -1078)).toBe(false);
+    // Normal onstage position
+    expect(isOutsideZone(0, 0)).toBe(false);
+  });
+
+  it("opens on the player tumbling deep below stage rather than inverting roles onto a chasing edge-guarder", () => {
+    // Mirrors 260828205834-nue-Kurabba-11.rmgr f832..f862: P0 is knocked straight down
+    // inside |x| <= 2916 while P1 jumps offstage to chase with Dair past x = -2916.
+    const frames: Frame[] = [
+      // f0: both grounded onstage (clears initial danger state)
+      makeFrame(0, ONSTAGE, { ...ONSTAGE, x: -500 }),
+      // f1: P0 hit into hitstun off the left lip
+      makeFrame(
+        1,
+        { state: 0x34, x: -2571, y: -200, hitstun: 10 },
+        { ...ONSTAGE, x: -1800, jumps: 5 },
+      ),
+      // f2: P0 exits hitstun in Tumble deep below the cliff (y < -1400), P1 chases high
+      makeFrame(
+        2,
+        { state: 0x39, x: -2571, y: -1450, hitstun: 0, jumps: 1 },
+        { state: 0xd5, x: -2600, y: 400, hitstun: 0, jumps: 5 },
+      ),
+      // f3: P1 crosses past x = -2916 while P0 is still falling at (-2691, -1990)
+      makeFrame(
+        3,
+        { state: 0x39, x: -2691, y: -1990, hitstun: 0, jumps: 1 },
+        { state: 0xd5, x: -2954, y: 140, hitstun: 0, jumps: 5 },
+      ),
+      // f4: P0 dies
+      makeFrame(
+        4,
+        { state: 0x00, x: -2691, y: -3600, stocks: 2 },
+        { state: 0x1a, x: -2500, y: 200, jumps: 5 },
+      ),
+    ];
+
+    const events = computeEdgeGuardEvents(makeMockReplay(frames));
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({
+      kind: "situation-entered",
+      frameIndex: 2,
+      recoveringPort: 0,
+      edgeGuardingPort: 1,
+    });
+    expect(events[1]).toMatchObject({
+      kind: "recovery-failure",
+      frameIndex: 4,
+      recoveringPort: 0,
+      edgeGuardingPort: 1,
+    });
+  });
+
+  it("does not open a phantom edge-guard when a player voluntarily jumps offstage at normal altitude", () => {
+    // Mirrors 260828205834-nue-Kurabba-1.rmgr f918 and Kurabba-12.rmgr f4336:
+    // P0 voluntarily jumps past |x| > 2916 at high Y without ever being hit, then returns.
+    const frames: Frame[] = [
+      makeFrame(0, ONSTAGE, { ...ONSTAGE, x: 500 }),
+      makeFrame(
+        1,
+        { state: 0x16, x: -3065, y: 981, jumps: 1 },
+        { ...ONSTAGE, x: -1900 },
+      ),
+      makeFrame(
+        2,
+        { state: 0xd1, x: -3400, y: 600, jumps: 1 },
+        { state: 0x54, x: -2375, y: -328, jumps: 1 },
+      ),
+      makeFrame(3, ONSTAGE, { ...ONSTAGE, x: -1500 }),
+    ];
+
+    const events = computeEdgeGuardEvents(makeMockReplay(frames));
+    expect(events).toHaveLength(0);
+  });
+
+  it("still opens a recovery situation when a player voluntarily goes deep below the stage and must recover", () => {
+    // Mirrors 260828205834-nue-Kurabba-1.rmgr f2058: P0 went deep chasing offstage
+    // without taking a hit, dropped below -1400 with 0 jumps, and died.
+    const frames: Frame[] = [
+      makeFrame(0, ONSTAGE, { ...ONSTAGE, x: 500 }),
+      makeFrame(
+        1,
+        { state: 0xeb, x: 3306, y: -1470, jumps: 0 },
+        { ...ONSTAGE, x: 2000 },
+      ),
+      makeFrame(
+        2,
+        { state: 0x00, x: 3306, y: -3600, jumps: 0, stocks: 2 },
+        { ...ONSTAGE, x: 2000 },
+      ),
+    ];
+
+    const events = computeEdgeGuardEvents(makeMockReplay(frames));
+    expect(events).toHaveLength(2);
+    expect(events[0]).toMatchObject({
+      kind: "situation-entered",
+      frameIndex: 1,
+      recoveringPort: 0,
+      edgeGuardingPort: 1,
+    });
+    expect(events[1]).toMatchObject({
+      kind: "recovery-failure",
+      frameIndex: 2,
+      recoveringPort: 0,
+      edgeGuardingPort: 1,
+    });
+  });
+
+  it("does not open a situation on frame 0 when a player starts voluntarily airborne offstage without hitstun or a forced-recovery state", () => {
+    // Verifies inDanger starts false (no test-fixture leak into production code):
+    // a high-altitude Fall (0x1a) at frame 0 without prior hitstun/Tumble does not open.
+    const frames: Frame[] = [
+      makeFrame(
+        0,
+        { state: 0x1a, x: -3500, y: 500, jumps: 1 },
+        { ...ONSTAGE, x: 0 },
+      ),
+      makeFrame(1, ONSTAGE, { ...ONSTAGE, x: 0 }),
+    ];
+    expect(computeEdgeGuardEvents(makeMockReplay(frames))).toHaveLength(0);
+  });
+
+  it("distinguishes isOutsideDiagonalZone from below-stage space and exposes the full polygon via recoveryZoneBoundary", () => {
+    expect(isOutsideDiagonalZone(3000, 0)).toBe(true);
+    expect(isOutsideDiagonalZone(0, -1500)).toBe(false);
+    expect(isOutsideDiagonalZone(2500, -1500)).toBe(false);
+
+    expect(recoveryZoneBoundary(DREAM_LAND_STAGE_ID)).toEqual({
+      xAtLow: 2916,
+      yLow: 58,
+      xAtHigh: 3570,
+      yHigh: 4158,
+      xLedgeHalf: 2318,
+      yBottom: -1072,
+      yCliffBottom: -1400,
+    });
+    expect(recoveryZoneBoundary(undefined)).toBeNull();
   });
 });
 

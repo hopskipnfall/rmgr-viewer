@@ -20,7 +20,6 @@
  */
 import type { PortIndex, Replay } from "@rmg-k/rmgr";
 import { computeEdgeGuardEvents, type EdgeGuardEvent } from "./edgeGuard.js";
-import { extractAllHitsWithDI } from "./di.js";
 import { LEDGE_ACTION_STATES } from "./ledgeTrap.js";
 import {
   computeRecoveryVerdictSpans,
@@ -138,49 +137,105 @@ function findSpanInWindow(
   return found;
 }
 
+/** Active ledge hang states (CliffCatch / CliffWait) as distinct from getup animations (0x056-0x063). */
+const LEDGE_HANG_STATES = new Set([0x054, 0x055]);
+
+/**
+ * Returns true if the edge-guarder held the matching-side ledge during
+ * `[fromFrameIndex, toFrameIndex]`.
+ *
+ * Rejects two false positives:
+ * 1. Holding the opposite side's ledge from the recovering player (does not
+ *    contest their recovery).
+ * 2. Finishing a pre-existing ledge getup animation (`0x056-0x063`) that was
+ *    already underway before `fromFrameIndex` without ever hanging
+ *    (`CliffCatch`/`CliffWait`) or freshly entering ledge states in the window.
+ */
 function edgeGuarderHeldLedgeInWindow(
   replay: Replay,
+  recoveringPort: PortIndex,
   edgeGuardingPort: PortIndex,
   fromFrameIndex: number,
   toFrameIndex: number,
+  fallbackRecoveringSideX?: number,
+  targetSide?: "left" | "right",
 ): boolean {
-  for (let i = fromFrameIndex; i <= toFrameIndex; i++) {
-    const state = replay.frames[i]?.ports[edgeGuardingPort]?.state;
-    if (state && LEDGE_ACTION_STATES.has(state.actionStateId)) return true;
+  const fixedTargetSign =
+    targetSide === "left" ? -1 : targetSide === "right" ? 1 : 0;
+  const entrySideX =
+    fallbackRecoveringSideX ??
+    replay.frames[fromFrameIndex]?.ports[recoveringPort]?.state?.positionX ??
+    0;
+  const entrySide =
+    fixedTargetSign !== 0 ? fixedTargetSign : Math.sign(entrySideX);
+
+  const prevBeforeWindow =
+    fromFrameIndex > 0
+      ? replay.frames[fromFrameIndex - 1]?.ports[edgeGuardingPort]?.state
+      : undefined;
+  let carryingPreExistingLedge =
+    prevBeforeWindow !== undefined &&
+    LEDGE_ACTION_STATES.has(prevBeforeWindow.actionStateId);
+
+  const end = Math.min(toFrameIndex, replay.frames.length - 1);
+  for (let i = fromFrameIndex; i <= end; i++) {
+    const guarderState = replay.frames[i]?.ports[edgeGuardingPort]?.state;
+    if (!guarderState || !LEDGE_ACTION_STATES.has(guarderState.actionStateId)) {
+      carryingPreExistingLedge = false;
+      continue;
+    }
+
+    const guarderSide = Math.sign(guarderState.positionX);
+    if (guarderSide !== 0) {
+      let recSide = fixedTargetSign;
+      if (recSide === 0) {
+        const recState = replay.frames[i]?.ports[recoveringPort]?.state;
+        recSide =
+          recState && !recState.grounded && recState.positionX !== 0
+            ? Math.sign(recState.positionX)
+            : entrySide;
+      }
+      if (recSide !== 0 && guarderSide !== recSide) {
+        continue;
+      }
+    }
+
+    if (LEDGE_HANG_STATES.has(guarderState.actionStateId)) {
+      return true;
+    }
+    if (!carryingPreExistingLedge) {
+      return true;
+    }
   }
   return false;
 }
 
-function edgeGuarderLandedHitInWindow(
-  hits: readonly ReturnType<typeof extractAllHitsWithDI>[number][],
-  recoveringPort: PortIndex,
-  edgeGuardingPort: PortIndex,
+/**
+ * Returns true if `port` took damage on any frame in `[fromFrameIndex, toFrameIndex]`.
+ *
+ * Reads frame-to-frame `damagePercent` increases directly rather than relying
+ * on `extractAllHitsWithDI`: DI extraction intentionally skips grabs/throws
+ * (including Captain Falcon's Up-B Falcon Dive catch) and breaks out of its
+ * per-frame loop on the first hit, dropping simultaneous trades. Checking
+ * `curr.damagePercent > prev.damagePercent` per frame catches hits, throws,
+ * and trades alike while naturally ignoring stock-loss resets to 0%.
+ */
+function portTookDamageInWindow(
+  replay: Replay,
+  port: PortIndex,
   fromFrameIndex: number,
   toFrameIndex: number,
 ): boolean {
-  return hits.some(
-    (hit) =>
-      hit.victimPort === recoveringPort &&
-      hit.attackerPort === edgeGuardingPort &&
-      hit.hitFrameIndex >= fromFrameIndex &&
-      hit.hitFrameIndex <= toFrameIndex,
-  );
-}
-
-function edgeGuarderWasHitInWindow(
-  hits: readonly ReturnType<typeof extractAllHitsWithDI>[number][],
-  recoveringPort: PortIndex,
-  edgeGuardingPort: PortIndex,
-  fromFrameIndex: number,
-  toFrameIndex: number,
-): boolean {
-  return hits.some(
-    (hit) =>
-      hit.victimPort === edgeGuardingPort &&
-      hit.attackerPort === recoveringPort &&
-      hit.hitFrameIndex >= fromFrameIndex &&
-      hit.hitFrameIndex <= toFrameIndex,
-  );
+  const start = Math.max(1, fromFrameIndex);
+  const end = Math.min(toFrameIndex, replay.frames.length - 1);
+  for (let i = start; i <= end; i++) {
+    const prev = replay.frames[i - 1]?.ports[port]?.state;
+    const curr = replay.frames[i]?.ports[port]?.state;
+    if (prev && curr && curr.damagePercent > prev.damagePercent) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -218,8 +273,7 @@ function recoveringPlayerDamageGained(
 
 /**
  * Read-only correlation layer: no new classifier calls (reuses computeRecoveryVerdictSpans, which
- * is memoized per-replay), a cheap ledge-occupancy scan per situation, and a hit-window filter over
- * extractAllHitsWithDI's already-computed results.
+ * is memoized per-replay), plus cheap ledge-occupancy and damage scans per situation.
  *
  * Memoized per replay (matchView.ts calls this from renderStatsPanel, which re-runs on every
  * perspective-port toggle, not just on load).
@@ -243,7 +297,6 @@ function computeClassifiedSituationsUncached(
   if (edgeGuardEvents.length === 0) return [];
 
   const spans = computeRecoveryVerdictSpans(replay);
-  const hits = extractAllHitsWithDI(replay);
 
   const result: ClassifiedSituation[] = [];
 
@@ -288,33 +341,42 @@ function computeClassifiedSituationsUncached(
     const jumpVerdict = jumpSpan?.verdict ?? null;
     const category = categoryForVerdict(entryVerdict);
 
+    // Collect every verdict span (entry plus any mid-situation recovery or
+    // jump recomputations) inside the situation window. Keeping `entryVerdict`
+    // and `category` anchored to `entrySpan` ensures an edge-guarder who knocks
+    // a contestable recovery into "dead" and kills them still earns a KILL
+    // (+100) rather than becoming an unscored hopeless situation, while
+    // scanning `windowSpans` below catches mid-situation degradation into an
+    // accidental save.
+    const windowSpans: VerdictSpan[] = [];
+    if (entrySpan !== null) windowSpans.push(entrySpan);
+    for (const span of spans) {
+      if (span === entrySpan) continue;
+      if (span.port !== recoveringPort) continue;
+      if (
+        span.verdictFrameIndex >= enteredFrameIndex &&
+        span.verdictFrameIndex <= resolutionFrameIndex
+      ) {
+        windowSpans.push(span);
+      }
+    }
+
+    const entryRecoveringX =
+      replay.frames[enteredFrameIndex]?.ports[recoveringPort]?.state
+        ?.positionX ?? 0;
+
     const edgeGuarderHeldLedge = edgeGuarderHeldLedgeInWindow(
       replay,
+      recoveringPort,
       edgeGuardingPort,
       enteredFrameIndex,
       resolutionFrameIndex,
+      entryRecoveringX,
+      entrySpan?.side,
     );
 
-    // These two stay keyed off the raw entryVerdict, not the (now broader) `category` -- they only
-    // make sense for the narrow "ledge-holding is literally the deciding factor" verdict, not the
-    // merged hopeless/contestable split used for scoring (see this file's top doc comment).
-    const shouldHaveBeenUnsurvivable =
-      category === "hopeless" ||
-      (entryVerdict === "dead-if-ledge-occupied" && edgeGuarderHeldLedge);
-
-    const recoveringAtResolution =
-      replay.frames[resolutionFrameIndex]?.ports[recoveringPort]?.state;
-
-    const missedLedgeHogOpportunity =
-      entryVerdict === "dead-if-ledge-occupied" &&
-      !edgeGuarderHeldLedge &&
-      resolution.kind === "recovery-success" &&
-      recoveringAtResolution !== undefined &&
-      LEDGE_ACTION_STATES.has(recoveringAtResolution.actionStateId);
-
-    const edgeGuarderWasHit = edgeGuarderWasHitInWindow(
-      hits,
-      recoveringPort,
+    const edgeGuarderWasHit = portTookDamageInWindow(
+      replay,
       edgeGuardingPort,
       enteredFrameIndex,
       resolutionFrameIndex,
@@ -327,17 +389,67 @@ function computeClassifiedSituationsUncached(
     // should have been unsurvivable, go take a look" -- the flag was never claiming the
     // edge-guarder caused it, just that a hit is a plausible explanation for the anomaly (see this
     // field's own doc comment).
-    const possibleAccidentalSave =
-      shouldHaveBeenUnsurvivable &&
+    //
+    // Requiring the hit (and, for "dead-if-ledge-occupied", the ledge hold) to
+    // occur at/after the unsurvivable span's start avoids blaming an earlier
+    // hit that actually *caused* the mid-situation degradation into "dead".
+    let possibleAccidentalSave = false;
+    if (resolution.kind === "recovery-success") {
+      for (const span of windowSpans) {
+        const spanStart = Math.max(enteredFrameIndex, span.verdictFrameIndex);
+        const spanSideX =
+          replay.frames[spanStart]?.ports[recoveringPort]?.state?.positionX ??
+          entryRecoveringX;
+        const spanUnsurvivable =
+          span.verdict === "dead" ||
+          (span.verdict === "dead-if-ledge-occupied" &&
+            edgeGuarderHeldLedgeInWindow(
+              replay,
+              recoveringPort,
+              edgeGuardingPort,
+              spanStart,
+              resolutionFrameIndex,
+              spanSideX,
+              span.side,
+            ));
+        if (!spanUnsurvivable) continue;
+        const hitAtOrAfterSpan =
+          portTookDamageInWindow(
+            replay,
+            edgeGuardingPort,
+            spanStart,
+            resolutionFrameIndex,
+          ) ||
+          portTookDamageInWindow(
+            replay,
+            recoveringPort,
+            spanStart,
+            resolutionFrameIndex,
+          );
+        if (hitAtOrAfterSpan) {
+          possibleAccidentalSave = true;
+          break;
+        }
+      }
+    }
+
+    const recoveringAtResolution =
+      replay.frames[resolutionFrameIndex]?.ports[recoveringPort]?.state;
+    const recoveringEscapedViaLedge =
       resolution.kind === "recovery-success" &&
-      (edgeGuarderWasHit ||
-        edgeGuarderLandedHitInWindow(
-          hits,
-          recoveringPort,
-          edgeGuardingPort,
-          enteredFrameIndex,
-          resolutionFrameIndex,
-        ));
+      recoveringAtResolution !== undefined &&
+      LEDGE_ACTION_STATES.has(recoveringAtResolution.actionStateId);
+
+    // Scoped strictly to `entryVerdict === "dead-if-ledge-occupied"` (mutually
+    // exclusive with `possibleAccidentalSave`): mid-situation degradation from
+    // `reaches-stage` to `dead-if-ledge-occupied` often occurs while the
+    // edge-guarder is far onstage or offstage contesting, where holding the
+    // ledge is not realistically an option.
+    const missedLedgeHogOpportunity =
+      !possibleAccidentalSave &&
+      entryVerdict === "dead-if-ledge-occupied" &&
+      !edgeGuarderHeldLedge &&
+      recoveringEscapedViaLedge;
 
     const damageDealtByGuarder = recoveringPlayerDamageGained(
       replay,
