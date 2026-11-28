@@ -8,15 +8,18 @@
  * very much load-bearing: classifiedSituations.ts is built directly on it.
  */
 import type { PortIndex, Replay, StateFrame } from "@rmg-k/rmgr";
-import { getSeatedPorts } from "@rmg-k/rmgr";
+import {
+  ActionStateId,
+  getSeatedPorts,
+  isDeadOrRespawningState,
+  isLedgeState,
+} from "@rmg-k/rmgr";
 import {
   isOutsideZone,
   isOutsideDiagonalZone,
   isHitstunState,
-  DEAD_OR_RESPAWNING_STATES,
 } from "./edgeGuard.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
-import { LEDGE_ACTION_STATES } from "./ledgeTrap.js";
 import {
   classify,
   SUPPORTED_CHARACTERS,
@@ -81,8 +84,6 @@ function isFreshDoubleJump(state: StateFrame): boolean {
  * re-activation, nothing -- until landing or death. classify()'s whole search space assumes the
  * character can still act starting from the given frame (press B now, or after some delay), which
  * isn't true here, so this must be excluded the same way hitstun is. */
-const ACTION_STATE_FALL_SPECIAL = 0x03a;
-
 function isPikachuCommittedQuickAttack(state: StateFrame): boolean {
   return (
     PIKACHU_CHARACTER_IDS.has(state.characterId) &&
@@ -94,9 +95,9 @@ function isPikachuCommittedQuickAttack(state: StateFrame): boolean {
 function isNonActionableForRecovery(state: StateFrame): boolean {
   return (
     isHitstunState(state.actionStateId, state.hitstunCounter) ||
-    state.actionStateId === ACTION_STATE_FALL_SPECIAL ||
+    state.actionStateId === ActionStateId.FallSpecial ||
     isPikachuCommittedQuickAttack(state) ||
-    DEAD_OR_RESPAWNING_STATES.has(state.actionStateId)
+    isDeadOrRespawningState(state.actionStateId)
   );
 }
 
@@ -139,7 +140,7 @@ function findFirstVerdictFrame(
     const state = replay.frames[i]?.ports[port]?.state;
     if (!state) return null;
     if (!isOutsideZone(state.positionX, state.positionY)) return null;
-    if (DEAD_OR_RESPAWNING_STATES.has(state.actionStateId)) return null;
+    if (isDeadOrRespawningState(state.actionStateId)) return null;
     if (abortOnFreshJump && i !== startIndex && isFreshDoubleJump(state))
       return null;
     if (isNonActionableForRecovery(state)) continue;
@@ -170,13 +171,13 @@ function findHoldEndFrameIndex(
   for (let i = verdictFrameIndex + 1; i < replay.frames.length; i++) {
     const state = replay.frames[i]?.ports[port]?.state;
     if (!state) return i - 1;
-    if (DEAD_OR_RESPAWNING_STATES.has(state.actionStateId)) return i;
+    if (isDeadOrRespawningState(state.actionStateId)) return i;
     if (
       prevState !== undefined &&
       state.stocksRemaining < prevState.stocksRemaining
     )
       return i;
-    if (LEDGE_ACTION_STATES.has(state.actionStateId)) return i;
+    if (isLedgeState(state.actionStateId)) return i;
     if (
       state.positionY >= 0 &&
       state.positionX >= LEDGE_L_X &&
@@ -264,7 +265,7 @@ function computeRecoveryVerdictSpansUncached(replay: Replay): VerdictSpan[] {
       }
 
       const justDied =
-        DEAD_OR_RESPAWNING_STATES.has(state.actionStateId) ||
+        isDeadOrRespawningState(state.actionStateId) ||
         (prevState !== undefined &&
           state.stocksRemaining < prevState.stocksRemaining);
 

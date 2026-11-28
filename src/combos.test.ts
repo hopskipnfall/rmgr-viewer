@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
+import {
+  ActionStateId,
+  type Frame,
+  type PortIndex,
+  type Replay,
+} from "@rmg-k/rmgr";
 import {
   computeCombos,
   countAttacks,
@@ -8,8 +13,6 @@ import {
   isActionableInComboGap,
   computeComboEscapeGaps,
   computeRollEscapeGaps,
-  CAPTURE_STATES,
-  DEAD_OR_RESPAWNING_STATES,
   COMBO_JUMP_LEAD_IN_FRAMES,
   type Combo,
 } from "./combos.js";
@@ -891,28 +894,43 @@ describe("isActionableInComboGap", () => {
   });
 
   it("returns false for dead or respawning states", () => {
-    for (const stateId of DEAD_OR_RESPAWNING_STATES) {
+    for (const stateId of [
+      ActionStateId.DeadD,
+      ActionStateId.DeadS,
+      ActionStateId.DeadU,
+      ActionStateId.ScreenKO,
+      ActionStateId.ScreenKOWait,
+      ActionStateId.Entry,
+      ActionStateId.Revive1,
+      ActionStateId.Revive2,
+      ActionStateId.ReviveWait,
+    ]) {
       expect(isActionableInComboGap(stateId, 0)).toBe(false);
     }
   });
 
   it("returns false for capture / grab states", () => {
-    for (const stateId of CAPTURE_STATES) {
+    for (
+      let stateId = ActionStateId.CapturePulled;
+      stateId <= 0x0bc;
+      stateId++
+    ) {
       expect(isActionableInComboGap(stateId, 0)).toBe(false);
     }
   });
 
   it("returns false for shield break, dizzy, and sleep states", () => {
-    expect(isActionableInComboGap(0x09e, 0)).toBe(false); // ShieldBreakFly
-    expect(isActionableInComboGap(0x0a2, 0)).toBe(false); // FuraFura (Dizzy)
-    expect(isActionableInComboGap(0x0a5, 0)).toBe(false); // Sleep
+    expect(isActionableInComboGap(ActionStateId.ShieldBreakFly, 0)).toBe(false);
+    expect(isActionableInComboGap(ActionStateId.FuraFura, 0)).toBe(false);
+    expect(isActionableInComboGap(ActionStateId.Sleep, 0)).toBe(false);
   });
 
   it("returns false for prone, downed, and missed tech states", () => {
-    expect(isActionableInComboGap(0x043, 0)).toBe(false); // DownBoundD
-    expect(isActionableInComboGap(0x044, 0)).toBe(false); // DownWaitD (prone)
-    expect(isActionableInComboGap(0x04a, 0)).toBe(false); // DownBoundU
-    expect(isActionableInComboGap(0x04c, 0)).toBe(false); // DownWaitU
+    expect(isActionableInComboGap(ActionStateId.DownBoundD, 0)).toBe(false);
+    expect(isActionableInComboGap(ActionStateId.DownBoundU, 0)).toBe(false);
+    expect(isActionableInComboGap(ActionStateId.DownWaitD, 0)).toBe(false);
+    expect(isActionableInComboGap(ActionStateId.DownWaitU, 0)).toBe(false);
+    expect(isActionableInComboGap(ActionStateId.DownForwardU, 0)).toBe(false);
   });
 });
 

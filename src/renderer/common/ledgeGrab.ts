@@ -1,7 +1,6 @@
-import { type PortIndex, type Replay } from "@rmg-k/rmgr";
+import { isLedgeState, type PortIndex, type Replay } from "@rmg-k/rmgr";
 import { stageLedges, type LedgePoint } from "../../stageGeometry.js";
 import { ledgeGrabOffset, LEDGE_GRAB_PROXIMITY } from "../../ledgeGrabRange.js";
-import { LEDGE_ACTION_STATES } from "../../ledgeTrap.js";
 import { isDeadState } from "./actionStates.js";
 
 export interface LedgeGrabCandidate {
@@ -24,7 +23,7 @@ interface RawLedgeGrabState {
  * The single-frame geometric check, with no fade applied: off-stage
  * horizontally (past the ground's left/right edge, at any height), within
  * LEDGE_GRAB_PROXIMITY of that edge in both X and Y, alive, not already
- * hanging from a ledge (LEDGE_ACTION_STATES - once grabbed there's nothing
+ * hanging from a ledge (isLedgeState - once grabbed there's nothing
  * left to visualize), and with a known ledge-grab offset for their
  * character (ledgeGrabRange.ts - Japanese-region variants included, same
  * offsets).
@@ -43,7 +42,7 @@ function rawLedgeGrabState(
   rightLedge: LedgePoint,
 ): RawLedgeGrabState | null {
   if (isDeadState(post.actionStateId) || post.stocksRemaining < 0) return null;
-  if (LEDGE_ACTION_STATES.has(post.actionStateId)) return null;
+  if (isLedgeState(post.actionStateId)) return null;
   if (post.grounded) return null;
 
   let edge: LedgePoint;

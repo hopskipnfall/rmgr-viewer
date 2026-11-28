@@ -1,5 +1,8 @@
 import {
   getSeatedPorts,
+  isCaptureState,
+  isDeadOrRespawningState,
+  isLedgeGrabState,
   type ItemUpdate,
   type PortIndex,
   type Replay,
@@ -18,48 +21,6 @@ import {
   isMissedTechState,
   isRollState,
 } from "./renderer/common/actionStates.js";
-
-/** Ledge catch/wait states that cancel pending kill combo tracking. */
-const LEDGE_GRAB_STATES = new Set([
-  0x054, // CliffCatch
-  0x055, // CliffWait
-]);
-
-/**
- * Action states where the player is captured/held/thrown by a grab -
- * the full contiguous 0xab-0xbc range, matching edgeGuard.ts's/
- * neutralHits.ts's CAPTURE_STATES (kept in sync by hand - see their own
- * comments). Confirmed 2026-09-20 against a real recording
- * (260916174623-nue-shido-8.rmgr, frame 1170): this set previously
- * omitted 0xbc (the victim's state for the full duration of a back
- * throw, here frames 1170-1187) along with several other IDs in this
- * range, which made isActionableInComboGap() treat an inescapable throw
- * as an 18-frame actionable "escape gap".
- */
-export const CAPTURE_STATES = new Set([
-  0x0ab, // CapturePulled
-  0x0ac, // CaptureWait
-  0x0ad, // CaptureDamage
-  0x0ae,
-  0x0af,
-  0x0b0, // Yoshi egg lay capture
-  0x0b1,
-  0x0b2,
-  0x0b3, // CaptureFalconDive (Captain Falcon & J Falcon Up-B grab)
-  0x0b4,
-  0x0b5,
-  0x0b6, // CaptureCargo / CommandGrabHold
-  0x0b7,
-  0x0b8,
-  0x0b9, // CapturePulled / ThrowTransition
-  0x0ba, // DamageThrown / Thrown
-  0x0bb,
-  0x0bc,
-]);
-
-export const DEAD_OR_RESPAWNING_STATES = new Set([
-  0x000, 0x001, 0x002, 0x003, 0x004, 0x005, 0x007, 0x008, 0x009,
-]);
 
 /** Frames before combo start to seek to when jumping to a combo (1.0 s). */
 export const COMBO_JUMP_LEAD_IN_FRAMES = 60;
@@ -281,8 +242,8 @@ export function joinCombosAcrossGaps(
  * Checks whether a fighter has agency (is actionable) during a gap within a joined combo.
  * A frame is actionable when the victim:
  * 1. Is not in hitstun (!isHitstunState)
- * 2. Is not dead or respawning (DEAD_OR_RESPAWNING_STATES)
- * 3. Is not captured / grabbed / thrown (CAPTURE_STATES)
+ * 2. Is not dead or respawning (isDeadOrRespawningState)
+ * 3. Is not captured / grabbed / thrown (isCaptureState)
  * 4. Is not shield-broken, dizzy, or asleep
  * 5. Is not prone, downed, or in missed tech lag (excluded because knockdown locks player out of inputs)
  */
@@ -291,8 +252,8 @@ export function isActionableInComboGap(
   hitstunCounter: number = 0,
 ): boolean {
   if (isHitstunState(actionStateId, hitstunCounter)) return false;
-  if (DEAD_OR_RESPAWNING_STATES.has(actionStateId)) return false;
-  if (CAPTURE_STATES.has(actionStateId)) return false;
+  if (isDeadOrRespawningState(actionStateId)) return false;
+  if (isCaptureState(actionStateId)) return false;
   if (
     isShieldBreakActionState(actionStateId) ||
     isDizzyState(actionStateId) ||
@@ -531,7 +492,7 @@ function findHitOrGrabIndex(
     if (!state) continue;
     if (
       isHitstunState(state.actionStateId, state.hitstunCounter ?? 0) ||
-      CAPTURE_STATES.has(state.actionStateId)
+      isCaptureState(state.actionStateId)
     ) {
       return f;
     }
@@ -650,9 +611,7 @@ function scanCombos(replay: Replay, minHits: number): Combo[] {
       const attackerPort = victimPort === portA ? portB : portA;
       const victimPost = victimPort === portA ? postA : postB;
 
-      const isDeadOrRespawn = DEAD_OR_RESPAWNING_STATES.has(
-        victimPost.actionStateId,
-      );
+      const isDeadOrRespawn = isDeadOrRespawningState(victimPost.actionStateId);
 
       // 1. Check pending lethal tracker if one exists for this victim
       const pending = pendingLethal[victimPort];
@@ -679,14 +638,14 @@ function scanCombos(replay: Replay, minHits: number): Combo[] {
           victimPost.actionStateId,
           victimPost.hitstunCounter ?? 0,
         );
-        const inCapture = CAPTURE_STATES.has(victimPost.actionStateId);
+        const inCapture = isCaptureState(victimPost.actionStateId);
 
         // Case (b): Landed safely on stage/platform
         // Case (c): Grabbed ledge
         // Case (d): Took additional damage from a separate exchange
         if (
           (victimPost.grounded && !inHitstun && !inCapture) ||
-          LEDGE_GRAB_STATES.has(victimPost.actionStateId) ||
+          isLedgeGrabState(victimPost.actionStateId) ||
           victimPost.damagePercent > pending.lastComboDamage
         ) {
           settlePending(pending);
@@ -718,7 +677,7 @@ function scanCombos(replay: Replay, minHits: number): Combo[] {
         victimPost.actionStateId,
         victimPost.hitstunCounter ?? 0,
       );
-      const inCapture = CAPTURE_STATES.has(victimPost.actionStateId);
+      const inCapture = isCaptureState(victimPost.actionStateId);
       const comboHits = victimPost.comboHitCount ?? 0;
       const isCombod = inHitstun || inCapture || comboHits > 0;
 

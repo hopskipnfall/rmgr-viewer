@@ -2,9 +2,18 @@ import { describe, it, expect } from "vitest";
 import {
   classifyNeutralOpening,
   computeNeutralHitEvents,
+  isActionableState,
+  isAttackActionState,
+  isJumpActionState,
   type NeutralHitEvent,
 } from "./neutralHits.js";
-import type { Replay, Frame, PortIndex } from "@rmg-k/rmgr";
+import {
+  ActionStateId,
+  CharacterId,
+  type Replay,
+  type Frame,
+  type PortIndex,
+} from "@rmg-k/rmgr";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 
 function makeMockReplayWithAction(options: {
@@ -1999,5 +2008,290 @@ describe("classifyNeutralOpening", () => {
     expect(events[2]!.reason).toBe("reversal");
     expect(events[2]!.outcome).toBe("ko");
     expect(events[2]!.convertedToKill).toBe(true);
+  });
+
+  it("isActionableState excludes ShieldStun and DownWaitD/U, and treats Teeter as actionable", () => {
+    expect(isActionableState(ActionStateId.ShieldStun, 0)).toBe(false);
+    expect(isActionableState(ActionStateId.DownWaitD, 0)).toBe(false);
+    expect(isActionableState(ActionStateId.DownWaitU, 0)).toBe(false);
+    expect(isActionableState(ActionStateId.Teeter, 0)).toBe(true);
+  });
+
+  it("classifies grounded platform standing hit (grounded: true, positionY: 907) as standing-hit", () => {
+    const port0 = 0 as PortIndex;
+    const port1 = 1 as PortIndex;
+    const frames: Frame[] = [];
+    for (let f = 0; f < 15; f++) {
+      const isHit = f >= 10;
+      frames.push({
+        frame: f,
+        ports: {
+          [port0]: {
+            input: { frame: f, port: port0, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: port0,
+              characterId: CharacterId.Mario,
+              actionStateId: isHit
+                ? ActionStateId.DashAttack
+                : ActionStateId.Idle,
+              actionFrameCounter: f,
+              positionX: 0,
+              positionY: 907,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: true,
+              hurtboxState: 0,
+              hitstunCounter: 0,
+              comboHitCount: 0,
+              comboDamage: 0,
+              facingDirection: 1,
+            },
+          },
+          [port1]: {
+            input: { frame: f, port: port1, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: port1,
+              characterId: CharacterId.Fox,
+              actionStateId: isHit
+                ? ActionStateId.DamageMid1
+                : ActionStateId.Idle,
+              actionFrameCounter: f,
+              positionX: 100,
+              positionY: 907,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: isHit ? 10 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: true,
+              hurtboxState: 0,
+              hitstunCounter: isHit ? 20 : 0,
+              comboHitCount: isHit ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: -1,
+            },
+          },
+        },
+      });
+    }
+    const replay = { frames } as unknown as Replay;
+    const result = classifyNeutralOpening(replay, 10, port1, port0);
+    expect(result.reason).toBe("standing-hit");
+  });
+
+  it("classifies LandingAirF through LandingAirLw (0x0d7-0x0da) as landing-lag", () => {
+    for (const landingState of [
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirF,
+      ActionStateId.LandingAirB,
+      ActionStateId.LandingAirHi,
+      ActionStateId.LandingAirLw,
+    ]) {
+      const replay = makeMockReplayWithAction({
+        victimActionsBeforeHit: [
+          ActionStateId.Idle,
+          ActionStateId.Idle,
+          landingState,
+          landingState,
+        ],
+      });
+      const result = classifyNeutralOpening(
+        replay,
+        4,
+        1 as PortIndex,
+        0 as PortIndex,
+      );
+      expect(result.reason).toBe("landing-lag");
+    }
+  });
+
+  it("treats Kirby JumpAerialF1 (0x0df) as a jump, not an attack (never misclassified as whiff-punish)", () => {
+    expect(isAttackActionState(0x0df, CharacterId.Kirby)).toBe(false);
+    expect(isJumpActionState(0x0df, CharacterId.Kirby)).toBe(true);
+
+    const port0 = 0 as PortIndex;
+    const port1 = 1 as PortIndex;
+    const frames: Frame[] = [];
+    for (let f = 0; f < 15; f++) {
+      const isHit = f >= 10;
+      const victimState =
+        f < 4
+          ? ActionStateId.Idle
+          : f < 10
+            ? 0x0df // Kirby JumpAerialF1
+            : ActionStateId.DamageAir1;
+      frames.push({
+        frame: f,
+        ports: {
+          [port0]: {
+            input: { frame: f, port: port0, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: port0,
+              characterId: CharacterId.Fox,
+              actionStateId: isHit ? ActionStateId.Uair : ActionStateId.Idle,
+              actionFrameCounter: f,
+              positionX: 0,
+              positionY: 200,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: false,
+              hurtboxState: 0,
+              hitstunCounter: 0,
+              comboHitCount: 0,
+              comboDamage: 0,
+              facingDirection: 1,
+            },
+          },
+          [port1]: {
+            input: { frame: f, port: port1, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: port1,
+              characterId: CharacterId.Kirby,
+              actionStateId: victimState,
+              actionFrameCounter: f,
+              positionX: 50,
+              positionY: f < 4 ? 0 : 200,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: isHit ? 10 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 4,
+              grounded: f < 4,
+              hurtboxState: 0,
+              hitstunCounter: isHit ? 20 : 0,
+              comboHitCount: isHit ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: -1,
+            },
+          },
+        },
+      });
+    }
+    const replay = { frames } as unknown as Replay;
+    const result = classifyNeutralOpening(replay, 10, port1, port0);
+    expect(result.reason).toBe("jump-punish");
+  });
+
+  it("checks attacker port (not victim comboHitCount) when determining whiff-punish", () => {
+    const port0 = 0 as PortIndex;
+    const port1 = 1 as PortIndex;
+
+    const makeExchange = (opts: {
+      attackerTookDamageDuringVictimAttack: boolean;
+      victimHadStaleComboCount: boolean;
+    }): Replay => {
+      const frames: Frame[] = [];
+      for (let f = 0; f < 20; f++) {
+        const victimAttacking = f >= 4 && f <= 8;
+        const attackerHit =
+          opts.attackerTookDamageDuringVictimAttack && f >= 6 && f <= 9;
+        const victimHit = f >= 14;
+        frames.push({
+          frame: f,
+          ports: {
+            [port0]: {
+              input: {
+                frame: f,
+                port: port0,
+                buttons: 0,
+                stickX: 0,
+                stickY: 0,
+              },
+              state: {
+                frame: f,
+                port: port0,
+                characterId: CharacterId.Mario,
+                actionStateId: victimHit
+                  ? ActionStateId.DashAttack
+                  : attackerHit
+                    ? ActionStateId.DamageMid1
+                    : ActionStateId.Idle,
+                actionFrameCounter: f,
+                positionX: 0,
+                positionY: 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent:
+                  opts.attackerTookDamageDuringVictimAttack && f >= 6 ? 8 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: true,
+                hurtboxState: 0,
+                hitstunCounter: attackerHit ? 4 : 0,
+                comboHitCount: attackerHit ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [port1]: {
+              input: {
+                frame: f,
+                port: port1,
+                buttons: 0,
+                stickX: 0,
+                stickY: 0,
+              },
+              state: {
+                frame: f,
+                port: port1,
+                characterId: CharacterId.Fox,
+                actionStateId: victimHit
+                  ? ActionStateId.DamageMid1
+                  : victimAttacking
+                    ? ActionStateId.Jab1
+                    : ActionStateId.Idle,
+                actionFrameCounter: f,
+                positionX: 80,
+                positionY: 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: victimHit ? 10 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: true,
+                hurtboxState: 0,
+                hitstunCounter: victimHit ? 20 : 0,
+                comboHitCount: victimHit
+                  ? 1
+                  : opts.victimHadStaleComboCount && victimAttacking
+                    ? 1
+                    : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        });
+      }
+      return { frames } as unknown as Replay;
+    };
+
+    // Victim's attack actually hit attacker -> NOT a whiff-punish
+    const connected = makeExchange({
+      attackerTookDamageDuringVictimAttack: true,
+      victimHadStaleComboCount: false,
+    });
+    expect(classifyNeutralOpening(connected, 14, port1, port0).reason).not.toBe(
+      "whiff-punish",
+    );
+
+    // Victim whiffed while carrying non-zero victim comboHitCount -> STILL a whiff-punish
+    const whiffed = makeExchange({
+      attackerTookDamageDuringVictimAttack: false,
+      victimHadStaleComboCount: true,
+    });
+    expect(classifyNeutralOpening(whiffed, 14, port1, port0).reason).toBe(
+      "whiff-punish",
+    );
   });
 });

@@ -9,7 +9,12 @@ import {
   extractAllHitsWithDI,
   DI_STICK_DISPLACEMENT_FACTOR,
 } from "./di.js";
-import type { Replay, Frame, PortIndex } from "@rmg-k/rmgr";
+import {
+  ActionStateId,
+  type Replay,
+  type Frame,
+  type PortIndex,
+} from "@rmg-k/rmgr";
 
 describe("calculateHitlagFrames and calculateDIFrames", () => {
   it("calculates U version standard hitlag frames correctly (+5 bonus)", () => {
@@ -143,19 +148,25 @@ describe("classifyDIRelative", () => {
 
 describe("calculateHitDI and extractAllHitsWithDI", () => {
   function makeMockReplay(opts?: {
+    prevActionState?: number;
     hitActionState?: number;
     withDI?: boolean;
     stickX?: number;
     stickY?: number;
     zeroDisplacement?: boolean;
+    knockbackStartFrame?: number;
+    port0HitAtFrame?: number;
   }): Replay {
     const frames: Frame[] = [];
     const port0 = 0 as PortIndex;
     const port1 = 1 as PortIndex;
-    const hitState = opts?.hitActionState ?? 0x033;
+    const prevState = opts?.prevActionState ?? ActionStateId.Idle;
+    const hitState = opts?.hitActionState ?? ActionStateId.DamageFlyHigh;
     const withDI = opts?.withDI ?? true;
     const customStickX = opts?.stickX ?? -80;
     const customStickY = opts?.stickY ?? 0;
+    const kbStart = opts?.knockbackStartFrame ?? 18;
+    const port0HitFrame = opts?.port0HitAtFrame;
 
     // Build 30 frames:
     // Frame 0-9: Victim on Port 1 is at (1000, 500) with 0% damage
@@ -164,12 +175,18 @@ describe("calculateHitDI and extractAllHitsWithDI", () => {
     // Frame 13: Stick moves to (-80, 0) (triggers DI left), pos shifts to (832, 500)
     // Frame 17: Hitlag ends
     for (let f = 0; f < 30; f++) {
-      const isHitlag = f >= 10 && f <= 17;
+      const isHitlag = f >= 10 && f < kbStart;
       const dmg = f < 10 ? 0 : 10;
-      const stickX = withDI && f >= 13 && f <= 17 ? customStickX : 0;
-      const stickY = withDI && f >= 13 && f <= 17 ? customStickY : 0;
+      const stickX = withDI && f >= 13 && f < kbStart ? customStickX : 0;
+      const stickY = withDI && f >= 13 && f < kbStart ? customStickY : 0;
       const posX = withDI && f >= 13 && !opts?.zeroDisplacement ? 832 : 1000;
-      const velX = f >= 18 ? -20 : 0;
+      const velX = f >= kbStart ? -20 : 0;
+
+      const p0Hit = port0HitFrame !== undefined && f >= port0HitFrame;
+      const p0Hitlag =
+        port0HitFrame !== undefined &&
+        f >= port0HitFrame &&
+        f < port0HitFrame + 8;
 
       frames.push({
         frame: f,
@@ -186,19 +203,22 @@ describe("calculateHitDI and extractAllHitsWithDI", () => {
               frame: f,
               port: port0,
               characterId: 0,
-              actionStateId: 0x00a,
-              actionFrameCounter: f,
+              actionStateId: p0Hitlag
+                ? ActionStateId.DamageFlyHigh
+                : ActionStateId.Idle,
+              actionFrameCounter: p0Hitlag ? f - port0HitFrame! : f,
               positionX: 1200,
               positionY: 500,
-              velocityX: 0,
+              velocityX:
+                port0HitFrame !== undefined && f >= port0HitFrame + 8 ? 20 : 0,
               velocityY: 0,
-              damagePercent: 0,
+              damagePercent: p0Hit ? 12 : 0,
               stocksRemaining: 4,
               jumpsRemaining: 0,
               grounded: true,
               hurtboxState: 0,
-              hitstunCounter: 0,
-              comboHitCount: 0,
+              hitstunCounter: p0Hitlag ? 20 : 0,
+              comboHitCount: p0Hitlag ? 1 : 0,
               comboDamage: 0,
               facingDirection: -1,
             },
@@ -215,7 +235,8 @@ describe("calculateHitDI and extractAllHitsWithDI", () => {
               frame: f,
               port: port1,
               characterId: 1,
-              actionStateId: isHitlag ? hitState : 0x00a,
+              actionStateId:
+                f < 10 ? prevState : isHitlag ? hitState : ActionStateId.Idle,
               actionFrameCounter: isHitlag ? f - 10 : f,
               positionX: posX,
               positionY: 500,
@@ -329,5 +350,102 @@ describe("calculateHitDI and extractAllHitsWithDI", () => {
     expect(hitDI?.inputCount).toBe(1);
     expect(hitDI?.cardinal).toBe("down");
     expect(hitDI?.relative).toBe("down");
+  });
+
+  it("applies crouch hitlag for CrouchIdle (0x01d) and standing hitlag for JumpAerialF (0x018)", () => {
+    // Keep velocity 0 past the hitlag scan bound so diWindowFrames reflects expectedHitlag + 5.
+    const crouchReplay = makeMockReplay({
+      prevActionState: ActionStateId.CrouchIdle, // 0x01d -> expectedHitlag 5 (10% U)
+      knockbackStartFrame: 30,
+    });
+    const aerialJumpReplay = makeMockReplay({
+      prevActionState: ActionStateId.JumpAerialF, // 0x018 -> NOT crouch; expectedHitlag 8
+      knockbackStartFrame: 30,
+    });
+
+    const crouchHit = calculateHitDI(
+      crouchReplay,
+      10,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+    const jumpHit = calculateHitDI(
+      aerialJumpReplay,
+      10,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+
+    expect(crouchHit).not.toBeNull();
+    expect(jumpHit).not.toBeNull();
+    // 5 + 5 = 10 for crouch vs 8 + 5 = 13 for non-crouch
+    expect(crouchHit?.diWindowFrames).toBe(10);
+    expect(jumpHit?.diWindowFrames).toBe(13);
+  });
+
+  it("applies laying hitlag for prone states like DownWaitD (0x045)", () => {
+    const proneReplay = makeMockReplay({
+      prevActionState: ActionStateId.DownWaitD, // 0x045 -> laying expectedHitlag 6 (10% U)
+      knockbackStartFrame: 30,
+    });
+    const proneHit = calculateHitDI(
+      proneReplay,
+      10,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+    expect(proneHit).not.toBeNull();
+    // 6 + 5 = 11 for laying vs 13 for standing
+    expect(proneHit?.diWindowFrames).toBe(11);
+  });
+
+  it("applies 1.5x electric hitlag for DamageElec1/2 (0x031/0x032) and not DamageFlyRoll (0x037)", () => {
+    const elec1Replay = makeMockReplay({
+      hitActionState: ActionStateId.DamageElec1, // 0x031 -> electric (expectedHitlag 12)
+      knockbackStartFrame: 30,
+    });
+    const elec2Replay = makeMockReplay({
+      hitActionState: ActionStateId.DamageElec2, // 0x032 -> electric (expectedHitlag 12)
+      knockbackStartFrame: 30,
+    });
+    const flyRollReplay = makeMockReplay({
+      hitActionState: ActionStateId.DamageFlyRoll, // 0x037 -> NOT electric (expectedHitlag 8)
+      knockbackStartFrame: 30,
+    });
+
+    const elec1Hit = calculateHitDI(
+      elec1Replay,
+      10,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+    const elec2Hit = calculateHitDI(
+      elec2Replay,
+      10,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+    const flyRollHit = calculateHitDI(
+      flyRollReplay,
+      10,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+
+    expect(elec1Hit?.isElectric).toBe(true);
+    expect(elec1Hit?.diWindowFrames).toBe(17); // 12 + 5
+    expect(elec2Hit?.isElectric).toBe(true);
+    expect(elec2Hit?.diWindowFrames).toBe(17); // 12 + 5
+    expect(flyRollHit?.isElectric).toBe(false);
+    expect(flyRollHit?.diWindowFrames).toBe(13); // 8 + 5
+  });
+
+  it("extracts both ports' HitDIResult entries on a simultaneous same-frame trade", () => {
+    const tradeReplay = makeMockReplay({ port0HitAtFrame: 10 });
+    const allHits = extractAllHitsWithDI(tradeReplay);
+
+    expect(allHits).toHaveLength(2);
+    expect(allHits.map((h) => h.victimPort).sort()).toEqual([0, 1]);
+    expect(allHits.every((h) => h.hitFrameIndex === 10)).toBe(true);
   });
 });

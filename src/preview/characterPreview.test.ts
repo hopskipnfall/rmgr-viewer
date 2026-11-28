@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { ActionStateId, CharacterId, getActionStateName } from "@rmg-k/rmgr";
 import {
   CHARACTER_GROUPS,
   ORIGINAL_CHARACTERS,
@@ -246,40 +247,103 @@ describe("Character Preview Character Definitions", () => {
 
   it("identifies and categorizes custom visualized states", () => {
     // Check common states with custom animations
-    const shield = COMMON_STATES.find((s) => s.id === 0x099);
+    const shield = COMMON_STATES.find((s) => s.id === ActionStateId.Shield);
     expect(shield?.visualized).toBe(true);
+    expect(shield?.name).toBe(getActionStateName(ActionStateId.Shield));
     expect(shield?.visualizedDesc).toContain("Shield");
 
-    const dizzy = COMMON_STATES.find((s) => s.id === 0x0a3);
+    const dizzy = COMMON_STATES.find((s) => s.id === ActionStateId.FuraFura);
     expect(dizzy?.visualized).toBe(true);
+    expect(dizzy?.name).toBe(getActionStateName(ActionStateId.FuraFura));
     expect(dizzy?.visualizedDesc).toContain("Dizzy Stars");
 
-    const sleep = COMMON_STATES.find((s) => s.id === 0x044);
+    const sleep = COMMON_STATES.find((s) => s.id === ActionStateId.Sleep);
     expect(sleep?.visualized).toBe(true);
+    expect(sleep?.name).toBe(getActionStateName(ActionStateId.Sleep));
     expect(sleep?.visualizedDesc).toContain("Sleep");
 
-    const roll = COMMON_STATES.find((s) => s.id === 0x09c);
+    const egg = COMMON_STATES.find((s) => s.id === ActionStateId.CaptureEgg);
+    expect(egg?.visualized).toBe(true);
+    expect(egg?.name).toBe(getActionStateName(ActionStateId.CaptureEgg));
+
+    const roll = COMMON_STATES.find((s) => s.id === ActionStateId.RollF);
     expect(roll?.visualized).toBe(true);
 
-    const turn = COMMON_STATES.find((s) => s.id === 0x012);
+    const turn = COMMON_STATES.find((s) => s.id === ActionStateId.Turn);
     expect(turn?.visualized).toBe(true);
 
     // Check Fox specials
-    const foxSpecials = getCharacterSpecialStates(0x01);
-    const shine = foxSpecials.find((s) => s.id === 0x0ee);
+    const foxSpecials = getCharacterSpecialStates(CharacterId.Fox);
+    const shine = foxSpecials.find((s) => s.id === 0x0ef);
     expect(shine?.visualized).toBe(true);
-    expect(shine?.name).toContain("Reflector");
+    expect(shine?.name).toBe(
+      getActionStateName(0x0ef, { characterId: CharacterId.Fox }),
+    );
     expect(shine?.visualizedDesc).toContain("Forcefield");
 
     const fireFox = foxSpecials.find((s) => s.id === 0x0e8);
     expect(fireFox?.visualized).toBe(true);
 
     // Check Captain Falcon specials
-    const falconSpecials = getCharacterSpecialStates(0x07);
-    const punch = falconSpecials.find((s) => s.id === 0x0e6);
+    const falconSpecials = getCharacterSpecialStates(CharacterId.CaptainFalcon);
+    const punch = falconSpecials.find((s) => s.id === 0x0e4);
     expect(punch?.visualized).toBe(true);
-    expect(punch?.name).toContain("Falcon Punch");
+    expect(punch?.name).toBe(
+      getActionStateName(0x0e4, { characterId: CharacterId.CaptainFalcon }),
+    );
     expect(punch?.visualizedDesc).toContain("Flame Punch");
+  });
+
+  it("derives all preview state labels from rmgr-ts and separates Link from Yoshi", () => {
+    for (const s of COMMON_STATES) {
+      expect(s.name).toBe(getActionStateName(s.id));
+    }
+
+    const original12: number[] = [
+      CharacterId.Mario,
+      CharacterId.Fox,
+      CharacterId.DonkeyKong,
+      CharacterId.Samus,
+      CharacterId.Luigi,
+      CharacterId.Link,
+      CharacterId.Yoshi,
+      CharacterId.CaptainFalcon,
+      CharacterId.Kirby,
+      CharacterId.Pikachu,
+      CharacterId.Jigglypuff,
+      CharacterId.Ness,
+    ];
+    for (const charId of original12) {
+      const specials = getCharacterSpecialStates(charId);
+      expect(specials.length).toBeGreaterThan(0);
+      for (const s of specials) {
+        expect(s.name).toBe(getActionStateName(s.id, { characterId: charId }));
+      }
+    }
+
+    // Link (0x05) has Spin Attack (0x0e2) and Bomb (0x0eb), not Yoshi's Egg Throw (0x0de)
+    const linkIds = getCharacterSpecialStates(CharacterId.Link).map(
+      (s) => s.id,
+    );
+    expect(linkIds).toContain(0x0e2);
+    expect(linkIds).toContain(0x0eb);
+    expect(linkIds).not.toContain(0x0de);
+
+    // Yoshi (0x06) has Egg Throw (0x0de) and Ground Pound (0x0e2), not Link's Bomb (0x0eb)
+    const yoshiIds = getCharacterSpecialStates(CharacterId.Yoshi).map(
+      (s) => s.id,
+    );
+    expect(yoshiIds).toContain(0x0de);
+    expect(yoshiIds).toContain(0x0e4);
+    expect(yoshiIds).not.toContain(0x0eb);
+
+    // Regional variants inherit their family's special state lists
+    expect(getCharacterSpecialStates(CharacterId.PikachuJP).length).toBe(
+      getCharacterSpecialStates(CharacterId.Pikachu).length,
+    );
+    expect(getCharacterSpecialStates(CharacterId.FoxJP).length).toBe(
+      getCharacterSpecialStates(CharacterId.Fox).length,
+    );
   });
 
   it("supports all 5 theme palettes and side-by-side comparison rendering", () => {

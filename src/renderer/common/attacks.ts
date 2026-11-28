@@ -1,3 +1,4 @@
+import { ActionStateId } from "@rmg-k/rmgr";
 import {
   isFoxCharacter,
   isFalconCharacter,
@@ -27,34 +28,40 @@ export function getAttackInfo(
   characterId?: number,
 ): AttackInfo | null {
   // Ground Get-Up Attacks
-  if (actionStateId === 0x04f || actionStateId === 0x050) {
+  if (
+    actionStateId === ActionStateId.DownAttackD ||
+    actionStateId === ActionStateId.DownAttackU
+  ) {
     return { type: "getup-attack", direction: "neutral" };
   }
 
-  // Ledge Attacks (0x05c/0x05e are climbing up from ledge; 0x05d/0x05f are active attack strikes)
-  if (actionStateId === 0x05d) {
+  // Ledge Attacks (CliffAttackQuick/Slow are climbing up from ledge; CliffAttackQuick2/Slow2 are active attack strikes)
+  if (actionStateId === ActionStateId.CliffAttackQuick2) {
     return { type: "ledge-attack", direction: "forward", subType: "quick" };
   }
-  if (actionStateId === 0x05f) {
+  if (actionStateId === ActionStateId.CliffAttackSlow2) {
     return { type: "ledge-attack", direction: "forward", subType: "slow" };
   }
 
   // Jabs
-  if (actionStateId === 0x0be || actionStateId === 0x0bf) {
+  if (
+    actionStateId === ActionStateId.Jab1 ||
+    actionStateId === ActionStateId.Jab2
+  ) {
     return { type: "jab", direction: "forward" };
   }
 
   // Dash Attack
-  if (actionStateId === 0x0c0) {
+  if (actionStateId === ActionStateId.DashAttack) {
     return { type: "dash-attack", direction: "forward" };
   }
 
-  // Grabs (standard 0x0a6/0x0a7/0x0a8)
-  // Note: Link and Samus in 0x0a8 are holding an opponent (CatchWait); grapple/hookshot is retracted
+  // Grabs (Grab / GrabPull / GrabWait)
+  // Note: Link and Samus in GrabWait are holding an opponent; grapple/hookshot is retracted
   if (
-    actionStateId === 0x0a6 ||
-    actionStateId === 0x0a7 ||
-    (actionStateId === 0x0a8 &&
+    actionStateId === ActionStateId.Grab ||
+    actionStateId === ActionStateId.GrabPull ||
+    (actionStateId === ActionStateId.GrabWait &&
       !(
         characterId !== undefined &&
         (isLinkCharacter(characterId) || isSamusCharacter(characterId))
@@ -64,42 +71,48 @@ export function getAttackInfo(
   }
 
   // Grounded Tilts
-  if (actionStateId === 0x0c7) {
+  if (actionStateId === ActionStateId.UTilt) {
     return { type: "tilt", direction: "up" };
   }
-  if (actionStateId === 0x0c9) {
+  if (actionStateId === ActionStateId.DTilt) {
     return { type: "tilt", direction: "down" };
   }
-  if (actionStateId >= 0x0c1 && actionStateId <= 0x0c5) {
+  if (
+    actionStateId >= ActionStateId.FTilt1 &&
+    actionStateId <= ActionStateId.FTilt5
+  ) {
     return { type: "tilt", direction: "forward" };
   }
 
   // Grounded Smashes
-  if (actionStateId === 0x0cf) {
+  if (actionStateId === ActionStateId.USmash) {
     return { type: "smash", direction: "up" };
   }
-  if (actionStateId === 0x0d0) {
+  if (actionStateId === ActionStateId.DSmash) {
     return { type: "smash", direction: "down" };
   }
-  if (actionStateId >= 0x0ca && actionStateId <= 0x0ce) {
+  if (
+    actionStateId >= ActionStateId.FSmash1 &&
+    actionStateId <= ActionStateId.FSmash5
+  ) {
     return { type: "smash", direction: "forward" };
   }
 
   // Aerial Attacks
-  if (actionStateId === 0x0d1) {
-    return { type: "aerial", direction: "neutral" }; // Nair
+  if (actionStateId === ActionStateId.Nair) {
+    return { type: "aerial", direction: "neutral" };
   }
-  if (actionStateId === 0x0d2) {
-    return { type: "aerial", direction: "forward" }; // Fair
+  if (actionStateId === ActionStateId.Fair) {
+    return { type: "aerial", direction: "forward" };
   }
-  if (actionStateId === 0x0d3) {
-    return { type: "aerial", direction: "back" }; // Bair
+  if (actionStateId === ActionStateId.Bair) {
+    return { type: "aerial", direction: "back" };
   }
-  if (actionStateId === 0x0d4) {
-    return { type: "aerial", direction: "up" }; // Uair
+  if (actionStateId === ActionStateId.Uair) {
+    return { type: "aerial", direction: "up" };
   }
-  if (actionStateId === 0x0d5) {
-    return { type: "aerial", direction: "down" }; // Dair
+  if (actionStateId === ActionStateId.Dair) {
+    return { type: "aerial", direction: "down" };
   }
 
   return null;

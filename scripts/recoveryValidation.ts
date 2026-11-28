@@ -22,6 +22,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
+  isLedgeState,
   parseReplay,
   type PortIndex,
   type Replay,
@@ -32,7 +33,6 @@ import {
   type EdgeGuardEvent,
 } from "../src/edgeGuard.js";
 import { DREAM_LAND_STAGE_ID } from "../src/stageGeometry.js";
-import { LEDGE_ACTION_STATES } from "../src/ledgeTrap.js";
 import {
   classify,
   SUPPORTED_CHARACTERS,
@@ -173,7 +173,7 @@ async function processFile(
         actualOutcome = "opponent-died";
       } else if (
         recoveringAtResolution &&
-        LEDGE_ACTION_STATES.has(recoveringAtResolution.actionStateId)
+        isLedgeState(recoveringAtResolution.actionStateId)
       ) {
         actualOutcome = "ledge";
       } else {
