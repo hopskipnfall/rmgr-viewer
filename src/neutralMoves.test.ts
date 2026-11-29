@@ -442,6 +442,50 @@ describe("getMoveFirstActiveAfc", () => {
     expect(getMoveFirstActiveAfc("grab", CharacterId.Samus)).toBe(19);
     // JP character IDs map to the same family
     expect(getMoveFirstActiveAfc("bair", CharacterId.PikachuJP)).toBe(9);
+    // DashAttack enters during Dash/Run ProcInterrupt (+1 afc relative to other normals)
+    expect(
+      getMoveFirstActiveAfc(
+        "dash-attack",
+        CharacterId.Pikachu,
+        ActionStateId.DashAttack,
+      ),
+    ).toBe(4);
+    expect(
+      getMoveFirstActiveAfc(
+        "dash-attack",
+        CharacterId.CaptainFalcon,
+        ActionStateId.DashAttack,
+      ),
+    ).toBe(6);
+    expect(
+      getMoveFirstActiveAfc(
+        "dash-attack",
+        CharacterId.Fox,
+        ActionStateId.DashAttack,
+      ),
+    ).toBe(4);
+    expect(
+      getMoveFirstActiveAfc(
+        "dash-attack",
+        CharacterId.Mario,
+        ActionStateId.DashAttack,
+      ),
+    ).toBe(7);
+    // Multi-phase jabs: Jab2 and Attack13 restart afc; Attack100* is an active continuation
+    expect(
+      getMoveFirstActiveAfc(
+        "jab",
+        CharacterId.CaptainFalcon,
+        ActionStateId.Jab2,
+      ),
+    ).toBe(3);
+    expect(
+      getMoveFirstActiveAfc("jab", CharacterId.Yoshi, ActionStateId.Jab2),
+    ).toBe(0);
+    expect(getMoveFirstActiveAfc("jab", CharacterId.CaptainFalcon, 0x0dc)).toBe(
+      4,
+    );
+    expect(getMoveFirstActiveAfc("jab", CharacterId.Kirby, 0x0dd)).toBe(0);
     // Pre-launch Quick Attack startup vs SpecialAirHiEnd endlag
     expect(
       getMoveFirstActiveAfc("special-hi", CharacterId.Pikachu, 0x0eb),

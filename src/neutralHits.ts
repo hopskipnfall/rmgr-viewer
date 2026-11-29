@@ -58,6 +58,7 @@ export type NeutralOpeningReason =
   | "whiff-punish"
   | "stuffed-startup"
   | "landing-lag"
+  | "ledge-punish"
   | "jump-punish"
   | "air-hit"
   | "standing-hit"
@@ -264,6 +265,22 @@ function isShieldRollActionState(actionStateId: number): boolean {
   return (
     actionStateId === ActionStateId.RollF ||
     actionStateId === ActionStateId.RollB
+  );
+}
+
+function isShieldBreakOrStunState(actionStateId: number): boolean {
+  return (
+    actionStateId >= ActionStateId.ShieldBreakFly &&
+    actionStateId <= ActionStateId.Stun
+  );
+}
+
+function isNonAttackLedgeState(actionStateId: number): boolean {
+  return (
+    (actionStateId >= ActionStateId.CliffCatch &&
+      actionStateId <= ActionStateId.CliffClimbSlow3) ||
+    (actionStateId >= ActionStateId.CliffEscapeQuick &&
+      actionStateId <= ActionStateId.CliffEscapeSlow2)
   );
 }
 
@@ -490,14 +507,15 @@ function resolveTradeWinner(
  * 2. Missed Z-Cancel (`LandingAirN..X` `0x0d6-0x0db` on `hitFrameIndex - 1` or `hitFrameIndex`)
  * 3. Unsafe Shield Pressure (victim's attack/projectile put attacker in `ShieldStun` within 45f)
  * 4. Roll Punish (`RollF`/`RollB` on `hitFrameIndex - 1` or `hitFrameIndex`)
- * 5. Shield Punish (grabbed while shielding, caught dropping shield in `ShieldOff`, or shield-poked)
- * 6. Active Attack Interrupted (`stuffed-startup` before character move's first active frame vs `whiff-punish`)
+ * 5. Shield Punish (shield break / dizzy, grabbed while shielding, caught dropping shield in `ShieldOff`, or shield-poked)
+ * 6. Active Attack Interrupted (`stuffed-startup` before character move's first active frame vs `whiff-punish`, including move endlag after connecting)
  * 7. Whiff Punish in Forced Post-Attack Lag (Z-canceled aerial landing lag or Up-B special fall/landing lag;
  *    stops immediately if the victim entered any actionable neutral state after the move ended)
  * 8. Jump Squat Stuffed (`JumpSquat`/`ShieldJumpSquat` interrupted)
  * 9. Landing Lag (empty `LandingLight`/`LandingHeavy` or `LandingSpecial` on `hitFrameIndex - 1`)
- * 10. Jump Punish (active jump state or jump initiated within 30f) vs Caught Airborne (`air-hit`)
- * 11. Standing Hit / Grab (grounded movement or idle in neutral)
+ * 10. Ledge Punish (ledge hang or non-attack ledge getup on `hitFrameIndex - 1`)
+ * 11. Jump Punish (active jump state or jump initiated within 30f) vs Caught Airborne (`air-hit`)
+ * 12. Standing Hit / Grab (grounded movement or idle in neutral)
  */
 export function classifyNeutralOpening(
   replay: Replay,
@@ -671,7 +689,14 @@ export function classifyNeutralOpening(
     };
   }
 
-  // Rule 5: Shield Punish (grabbed while shielding, caught dropping shield in ShieldOff, or shield-poked)
+  // Rule 5: Shield Punish (shield break / dizzy, grabbed while shielding, caught dropping shield in ShieldOff, or shield-poked)
+  if (isShieldBreakOrStunState(victimPrevPost.actionStateId)) {
+    return {
+      reason: "shield-punish",
+      reasonDetail: "Punished after shield break (dizzy)",
+      ...spatial,
+    };
+  }
   if (
     isShieldState(victimPrevPost.actionStateId) ||
     isShieldStunState(victimPrevPost.actionStateId)
@@ -698,6 +723,9 @@ export function classifyNeutralOpening(
   // Rule 6: Victim actively inside an attack/grab on hitFrameIndex - 1.
   // Compare the victim's elapsed action frame against the decomp first-active
   // frame for that character and move to separate stuffed startup from whiff-punish.
+  // Even if the move already connected earlier in the same state (e.g. hit or
+  // traded and the opponent punished its remaining endlag), keep the move-based
+  // label instead of falling through to standing-hit / air-hit.
   const prevMove = classifyActionStateToMove(
     victimPrevPost.actionStateId,
     victimPrevPost.characterId,
@@ -718,37 +746,43 @@ export function classifyNeutralOpening(
       moveStart,
       hitFrameIndex,
     );
-    if (!moveConnected) {
-      const firstActiveAfc = getMoveFirstActiveAfc(
-        prevMove,
-        victimPrevPost.characterId,
-        victimPrevPost.actionStateId,
-        goodName,
-      );
-      const victimMoveFrame = resolveVictimMoveFrame(
-        replay,
-        hitFrameIndex,
-        victimPort,
-        victimPrevPost,
-        framesInMove,
-      );
-      if (victimMoveFrame < firstActiveAfc) {
-        return {
-          reason: "stuffed-startup",
-          reasonDetail: "Interrupted during attack startup",
-          victimMove: prevMove,
-          ...spatial,
-        };
-      }
+    if (moveConnected) {
       return {
         reason: "whiff-punish",
-        reasonDetail: isVictimAirborneAtHit
-          ? "Aerial beaten / whiff-punished"
-          : "Whiff-punished during attack recovery",
+        reasonDetail: "Punished in move endlag after connecting",
         victimMove: prevMove,
         ...spatial,
       };
     }
+    const firstActiveAfc = getMoveFirstActiveAfc(
+      prevMove,
+      victimPrevPost.characterId,
+      victimPrevPost.actionStateId,
+      goodName,
+    );
+    const victimMoveFrame = resolveVictimMoveFrame(
+      replay,
+      hitFrameIndex,
+      victimPort,
+      victimPrevPost,
+      framesInMove,
+    );
+    if (victimMoveFrame < firstActiveAfc) {
+      return {
+        reason: "stuffed-startup",
+        reasonDetail: "Interrupted during attack startup",
+        victimMove: prevMove,
+        ...spatial,
+      };
+    }
+    return {
+      reason: "whiff-punish",
+      reasonDetail: isVictimAirborneAtHit
+        ? "Aerial beaten / whiff-punished"
+        : "Whiff-punished during attack recovery",
+      victimMove: prevMove,
+      ...spatial,
+    };
   }
 
   // Rule 7: Whiff Punish in forced post-attack lag (Z-canceled aerial LandingLight/Heavy
@@ -860,7 +894,21 @@ export function classifyNeutralOpening(
     };
   }
 
-  // Rule 10: Airborne neutral hit — distinguish active/recent jump (<= 30f) from longer
+  // Rule 10: Ledge Hang / Non-Attack Ledge Getup (CliffCatch/CliffWait/CliffClimb/CliffEscape)
+  if (isNonAttackLedgeState(victimPrevPost.actionStateId)) {
+    const hanging =
+      victimPrevPost.actionStateId === ActionStateId.CliffCatch ||
+      victimPrevPost.actionStateId === ActionStateId.CliffWait;
+    return {
+      reason: "ledge-punish",
+      reasonDetail: hanging
+        ? "Hit while hanging on ledge"
+        : "Punished during ledge getup",
+      ...spatial,
+    };
+  }
+
+  // Rule 11: Airborne neutral hit — distinguish active/recent jump (<= 30f) from longer
   // airborne drift/fall (`air-hit`).
   if (isVictimAirborneAtHit) {
     let recentJump = isJumpActionState(
@@ -926,7 +974,7 @@ export function classifyNeutralOpening(
     };
   }
 
-  // Rule 11: Grounded neutral hit / grab
+  // Rule 12: Grounded neutral hit / grab
   const s = victimPrevPost.actionStateId;
   const reasonDetail =
     s === ActionStateId.RunBrake || s === ActionStateId.TurnRun
@@ -1198,7 +1246,18 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
       if (!inDisadvantage) {
         const aOpened = aHitB || aGrabbedB;
         const bOpened = bHitA || bGrabbedA;
-        if (aOpened && bOpened) {
+        const prevPostA = replay.frames[i - 1]?.ports[portA]?.state;
+        const prevPostB = replay.frames[i - 1]?.ports[portB]?.state;
+        const aTookDamage =
+          prevPostA !== undefined &&
+          postA.damagePercent > prevPostA.damagePercent;
+        const bTookDamage =
+          prevPostB !== undefined &&
+          postB.damagePercent > prevPostB.damagePercent;
+        const isSimultaneousTrade =
+          (aOpened && (bOpened || aTookDamage)) ||
+          (bOpened && (aOpened || bTookDamage));
+        if (isSimultaneousTrade) {
           const { winnerPort, loserPort } = resolveTradeWinner(
             replay,
             i,
@@ -1336,10 +1395,18 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
           active.lastHitFrameIndex = i;
           active.consecutiveActionableFrames = 0;
         } else if (!attHitVic && vicHitAtt) {
-          // Defender landed a counter-hit. Only treat it as a true reversal when
-          // it happened out of disadvantage or a scramble (<= REVERSAL_MAX_ACTIONABLE_FRAMES
-          // of mutual actionable play, or while actively in/exiting an edge-guard or
-          // ledge-trap). Otherwise both players had already settled back into neutral
+          // Defender landed a counter-hit. Check whether the defender ALSO took
+          // fresh damage on this exact frame (a same-frame trade where only the
+          // attacker's comboHitCount incremented).
+          const prevVic = replay.frames[i - 1]?.ports[vic]?.state;
+          const vicAlsoDamaged =
+            prevVic !== undefined &&
+            vicPost.damagePercent > prevVic.damagePercent;
+
+          // Only treat a counter-hit as a true reversal when it happened out of
+          // disadvantage or a scramble (<= REVERSAL_MAX_ACTIONABLE_FRAMES of
+          // mutual non-disadvantage play, or while actively in/exiting an
+          // edge-guard or ledge-trap). Otherwise neutral had already settled
           // and this is a fresh neutral opening.
           const recentSituation =
             recoveryMap[i] !== null ||
@@ -1353,60 +1420,96 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
             active.consecutiveActionableFrames <=
               REVERSAL_MAX_ACTIONABLE_FRAMES;
 
-          if (isTrueReversal) {
-            pushFinalizedEvent(
-              active,
-              frameNumber,
-              i,
-              postA.damagePercent,
-              postB.damagePercent,
-              vic,
-              false,
-              "reversal",
-            );
+          if (vicAlsoDamaged && isTrueReversal) {
+            // In-exchange simultaneous trade during disadvantage/scramble.
+            active.totalHitsA++;
+            active.totalHitsB++;
+            active.lastHitFrameIndex = i;
+            active.consecutiveActionableFrames = 0;
           } else {
-            const totalDamageA = Math.max(
-              0,
-              postB.damagePercent - active.damageAtEntryB,
-            );
-            const totalDamageB = Math.max(
-              0,
-              postA.damagePercent - active.damageAtEntryA,
-            );
-            const damageAttDealt = att === portA ? totalDamageA : totalDamageB;
-            const damageVicDealt = att === portA ? totalDamageB : totalDamageA;
-            const winner =
-              active.winnerPort ??
-              (damageVicDealt > damageAttDealt ? vic : att);
-            pushFinalizedEvent(
-              active,
-              frameNumber,
-              i,
-              postA.damagePercent,
-              postB.damagePercent,
-              winner,
-              false,
-              "reset",
-            );
+            if (isTrueReversal) {
+              pushFinalizedEvent(
+                active,
+                frameNumber,
+                i,
+                postA.damagePercent,
+                postB.damagePercent,
+                vic,
+                false,
+                "reversal",
+              );
+            } else {
+              const totalDamageA = Math.max(
+                0,
+                postB.damagePercent - active.damageAtEntryB,
+              );
+              const totalDamageB = Math.max(
+                0,
+                postA.damagePercent - active.damageAtEntryA,
+              );
+              const damageAttDealt =
+                att === portA ? totalDamageA : totalDamageB;
+              const damageVicDealt =
+                att === portA ? totalDamageB : totalDamageA;
+              const winner =
+                active.winnerPort ??
+                (damageVicDealt > damageAttDealt ? vic : att);
+              pushFinalizedEvent(
+                active,
+                frameNumber,
+                i,
+                postA.damagePercent,
+                postB.damagePercent,
+                winner,
+                false,
+                "reset",
+              );
+            }
+
+            if (vicAlsoDamaged) {
+              // Settled neutral trade: resolve trade winner fairly instead of
+              // forcing credit to the counter-hitter.
+              const { winnerPort, loserPort } = resolveTradeWinner(
+                replay,
+                i,
+                portA,
+                portB,
+                postA,
+                postB,
+              );
+              const winnerGrabbed =
+                winnerPort === portA ? aGrabbedB : bGrabbedA;
+              active = openInteraction(
+                i,
+                frameNumber,
+                winnerPort,
+                loserPort,
+                winnerGrabbed ? "grab" : "attack",
+                postA,
+                postB,
+                false,
+                true,
+              );
+            } else {
+              const isGrab: boolean = vic === portA ? aGrabbedB : bGrabbedA;
+              active = openInteraction(
+                i,
+                frameNumber,
+                vic,
+                att,
+                isGrab ? "grab" : "attack",
+                postA,
+                postB,
+                isTrueReversal,
+              );
+            }
+
+            lastACombo = postA.comboHitCount;
+            lastBCombo = postB.comboHitCount;
+            lastAInCapture = aInCapture;
+            lastBInCapture = bInCapture;
+            continue;
           }
-
-          const isGrab: boolean = vic === portA ? aGrabbedB : bGrabbedA;
-          active = openInteraction(
-            i,
-            frameNumber,
-            vic,
-            att,
-            isGrab ? "grab" : "attack",
-            postA,
-            postB,
-            isTrueReversal,
-          );
-
-          lastACombo = postA.comboHitCount;
-          lastBCombo = postB.comboHitCount;
-          lastAInCapture = aInCapture;
-          lastBInCapture = bInCapture;
-          continue;
         }
 
         // 4. Check neutral reset (60 consecutive mutual actionable frames)

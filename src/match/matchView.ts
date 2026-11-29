@@ -4067,6 +4067,9 @@ export class MatchViewController {
       case "landing-lag":
         base = tr.neutralReasonLandingLag;
         break;
+      case "ledge-punish":
+        base = tr.neutralReasonLedgePunish;
+        break;
       case "whiff-punish":
         base = tr.neutralReasonWhiffPunish;
         break;
@@ -4119,6 +4122,8 @@ export class MatchViewController {
         return "neutral-badge-roll";
       case "landing-lag":
         return "neutral-badge-landing";
+      case "ledge-punish":
+        return "neutral-badge-ledge";
       case "whiff-punish":
         return "neutral-badge-whiff";
       case "stuffed-startup":

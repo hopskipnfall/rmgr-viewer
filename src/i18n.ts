@@ -488,6 +488,7 @@ export interface Translations {
   neutralReasonShieldPunish: string;
   neutralReasonRollPunish: string;
   neutralReasonLandingLag: string;
+  neutralReasonLedgePunish: string;
   neutralReasonWhiffPunish: string;
   neutralReasonStuffedStartup: string;
   neutralReasonJumpPunish: string;
@@ -1233,6 +1234,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     neutralReasonShieldPunish: "Shield Punish",
     neutralReasonRollPunish: "Roll Punish",
     neutralReasonLandingLag: "Land Punish",
+    neutralReasonLedgePunish: "Ledge Punish",
     neutralReasonWhiffPunish: "Whiff Punish",
     neutralReasonStuffedStartup: "Stuffed Startup",
     neutralReasonJumpPunish: "Jump Punish",
@@ -1966,6 +1968,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     neutralReasonShieldPunish: "ガード狩り",
     neutralReasonRollPunish: "回避狩り",
     neutralReasonLandingLag: "着地狩り",
+    neutralReasonLedgePunish: "崖行動狩り",
     neutralReasonWhiffPunish: "後隙狩り (空振り)",
     neutralReasonStuffedStartup: "出掛かり潰し",
     neutralReasonJumpPunish: "ジャンプ狩り",

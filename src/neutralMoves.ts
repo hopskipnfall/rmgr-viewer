@@ -470,10 +470,15 @@ export function attributeOpeningMove(
 }
 
 /**
- * First active `actionFrameCounter` (`max(0, decompScriptWait - 1)`) for every
- * original-12 character and move slot, extracted from `ssb-decomp-re` motion
- * scripts (`src/ft/ftdata.c` + `src/relocData/*MainMotion.c`) and verified
- * 1:1 against recorded `actionFrameCounter` values on first-frame hits.
+ * First active `actionFrameCounter` for every original-12 character and move
+ * slot, extracted from `ssb-decomp-re` motion scripts (`src/ft/ftdata.c` +
+ * `src/relocData/*MainMotion.c`) and verified 1:1 against recorded
+ * `actionFrameCounter` values on first-frame hits.
+ *
+ * Most moves enter before `ftMainPlayAnimEventsAll` and land their first
+ * hitbox at `max(0, decompScriptWait - 1)`. Dash attack enters during
+ * `Dash`/`Run`'s `ProcInterrupt` after animation advance, so its first active
+ * `actionFrameCounter` is `decompScriptWait` (+1 relative to normals/aerials).
  *
  * When a victim is interrupted mid-move at `victimMoveFrame = prev.actionFrameCounter + 1`,
  * `victimMoveFrame < firstActiveAfc` means their hitbox/projectile had not come out yet
@@ -489,7 +494,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
 > = {
   mario: {
     jab: 1,
-    "dash-attack": 6,
+    "dash-attack": 7,
     ftilt: 7,
     utilt: 4,
     dtilt: 4,
@@ -510,7 +515,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   fox: {
     jab: 2,
-    "dash-attack": 3,
+    "dash-attack": 4,
     ftilt: 5,
     utilt: 5,
     dtilt: 5,
@@ -531,7 +536,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   donkeyKong: {
     jab: 4,
-    "dash-attack": 1,
+    "dash-attack": 2,
     ftilt: 11,
     utilt: 3,
     dtilt: 10,
@@ -552,7 +557,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   samus: {
     jab: 3,
-    "dash-attack": 5,
+    "dash-attack": 6,
     ftilt: 6,
     utilt: 7,
     dtilt: 7,
@@ -573,7 +578,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   luigi: {
     jab: 1,
-    "dash-attack": 1,
+    "dash-attack": 2,
     ftilt: 7,
     utilt: 4,
     dtilt: 2,
@@ -594,7 +599,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   link: {
     jab: 5,
-    "dash-attack": 7,
+    "dash-attack": 8,
     ftilt: 14,
     utilt: 7,
     dtilt: 11,
@@ -615,7 +620,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   kirby: {
     jab: 2,
-    "dash-attack": 3,
+    "dash-attack": 4,
     ftilt: 3,
     utilt: 3,
     dtilt: 3,
@@ -636,7 +641,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   jigglypuff: {
     jab: 4,
-    "dash-attack": 3,
+    "dash-attack": 4,
     ftilt: 6,
     utilt: 6,
     dtilt: 10,
@@ -657,7 +662,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   captainFalcon: {
     jab: 4,
-    "dash-attack": 5,
+    "dash-attack": 6,
     ftilt: 8,
     utilt: 7,
     dtilt: 7,
@@ -678,7 +683,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   ness: {
     jab: 1,
-    "dash-attack": 6,
+    "dash-attack": 7,
     ftilt: 6,
     utilt: 4,
     dtilt: 3,
@@ -699,7 +704,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   pikachu: {
     jab: 1,
-    "dash-attack": 3,
+    "dash-attack": 4,
     ftilt: 4,
     utilt: 4,
     dtilt: 5,
@@ -720,7 +725,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
   yoshi: {
     jab: 2,
-    "dash-attack": 7,
+    "dash-attack": 8,
     ftilt: 7,
     utilt: 6,
     dtilt: 7,
@@ -741,9 +746,33 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
 };
 
+/** Decomp first-active `actionFrameCounter` for `Jab2` (`0x0c5`), which restarts `actionFrameCounter`. */
+const JAB2_FIRST_ACTIVE_AFC: Partial<Record<CharacterFamily, number>> = {
+  mario: 2,
+  fox: 3,
+  donkeyKong: 5,
+  samus: 6,
+  luigi: 2,
+  link: 5,
+  kirby: 2,
+  jigglypuff: 4,
+  captainFalcon: 3,
+  ness: 2,
+  yoshi: 0,
+};
+
+/** Decomp first-active `actionFrameCounter` for `Attack13` (Jab 3). */
+const JAB3_FIRST_ACTIVE_AFC: Partial<Record<CharacterFamily, number>> = {
+  mario: 2,
+  luigi: 2,
+  link: 5,
+  captainFalcon: 4,
+  ness: 5,
+};
+
 const DEFAULT_FIRST_ACTIVE_AFC: Readonly<Record<NeutralMoveId, number>> = {
   jab: 3,
-  "dash-attack": 5,
+  "dash-attack": 6,
   ftilt: 7,
   utilt: 5,
   dtilt: 6,
@@ -781,9 +810,9 @@ const COPY_PREFIX_TO_FAMILY: ReadonlyArray<readonly [string, CharacterFamily]> =
 
 /**
  * Returns the first active `actionFrameCounter` for `move` on `characterId`
- * (and optional `actionStateId` for multi-phase specials like `*End` or Fox
- * aerial Laser). Returns `0` for states that are already active or in endlag
- * so interruptions during those states classify as `whiff-punish`.
+ * (and optional `actionStateId` for multi-phase jabs and specials like `*End`
+ * or Fox aerial Laser). Returns `0` for states that are already active or in
+ * endlag so interruptions during those states classify as `whiff-punish`.
  */
 export function getMoveFirstActiveAfc(
   move: NeutralMoveId,
@@ -807,11 +836,26 @@ export function getMoveFirstActiveAfc(
       return 0;
     }
 
+    // Jab2 (0x0c5) restarts actionFrameCounter with its own startup.
+    if (actionStateId === ActionStateId.Jab2 && family) {
+      const jab2 = JAB2_FIRST_ACTIVE_AFC[family];
+      if (jab2 !== undefined) return jab2;
+    }
+
     const stateName = getActionStateName(actionStateId, {
       characterId,
       goodName,
     });
     if (stateName) {
+      // Jab3 (`Attack13`) restarts actionFrameCounter with its own startup.
+      if (stateName === "Attack13" && family) {
+        const jab3 = JAB3_FIRST_ACTIVE_AFC[family];
+        if (jab3 !== undefined) return jab3;
+      }
+      // Rapid-jab (`Attack100*`) is already a continuation past Jab1.
+      if (stateName.startsWith("Attack100")) {
+        return 0;
+      }
       // Multi-phase special endings, active loops, landings, and rebounds are past startup.
       if (
         /(?:End|Landing|Loop|Hold|Catch|Rebound|Bound|Spit|Absorb|Reflect|Hit)/.test(

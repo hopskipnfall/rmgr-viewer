@@ -2329,16 +2329,140 @@ describe("classifyNeutralOpening", () => {
       return { frames } as unknown as Replay;
     };
 
-    // Victim's attack actually hit attacker -> NOT a whiff-punish
-    const connected = makeExchange({
+    const makeLandingExchange = (opts: {
+      attackerTookDamageDuringVictimAttack: boolean;
+      victimHadStaleComboCount: boolean;
+    }): Replay => {
+      const frames: Frame[] = [];
+      for (let f = 0; f < 20; f++) {
+        const victimAttacking = f >= 4 && f <= 10;
+        const victimLanding = f >= 11 && f <= 13;
+        const attackerHit =
+          opts.attackerTookDamageDuringVictimAttack && f >= 6 && f <= 9;
+        const victimHit = f >= 14;
+        frames.push({
+          frame: f,
+          ports: {
+            [port0]: {
+              input: {
+                frame: f,
+                port: port0,
+                buttons: 0,
+                stickX: 0,
+                stickY: 0,
+              },
+              state: {
+                frame: f,
+                port: port0,
+                characterId: CharacterId.Mario,
+                actionStateId: victimHit
+                  ? ActionStateId.DashAttack
+                  : attackerHit
+                    ? ActionStateId.DamageMid1
+                    : ActionStateId.Idle,
+                actionFrameCounter: f,
+                positionX: 0,
+                positionY: 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent:
+                  opts.attackerTookDamageDuringVictimAttack && f >= 6 ? 8 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: true,
+                hurtboxState: 0,
+                hitstunCounter: attackerHit ? 4 : 0,
+                comboHitCount: attackerHit ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [port1]: {
+              input: {
+                frame: f,
+                port: port1,
+                buttons: 0,
+                stickX: 0,
+                stickY: 0,
+              },
+              state: {
+                frame: f,
+                port: port1,
+                characterId: CharacterId.Fox,
+                actionStateId: victimHit
+                  ? ActionStateId.DamageMid1
+                  : victimAttacking
+                    ? ActionStateId.Bair
+                    : victimLanding
+                      ? ActionStateId.LandingLight
+                      : ActionStateId.Idle,
+                actionFrameCounter: victimAttacking
+                  ? f - 4
+                  : victimLanding
+                    ? f - 11
+                    : f,
+                positionX: 80,
+                positionY: victimAttacking ? 50 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: victimHit ? 10 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: !victimAttacking,
+                hurtboxState: 0,
+                hitstunCounter: victimHit ? 20 : 0,
+                comboHitCount: victimHit
+                  ? 1
+                  : opts.victimHadStaleComboCount &&
+                      (victimAttacking || victimLanding)
+                    ? 1
+                    : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        });
+      }
+      return { frames } as unknown as Replay;
+    };
+
+    // Rule 6: Victim is still in Jab1 endlag after connecting -> keeps move-based whiff-punish label instead of standing-hit
+    const connectedActive = makeExchange({
       attackerTookDamageDuringVictimAttack: true,
       victimHadStaleComboCount: false,
     });
-    expect(classifyNeutralOpening(connected, 14, port1, port0).reason).not.toBe(
-      "whiff-punish",
+    const connectedActiveRes = classifyNeutralOpening(
+      connectedActive,
+      14,
+      port1,
+      port0,
     );
+    expect(connectedActiveRes.reason).toBe("whiff-punish");
+    expect(connectedActiveRes.reasonDetail).toBe(
+      "Punished in move endlag after connecting",
+    );
+    expect(connectedActiveRes.victimMove).toBe("jab");
 
-    // Victim whiffed while carrying non-zero victim comboHitCount -> STILL a whiff-punish
+    // Rule 7: Victim's aerial actually connected before LandingLight -> NOT a whiff-punish (falls to landing-lag)
+    const connectedLanding = makeLandingExchange({
+      attackerTookDamageDuringVictimAttack: true,
+      victimHadStaleComboCount: false,
+    });
+    expect(
+      classifyNeutralOpening(connectedLanding, 14, port1, port0).reason,
+    ).toBe("landing-lag");
+
+    // Rule 7: Victim whiffed aerial while carrying stale victim comboHitCount -> STILL a whiff-punish
+    const whiffedLanding = makeLandingExchange({
+      attackerTookDamageDuringVictimAttack: false,
+      victimHadStaleComboCount: true,
+    });
+    expect(
+      classifyNeutralOpening(whiffedLanding, 14, port1, port0).reason,
+    ).toBe("whiff-punish");
+
+    // Rule 6: Victim whiffed Jab1 while carrying non-zero victim comboHitCount -> STILL a whiff-punish
     const whiffed = makeExchange({
       attackerTookDamageDuringVictimAttack: false,
       victimHadStaleComboCount: true,
@@ -2919,5 +3043,213 @@ describe("classifyNeutralOpening", () => {
     );
     expect(airRes.victimZone).toBe("air");
     expect(airRes.victimCornered).toBe(false);
+  });
+
+  it("classifies shield-break dizzy states as shield-punish and ledge hang/getup as ledge-punish", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+    const makeStateReplay = (
+      victimPrevState: number,
+      victimGrounded: boolean,
+    ): Replay => {
+      const frames: Frame[] = [0, 1].map((f) => ({
+        frame: f,
+        ports: {
+          [p0]: {
+            input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p0,
+              characterId: CharacterId.Pikachu,
+              actionStateId:
+                f === 1 ? ActionStateId.FSmash3 : ActionStateId.Idle,
+              actionFrameCounter: f,
+              positionX: 0,
+              positionY: 0,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: true,
+              hurtboxState: 1,
+              hitstunCounter: 0,
+              comboHitCount: 0,
+              comboDamage: 0,
+              facingDirection: 1,
+            },
+          },
+          [p1]: {
+            input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p1,
+              characterId: CharacterId.CaptainFalcon,
+              actionStateId:
+                f === 1 ? ActionStateId.DamageMid1 : victimPrevState,
+              actionFrameCounter: f,
+              positionX: 100,
+              positionY: 0,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: f === 1 ? 15 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: victimGrounded,
+              hurtboxState: 1,
+              hitstunCounter: f === 1 ? 25 : 0,
+              comboHitCount: f === 1 ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: -1,
+            },
+          },
+        },
+      }));
+      return {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames,
+      } as unknown as Replay;
+    };
+
+    const stunRes = classifyNeutralOpening(
+      makeStateReplay(ActionStateId.Stun, true),
+      1,
+      p1,
+      p0,
+    );
+    expect(stunRes.reason).toBe("shield-punish");
+    expect(stunRes.reasonDetail).toBe("Punished after shield break (dizzy)");
+
+    const breakFlyRes = classifyNeutralOpening(
+      makeStateReplay(ActionStateId.ShieldBreakFly, false),
+      1,
+      p1,
+      p0,
+    );
+    expect(breakFlyRes.reason).toBe("shield-punish");
+
+    const ledgeHangRes = classifyNeutralOpening(
+      makeStateReplay(ActionStateId.CliffWait, false),
+      1,
+      p1,
+      p0,
+    );
+    expect(ledgeHangRes.reason).toBe("ledge-punish");
+    expect(ledgeHangRes.reasonDetail).toBe("Hit while hanging on ledge");
+
+    const ledgeGetupRes = classifyNeutralOpening(
+      makeStateReplay(ActionStateId.CliffClimbQuick2, false),
+      1,
+      p1,
+      p0,
+    );
+    expect(ledgeGetupRes.reason).toBe("ledge-punish");
+    expect(ledgeGetupRes.reasonDetail).toBe("Punished during ledge getup");
+  });
+
+  it("routes counter-hit same-frame trades through fair winner resolution instead of crediting the counter-hitter", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+    const frames: Frame[] = [];
+
+    // Frame 5: P0 opens on P1 (10% damage, brief hitstun until frame 10).
+    // Frames 11..40: 30 mutual actionable frames (> REVERSAL_MAX_ACTIONABLE_FRAMES=20, < 60 reset).
+    // Frame 41: Counter-hit trade where P1 hits P0 (comboHitCount 0->1, +4% dmg) AND P1 also takes
+    // +15% damage without P1's comboHitCount incrementing (so !attHitVic && vicHitAtt && vicAlsoDamaged).
+    // Because P0 dealt strictly more damage (15% vs 4%) on the trade frame, P0 must win the trade.
+    for (let f = 0; f < 110; f++) {
+      const p1FirstHit = f >= 5 && f <= 10;
+      const tradeFrame = f === 41;
+      const postTradeP0Hit = f >= 41 && f <= 48;
+      frames.push({
+        frame: f,
+        ports: {
+          [p0]: {
+            input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p0,
+              characterId: CharacterId.Pikachu,
+              actionStateId: postTradeP0Hit
+                ? ActionStateId.DamageMid1
+                : f === 5 || f === 40
+                  ? ActionStateId.FSmash3
+                  : ActionStateId.Idle,
+              actionFrameCounter: f,
+              positionX: -100,
+              positionY: 0,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: f >= 41 ? 4 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: true,
+              hurtboxState: 1,
+              hitstunCounter: postTradeP0Hit ? 8 - (f - 41) : 0,
+              comboHitCount: postTradeP0Hit ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: 1,
+            },
+          },
+          [p1]: {
+            input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p1,
+              characterId: CharacterId.Fox,
+              actionStateId: p1FirstHit
+                ? ActionStateId.DamageMid1
+                : f === 40 || tradeFrame
+                  ? ActionStateId.Jab1
+                  : ActionStateId.Idle,
+              actionFrameCounter: f,
+              positionX: 100,
+              positionY: 0,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: f >= 41 ? 25 : f >= 5 ? 10 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: true,
+              hurtboxState: 1,
+              hitstunCounter: p1FirstHit ? 6 - (f - 5) : 0,
+              comboHitCount: p1FirstHit ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: -1,
+            },
+          },
+        },
+      });
+    }
+
+    const replay = {
+      header: {
+        version: 5,
+        gameFamily: "smash64",
+        goodName: "Super Smash Bros. (U) [!]",
+        recorderSchemaVersion: 2,
+        recordedAtEpochMillis: 1700000000000,
+        uncompressedLength: 0,
+        compressedLength: 0,
+      },
+      matchStart: {
+        playerNames: ["P1", "P2", "", ""],
+        slotType: ["human", "human", "empty", "empty"],
+      },
+      matchSettings: {
+        stageId: DREAM_LAND_STAGE_ID,
+        characterId: [CharacterId.Pikachu, CharacterId.Fox, 0, 0],
+      },
+      frames,
+      matchEnd: { finalFrame: 109, endReason: "normal" },
+    } as unknown as Replay;
+
+    const events = computeNeutralHitEvents(replay);
+    expect(events).toHaveLength(2);
+    expect(events[0]!.outcome).toBe("reset");
+    expect(events[1]!.reason).toBe("trade");
+    expect(events[1]!.attackerPort).toBe(p0);
+    expect(events[1]!.victimPort).toBe(p1);
+    expect(events[1]!.isReversal).toBeUndefined();
   });
 });

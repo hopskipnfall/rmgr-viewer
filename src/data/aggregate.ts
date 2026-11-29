@@ -21,6 +21,7 @@ export const NEUTRAL_OPENING_REASONS: readonly NeutralOpeningReason[] = [
   "shield-punish",
   "roll-punish",
   "landing-lag",
+  "ledge-punish",
   "jump-punish",
   "air-hit",
   "standing-hit",

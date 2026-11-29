@@ -20,6 +20,8 @@ function reasonLabel(reason: NeutralOpeningReason): string {
       return tr.neutralReasonRollPunish;
     case "landing-lag":
       return tr.neutralReasonLandingLag;
+    case "ledge-punish":
+      return tr.neutralReasonLedgePunish;
     case "whiff-punish":
       return tr.neutralReasonWhiffPunish;
     case "stuffed-startup":
