@@ -3,9 +3,11 @@ import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
 import { computeRecoveryVerdictSpans } from "./recoveryVerdicts.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 
+const CHAR_FOX = 0x01;
 const CHAR_LINK = 0x05;
 const CHAR_SAMUS = 0x03;
 const CHAR_DK = 0x02;
+const CHAR_FALCON = 0x07;
 const CHAR_PIKACHU = 0x09;
 const CHAR_KIRBY = 0x08;
 
@@ -24,6 +26,7 @@ interface PortState {
   jumpsRemaining?: number;
   facingDirection?: 1 | -1;
   grounded?: boolean;
+  actionFrameCounter?: number;
 }
 
 function makeReplay(recoveringCharId: number, frames: Frame[]): Replay {
@@ -93,7 +96,7 @@ function makeFrame(frameNumber: number, p0: PortState, p1: PortState): Frame {
       grounded: p.grounded ?? false,
       hurtboxState: 0,
       hitstunCounter: p.hitstun ?? 0,
-      actionFrameCounter: 0,
+      actionFrameCounter: p.actionFrameCounter ?? 0,
       comboHitCount: 0,
     },
   });
@@ -276,6 +279,103 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
       port: 1,
       kind: "recovery-verdict",
       verdict: "dead-if-ledge-occupied",
+    });
+  });
+
+  it("excludes mid-Up-B SpecialAirHi states across Fox, DK, Samus, Link, Falcon, and Kirby from emitting phantom verdicts", () => {
+    const cases: Array<readonly [charId: number, stateId: number]> = [
+      [CHAR_FOX, 0x0e8],
+      [CHAR_FOX, 0x0ea],
+      [CHAR_FOX, 0x0eb],
+      [0x29, 0x0e8], // Fox (JP)
+      [CHAR_DK, 0x0e7],
+      [0x2c, 0x0e7], // DK (JP)
+      [CHAR_SAMUS, 0x0e4],
+      [0x24, 0x0e4], // Samus (JP)
+      [CHAR_LINK, 0x0e4],
+      [0x27, 0x0e4], // Link (JP)
+      [CHAR_FALCON, 0x0ee],
+      [0x28, 0x0ee], // Falcon (JP)
+      [CHAR_KIRBY, 0x102],
+      [CHAR_KIRBY, 0x103],
+      [0x30, 0x102], // Kirby (JP)
+    ];
+
+    for (const [charId, stateId] of cases) {
+      // Character starts Up-B inside the zone and drifts outside mid-move (af = 12),
+      // then enters FallSpecial: must not simulate a second fresh Up-B from scratch.
+      const frames: Frame[] = [
+        makeFrame(0, ONSTAGE, {
+          characterId: charId,
+          state: stateId,
+          x: 2800,
+          y: 200,
+          vx: 20,
+          vy: 10,
+          actionFrameCounter: 11,
+        }),
+        makeFrame(1, ONSTAGE, {
+          characterId: charId,
+          state: stateId,
+          x: 3100,
+          y: 200,
+          vx: 20,
+          vy: 10,
+          actionFrameCounter: 12,
+        }),
+        makeFrame(2, ONSTAGE, {
+          characterId: charId,
+          state: 0x03a, // FallSpecial
+          x: 3120,
+          y: 160,
+          vx: 10,
+          vy: -40,
+          actionFrameCounter: 0,
+        }),
+      ];
+      expect(computeRecoveryVerdictSpans(makeReplay(charId, frames))).toEqual(
+        [],
+      );
+    }
+  });
+
+  it("classifies pre-input kinematics when a player buffers Up-B on frame 0 out of hitstun", () => {
+    // DK exits hitstun offstage with his double jump intact (j = 1) and immediately buffers
+    // Spinning Kong (0x0e7, af = 0) on the first actionable tick, which overwrites jumpsRemaining
+    // to 0 in frame 1's state. Evaluating prevState preserves the pre-input j = 1 reachability.
+    const frames: Frame[] = [
+      makeFrame(0, ONSTAGE, {
+        characterId: CHAR_DK,
+        state: ACTION_STATE_HITSTUN,
+        x: 3800,
+        y: -900,
+        vx: -10,
+        vy: -20,
+        hitstun: 1,
+        jumpsRemaining: 1,
+        facingDirection: -1,
+      }),
+      makeFrame(1, ONSTAGE, {
+        characterId: CHAR_DK,
+        state: 0x0e7, // SpecialAirHi (af = 0)
+        x: 3780,
+        y: -878,
+        vx: -20,
+        vy: 22,
+        hitstun: 0,
+        jumpsRemaining: 0,
+        facingDirection: -1,
+        actionFrameCounter: 0,
+      }),
+    ];
+
+    const spans = computeRecoveryVerdictSpans(makeReplay(CHAR_DK, frames));
+    expect(spans).toHaveLength(1);
+    expect(spans[0]).toMatchObject({
+      port: 1,
+      kind: "recovery-verdict",
+      verdictFrameIndex: 1,
+      verdict: "reaches-stage",
     });
   });
 });

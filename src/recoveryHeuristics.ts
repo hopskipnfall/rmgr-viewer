@@ -3693,6 +3693,70 @@ export const ACTION_STATE_JUMP_AERIAL_B = 0x019;
 export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI = 0x0ec;
 export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END = 0x0ed;
 
+// Per-character committed aerial Up-B states (identical in US and JP per
+// ssb-decomp-re `src/ft/ftchar/` and `@rmg-k/rmgr` lookups). Once a fighter
+// enters any of these states, Up-B has already launched/committed (`ProcInterrupt`
+// is NULL, `jumps_used = jumps_max`, transitions directly into `FallSpecial`), so
+// simulating a fresh jump + delay + Up-B from scratch is physically impossible.
+// Pre-launch windup/charge states (Pikachu 0x0eb SpecialAirHiStart, Fox 0x0e4
+// SpecialAirHiStart / 0x0e6 SpecialAirHiHold) are left ungated, as are Yoshi
+// (0x0df Egg Throw) and Jigglypuff (0x0e9 Sing) which are not recovery Up-Bs.
+export const ACTION_STATE_FOX_SPECIAL_AIR_HI = 0x0e8;
+export const ACTION_STATE_FOX_SPECIAL_AIR_HI_END = 0x0ea;
+export const ACTION_STATE_FOX_SPECIAL_AIR_HI_BOUND = 0x0eb;
+export const ACTION_STATE_DK_SPECIAL_AIR_HI = 0x0e7;
+export const ACTION_STATE_SAMUS_SPECIAL_AIR_HI = 0x0e4;
+export const ACTION_STATE_LINK_SPECIAL_AIR_HI = 0x0e4;
+export const ACTION_STATE_FALCON_SPECIAL_AIR_HI = 0x0ee;
+export const ACTION_STATE_KIRBY_SPECIAL_AIR_HI = 0x102;
+export const ACTION_STATE_KIRBY_SPECIAL_AIR_HI_FALL = 0x103;
+
+/**
+ * Returns true if `actionStateId` is a committed aerial Up-B state for
+ * `characterId` (US or JP) where the fighter can no longer jump, delay, or
+ * initiate a fresh recovery Up-B.
+ */
+export function isCommittedSpecialAirHiState(
+  characterId: number,
+  actionStateId: number,
+): boolean {
+  switch (characterId) {
+    case CHAR_PIKACHU:
+    case CHAR_PIKACHU_JP:
+      return (
+        actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI ||
+        actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END
+      );
+    case CHAR_FOX:
+    case CHAR_FOX_JP:
+      return (
+        actionStateId === ACTION_STATE_FOX_SPECIAL_AIR_HI ||
+        actionStateId === ACTION_STATE_FOX_SPECIAL_AIR_HI_END ||
+        actionStateId === ACTION_STATE_FOX_SPECIAL_AIR_HI_BOUND
+      );
+    case CHAR_DONKEY_KONG:
+    case CHAR_DONKEY_KONG_JP:
+      return actionStateId === ACTION_STATE_DK_SPECIAL_AIR_HI;
+    case CHAR_SAMUS:
+    case CHAR_SAMUS_JP:
+      return actionStateId === ACTION_STATE_SAMUS_SPECIAL_AIR_HI;
+    case CHAR_LINK:
+    case CHAR_LINK_JP:
+      return actionStateId === ACTION_STATE_LINK_SPECIAL_AIR_HI;
+    case CHAR_FALCON:
+    case CHAR_FALCON_JP:
+      return actionStateId === ACTION_STATE_FALCON_SPECIAL_AIR_HI;
+    case CHAR_KIRBY:
+    case CHAR_KIRBY_JP:
+      return (
+        actionStateId === ACTION_STATE_KIRBY_SPECIAL_AIR_HI ||
+        actionStateId === ACTION_STATE_KIRBY_SPECIAL_AIR_HI_FALL
+      );
+    default:
+      return false;
+  }
+}
+
 // Fast dead-rejection for Pikachu (a precomputed offline boundary table) was removed
 // 2026-09-25: it was built against the pre-relaxation physics (see checkLandsOnMainFloor's own
 // doc comment) and started producing false "dead" rejections once that relaxed. See
@@ -3708,6 +3772,8 @@ function classifyImpl(
   actionStateId: number,
   facingDirection: 1 | -1,
 ): RecoveryVerdict | null {
+  if (isCommittedSpecialAirHiState(characterId, actionStateId)) return null;
+
   switch (characterId) {
     case CHAR_LINK:
     case CHAR_LINK_JP: {
@@ -3739,15 +3805,6 @@ function classifyImpl(
     case CHAR_PIKACHU_JP:
       // Quick Attack's aim is a free choice, independent of the character's current facing --
       // Pikachu can turn around with it. Facing direction never changes the result.
-      // Refuse to classify once Quick Attack is already mid-zip (0x0ec SpecialAirHi) or in its
-      // post-zip end/helpless transition (0x0ed SpecialAirHiEnd): pikachuRecoveryOutcomes()
-      // models starting a fresh 2-zip Quick Attack from scratch, which is physically impossible
-      // once Up-B has already launched.
-      if (
-        actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI ||
-        actionStateId === ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END
-      )
-        return null;
       if (jumpsRemaining > 1) return null;
       // No fast-dead-rejection table anymore - see the removed fastRejectPikachuDead's git history
       // (deleted 2026-09-25): it was precomputed offline against the pre-relaxation physics (see
