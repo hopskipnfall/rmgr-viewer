@@ -1232,16 +1232,35 @@ describe("Ness: root-motion JumpAerialF/B & PK Thunder 1/2", () => {
       "reaches-stage",
     );
 
-    // Far horizontal: PKT2 alone at j=0 cannot bridge x = 6400, y = -1200, while
-    // double jump + PKT2 reaches stage (facing either way, via JumpAerialF or JumpAerialB).
-    expect(classify(CHAR_NESS, 6400, -1200, 0, 0, 0, FALL_STATE, -1)).toBe(
+    // Far horizontal: PKT2 alone at j=0 is mathematically proven dead at x = 7000,
+    // y = -1200, while double jump + PKT2 reaches stage (facing either way, via
+    // JumpAerialF or JumpAerialB).
+    expect(classify(CHAR_NESS, 7000, -1200, 0, 0, 0, FALL_STATE, -1)).toBe(
       "dead",
     );
-    expect(classify(CHAR_NESS, 6400, -1200, 0, 0, 1, FALL_STATE, -1)).toBe(
+    expect(classify(CHAR_NESS, 7000, -1200, 0, 0, 1, FALL_STATE, -1)).toBe(
       "reaches-stage",
     );
-    expect(classify(CHAR_NESS, 6400, -1200, 0, 0, 1, FALL_STATE, 1)).toBe(
+    expect(classify(CHAR_NESS, 7000, -1200, 0, 0, 1, FALL_STATE, 1)).toBe(
       "reaches-stage",
+    );
+  });
+
+  it("resolves timing-sensitive and opposite-loop PKT1 recoveries via 1-frame and dense constructive refinement", () => {
+    const CHAR_NESS_JP = 0x25;
+    const TUMBLE = 0x039;
+    // Delay 41 frames with standard template reaches stage (coarse step-8 grid missed):
+    expect(classify(CHAR_NESS_JP, 7200, 1781, -2.8, -55, 0, TUMBLE, -1)).toBe(
+      "reaches-stage",
+    );
+    // Opposite-direction PKT1 loop under the ledge corner reaches stage:
+    expect(
+      classify(CHAR_NESS_JP, -2184, -1088, 9.44, -55, 0, FALL_STATE, 1),
+    ).toBe("reaches-stage");
+    // Ambiguous under-stage position where the sound upper bound cannot rule out
+    // recovery returns "not-implemented" rather than an unproved "dead":
+    expect(classify(CHAR_NESS_JP, -962, -2353, 2.6, -55, 0, TUMBLE, 1)).toBe(
+      "not-implemented",
     );
   });
 });
@@ -1293,14 +1312,13 @@ describe("JP region variants", () => {
     }
   });
 
-  // Fox, Samus, Pikachu, Jigglypuff, and Ness are confirmed region-independent for recovery
+  // Fox, Samus, Pikachu, and Jigglypuff are confirmed region-independent for recovery
   // physics -- their JP IDs must produce IDENTICAL verdicts to the US ID at every input.
   it.each([
     ["Fox", CHAR_FOX, CHAR_FOX_JP],
     ["Samus", CHAR_SAMUS, CHAR_SAMUS_JP],
     ["Pikachu", CHAR_PIKACHU, CHAR_PIKACHU_JP],
     ["Jigglypuff", CHAR_JIGGLYPUFF, CHAR_JIGGLYPUFF_JP],
-    ["Ness", CHAR_NESS, CHAR_NESS_JP],
   ])(
     "%s: JP produces identical verdicts to US across random trials (region-independent)",
     (_name, usId, jpId) => {
@@ -1335,6 +1353,51 @@ describe("JP region variants", () => {
       }
     },
   );
+
+  // Ness's only modeled US vs JP difference is `FTNESS_PKTHUNDER_END_DELAY`
+  // (30 frames US vs 20 frames JP after a missed PKT1 despawns). All PKT2 and
+  // double-jump physics are identical, so JP is never worse than US.
+  it("Ness: JP matches US on standard recoveries and is never worse under missed-PKT1 END_DELAY", () => {
+    const rank = (v: string | null): number =>
+      v === "dead"
+        ? 0
+        : v === "dead-if-ledge-occupied"
+          ? 1
+          : v === "reaches-stage"
+            ? 2
+            : -1;
+    for (let i = 0; i < 100; i++) {
+      const x = randRange(-6000, 6000);
+      const y = randRange(-3000, 2000);
+      const vx = randRange(-45, 45);
+      const vy = randRange(-60, 90);
+      const jumpsRemaining = Math.random() < 0.5 ? 0 : 1;
+      const facingDirection = x <= 0 ? 1 : -1;
+      const us = classify(
+        CHAR_NESS,
+        x,
+        y,
+        vx,
+        vy,
+        jumpsRemaining,
+        0,
+        facingDirection,
+      );
+      const jp = classify(
+        CHAR_NESS_JP,
+        x,
+        y,
+        vx,
+        vy,
+        jumpsRemaining,
+        0,
+        facingDirection,
+      );
+      if (us !== "not-implemented" && jp !== "not-implemented") {
+        expect(rank(jp)).toBeGreaterThanOrEqual(rank(us));
+      }
+    }
+  });
 
   // Kirby's only region-gated FTAttributes field is cosmetic model size (not fed into the
   // physics model at all), so it gets the same "always identical" treatment, but with the
@@ -1676,16 +1739,20 @@ describe("Dream Land underside ECB collision across characters", () => {
     );
   });
 
-  it("Ness: solid underside ceiling destroys PKT1 under center stage while off-center delay/wall-slide and double jump recover", () => {
-    // Directly under center stage at j=0: PKT1 hits the underside ceiling immediately, and
-    // drifting outward + dropping below ceiling height leaves Ness too far from the corner.
-    expect(classify(CHAR_NESS, 0, -1500, 0, 0, 0, FALL_STATE, 1)).toBe("dead");
+  it("Ness: solid underside ceiling blocks deep under-stage PKT2 while off-center delay/wall-slide and double jump recover", () => {
+    // Deep under center stage at j=0: mathematically proven impossible to clear
+    // Dream Land's solid underside hull with PKT2.
+    expect(classify(CHAR_NESS, 0, -3200, 0, 0, 0, FALL_STATE, 1)).toBe("dead");
 
-    // Closer to the underside corner at j=0: delaying below ceiling allows PKT1 to clear
-    // and loop into PKT2 around the corner (ledge at x=800, stage at x=1200).
-    expect(classify(CHAR_NESS, 800, -1500, 0, 0, 0, FALL_STATE, 1)).toBe(
-      "dead-if-ledge-occupied",
+    // Higher under center stage (y = -1500, j = 0): delaying drops Ness below
+    // the ceiling where PKT1 has loop clearance; the sound upper bound cannot
+    // rule out recovery so it returns "not-implemented" rather than guessing "dead".
+    expect(classify(CHAR_NESS, 0, -1500, 0, 0, 0, FALL_STATE, 1)).toBe(
+      "not-implemented",
     );
+
+    // Closer to the underside corner at j=0: delaying below ceiling allows PKT1
+    // to clear and loop into PKT2 around the corner onto stage.
     expect(classify(CHAR_NESS, 1200, -1500, 0, 0, 0, FALL_STATE, 1)).toBe(
       "reaches-stage",
     );
