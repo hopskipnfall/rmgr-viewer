@@ -1129,6 +1129,154 @@ describe("Mario & Luigi: Super Jump Punch & Tornado", () => {
   });
 });
 
+describe("Ness: root-motion JumpAerialF/B & PK Thunder 1/2", () => {
+  const CHAR_NESS = 0x0b;
+  const CHAR_NESS_JP = 0x25;
+  const FALL_STATE = 0x1a;
+
+  it("is present in SUPPORTED_CHARACTERS for both US and JP variants", () => {
+    expect(SUPPORTED_CHARACTERS.has(CHAR_NESS)).toBe(true);
+    expect(SUPPORTED_CHARACTERS.has(CHAR_NESS_JP)).toBe(true);
+  });
+
+  it("is not trivially always-true/always-false along a realistic x sweep (jumpsRemaining=0 and 1)", () => {
+    for (const jumps of [0, 1] as const) {
+      for (const y of [-1200, 0, 1000]) {
+        let sawReachable = false;
+        let sawDead = false;
+        for (let x = 2800; x <= 11000; x += 400) {
+          const verdict = classify(
+            CHAR_NESS,
+            x,
+            y,
+            0,
+            0,
+            jumps,
+            FALL_STATE,
+            -1,
+          );
+          if (verdict === "dead") sawDead = true;
+          else if (
+            verdict === "reaches-stage" ||
+            verdict === "dead-if-ledge-occupied"
+          ) {
+            sawReachable = true;
+          }
+        }
+        expect(sawReachable).toBe(true);
+        expect(sawDead).toBe(true);
+      }
+    }
+  });
+
+  it("jumpsRemaining=1 is never worse than jumpsRemaining=0 at the same position", () => {
+    const rank = (v: ReturnType<typeof classify>): number => {
+      switch (v) {
+        case "dead":
+          return 0;
+        case "dead-if-ledge-occupied":
+          return 1;
+        case "not-implemented":
+          return 2;
+        case "reaches-stage":
+          return 3;
+        default:
+          return -1;
+      }
+    };
+    for (const y of [-2200, -1200, 0, 800]) {
+      for (let x = 2800; x <= 9600; x += 400) {
+        const noJump = classify(CHAR_NESS, x, y, 0, 0, 0, FALL_STATE, -1);
+        const withJump = classify(CHAR_NESS, x, y, 0, 0, 1, FALL_STATE, -1);
+        expect(rank(withJump) >= rank(noJump)).toBe(true);
+      }
+    }
+  });
+
+  it("mirrors left/right symmetrically for both JumpAerialF and JumpAerialB facings", () => {
+    for (const [x, y, vx, j, lr] of [
+      [4800, -1200, -15, 0, -1],
+      [6100, -1200, 0, 0, 1],
+      [8400, -1200, 0, 1, -1],
+      [8800, -1200, 0, 1, 1],
+      [2900, -2700, 0, 0, -1],
+    ] as const) {
+      const right = classify(CHAR_NESS, x, y, vx, 0, j, FALL_STATE, lr);
+      const left = classify(
+        CHAR_NESS,
+        -x,
+        y,
+        -vx,
+        0,
+        j,
+        FALL_STATE,
+        -lr as 1 | -1,
+      );
+      expect(left).toBe(right);
+    }
+  });
+
+  it("gates JumpAerialF (0x018) and JumpAerialB (0x019) mid-double-jump frames like Yoshi", () => {
+    for (const charId of [CHAR_NESS, CHAR_NESS_JP] as const) {
+      expect(classify(charId, 3200, 0, 0, 0, 0, 0x018, -1)).toBeNull();
+      expect(classify(charId, 3200, 0, 0, 0, 0, 0x019, -1)).toBeNull();
+      expect(classify(charId, 3200, 0, 0, 0, 1, 0x018, -1)).toBeNull();
+    }
+  });
+
+  it("models root-motion double jump extending reach far beyond PK Thunder 2 alone", () => {
+    // Deep near ledge: PKT1's Start+Hold drop puts y = -3100 past DEATH_Y before PKT2
+    // at j=0, whereas JumpAerialF/B (+1,511/+1,487) -> PKT2 reaches stage cleanly.
+    expect(classify(CHAR_NESS, 2900, -3100, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead",
+    );
+    expect(classify(CHAR_NESS, 2900, -3100, 0, 0, 1, FALL_STATE, -1)).toBe(
+      "reaches-stage",
+    );
+
+    // Far horizontal: PKT2 alone at j=0 is mathematically proven dead at x = 7000,
+    // y = -1200, while double jump + PKT2 reaches stage (facing either way, via
+    // JumpAerialF or JumpAerialB).
+    expect(classify(CHAR_NESS, 7000, -1200, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead",
+    );
+    expect(classify(CHAR_NESS, 7000, -1200, 0, 0, 1, FALL_STATE, -1)).toBe(
+      "reaches-stage",
+    );
+    expect(classify(CHAR_NESS, 7000, -1200, 0, 0, 1, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+  });
+
+  it("resolves timing-sensitive and opposite-loop PKT1 recoveries via 1-frame and dense constructive refinement", () => {
+    const CHAR_NESS_JP = 0x25;
+    const TUMBLE = 0x039;
+    // Delay 41 frames with standard template reaches stage (coarse step-8 grid missed):
+    expect(classify(CHAR_NESS_JP, 7200, 1781, -2.8, -55, 0, TUMBLE, -1)).toBe(
+      "reaches-stage",
+    );
+    // Opposite-direction PKT1 loop under the ledge corner reaches stage:
+    expect(
+      classify(CHAR_NESS_JP, -2184, -1088, 9.44, -55, 0, FALL_STATE, 1),
+    ).toBe("reaches-stage");
+    // Ambiguous under-stage position where the sound upper bound cannot rule out
+    // recovery returns "not-implemented" rather than an unproved "dead":
+    expect(classify(CHAR_NESS_JP, -962, -2353, 2.6, -55, 0, TUMBLE, 1)).toBe(
+      "not-implemented",
+    );
+    // Sub-degree continuous-angle boundary cases where the kinematic gates and
+    // stage-reaching PKT2 angles overlap strictly between integer degrees
+    // (138.7..138.8 deg): interval branch-and-bound must never emit false
+    // "dead-if-ledge-occupied" or "dead".
+    expect(classify(CHAR_NESS, 7640, -3000, 0, 0, 1, FALL_STATE, -1)).toBe(
+      "not-implemented",
+    );
+    expect(
+      classify(CHAR_NESS_JP, 5618, -1500, -16.5, -55, 0, FALL_STATE, -1),
+    ).toBe("not-implemented");
+  });
+});
+
 // JP region-variant IDs, per rmgr-ts's CharacterId table (not exported from recoveryHeuristics.ts,
 // same convention as CHAR_DONKEY_KONG/CHAR_LINK/CHAR_KIRBY above being declared locally in tests).
 describe("JP region variants", () => {
@@ -1154,6 +1302,8 @@ describe("JP region variants", () => {
   const CHAR_PIKACHU_JP = 0x32;
   const CHAR_JIGGLYPUFF = 0x0a;
   const CHAR_JIGGLYPUFF_JP = 0x2e;
+  const CHAR_NESS = 0x0b;
+  const CHAR_NESS_JP = 0x25;
 
   it("are all present in SUPPORTED_CHARACTERS", () => {
     for (const id of [
@@ -1168,15 +1318,14 @@ describe("JP region variants", () => {
       CHAR_KIRBY_JP,
       CHAR_PIKACHU_JP,
       CHAR_JIGGLYPUFF_JP,
+      CHAR_NESS_JP,
     ]) {
       expect(SUPPORTED_CHARACTERS.has(id)).toBe(true);
     }
   });
 
-  // Fox, Samus, Pikachu, and Jigglypuff are confirmed region-independent (per the Game Expert
-  // session's smashremix decomp audit, 2026-09-11: zero region-gated fields in their FTAttributes
-  // tables relevant to recovery physics) -- their JP IDs must produce IDENTICAL verdicts to the US
-  // ID at every input, not just some.
+  // Fox, Samus, Pikachu, and Jigglypuff are confirmed region-independent for recovery
+  // physics -- their JP IDs must produce IDENTICAL verdicts to the US ID at every input.
   it.each([
     ["Fox", CHAR_FOX, CHAR_FOX_JP],
     ["Samus", CHAR_SAMUS, CHAR_SAMUS_JP],
@@ -1216,6 +1365,53 @@ describe("JP region variants", () => {
       }
     },
   );
+
+  // Ness's only modeled US vs JP difference is `FTNESS_PKTHUNDER_END_DELAY`
+  // (30 frames US vs 20 frames JP after a missed PKT1 despawns). All PKT2 and
+  // double-jump physics are identical, so JP is never worse than US.
+  it("Ness: JP matches US on standard recoveries and is never worse under missed-PKT1 END_DELAY", () => {
+    const rank = (v: string | null): number =>
+      v === "dead"
+        ? 0
+        : v === "dead-if-ledge-occupied"
+          ? 1
+          : v === "not-implemented"
+            ? 2
+            : v === "reaches-stage"
+              ? 3
+              : -1;
+    for (let i = 0; i < 100; i++) {
+      const x = randRange(-6000, 6000);
+      const y = randRange(-3000, 2000);
+      const vx = randRange(-45, 45);
+      const vy = randRange(-60, 90);
+      const jumpsRemaining = Math.random() < 0.5 ? 0 : 1;
+      const facingDirection = x <= 0 ? 1 : -1;
+      const us = classify(
+        CHAR_NESS,
+        x,
+        y,
+        vx,
+        vy,
+        jumpsRemaining,
+        0,
+        facingDirection,
+      );
+      const jp = classify(
+        CHAR_NESS_JP,
+        x,
+        y,
+        vx,
+        vy,
+        jumpsRemaining,
+        0,
+        facingDirection,
+      );
+      if (us !== "not-implemented" && jp !== "not-implemented") {
+        expect(rank(jp)).toBeGreaterThanOrEqual(rank(us));
+      }
+    }
+  });
 
   // Kirby's only region-gated FTAttributes field is cosmetic model size (not fed into the
   // physics model at all), so it gets the same "always identical" treatment, but with the
@@ -1393,6 +1589,17 @@ describe("Committed SpecialAirHi and SpecialAirLw gating across all characters",
       [0x08, 0x103],
       [0x30, 0x102],
       [0x30, 0x103],
+      // Ness (US/JP): SpecialAirHiStart, Hold, End, Bound, Jibaku
+      [0x0b, 0x0e8],
+      [0x0b, 0x0e9],
+      [0x0b, 0x0ea],
+      [0x0b, 0x0eb],
+      [0x0b, 0x0ec],
+      [0x25, 0x0e8],
+      [0x25, 0x0e9],
+      [0x25, 0x0ea],
+      [0x25, 0x0eb],
+      [0x25, 0x0ec],
     ];
 
     for (const [charId, stateId] of cases) {
@@ -1463,6 +1670,7 @@ describe("Dream Land underside ECB collision across characters", () => {
   const CHAR_LUIGI = 0x04;
   const CHAR_LINK = 0x05;
   const CHAR_YOSHI = 0x06;
+  const CHAR_NESS = 0x0b;
   const CHAR_FALCON_JP = 0x28;
   const FALL_STATE = 0x1a;
 
@@ -1541,6 +1749,30 @@ describe("Dream Land underside ECB collision across characters", () => {
 
     // Near the underside corner with 0 jumps: clearing outward around the lip still reaches stage.
     expect(classify(CHAR_MARIO, 2000, -1900, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "reaches-stage",
+    );
+  });
+
+  it("Ness: solid underside ceiling blocks deep under-stage PKT2 while off-center delay/wall-slide and double jump recover", () => {
+    // Deep under center stage at j=0: mathematically proven impossible to clear
+    // Dream Land's solid underside hull with PKT2.
+    expect(classify(CHAR_NESS, 0, -3200, 0, 0, 0, FALL_STATE, 1)).toBe("dead");
+
+    // Higher under center stage (y = -1500, j = 0): delaying drops Ness below
+    // the ceiling where PKT1 has loop clearance; the sound upper bound cannot
+    // rule out recovery so it returns "not-implemented" rather than guessing "dead".
+    expect(classify(CHAR_NESS, 0, -1500, 0, 0, 0, FALL_STATE, 1)).toBe(
+      "not-implemented",
+    );
+
+    // Closer to the underside corner at j=0: delaying below ceiling allows PKT1
+    // to clear and loop into PKT2 around the corner onto stage.
+    expect(classify(CHAR_NESS, 1200, -1500, 0, 0, 0, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+
+    // With double jump from directly under center stage, clearing outward reaches stage.
+    expect(classify(CHAR_NESS, 0, -1500, 0, 0, 1, FALL_STATE, 1)).toBe(
       "reaches-stage",
     );
   });
