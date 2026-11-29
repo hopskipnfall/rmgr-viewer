@@ -146,14 +146,30 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
     });
   });
 
-  it("suppresses below-diagonal verdicts (not-implemented) for non-Pikachu characters whose simulators lack cliff-wall collision", () => {
-    // Mirrors the real wall-riding recoveries beside Dream Land's cliff wall (y ~ -1420)
-    // and under the stage corner (x ~ 2212, y ~ -1114) where wall-free simulators would
-    // otherwise emit false "dead" verdicts.
-    for (const [charId, pos] of [
-      [CHAR_LINK, { x: 2293, y: -1420, vx: -31, vy: -64 }],
-      [CHAR_SAMUS, { x: 2212, y: -1114, vx: -20, vy: -20 }],
-      [CHAR_DK, { x: -2304, y: -1420, vx: 30, vy: -20 }],
+  it("classifies below-diagonal wall-riding recoveries for non-Pikachu characters now that all simulators model underside collision", () => {
+    // Mirrors real wall-riding recoveries beside Dream Land's cliff wall and under the
+    // stage corner: ECB wall/ceiling collision keeps Link, Samus, and DK outside the solid
+    // landmass and produces accurate verdicts instead of suppressing them as not-implemented.
+    for (const [charId, pos, expectedVerdict] of [
+      [
+        CHAR_LINK,
+        { x: 2293, y: -1420, vx: -31, vy: -64 },
+        "dead-if-ledge-occupied",
+      ],
+      [
+        CHAR_SAMUS,
+        { x: 2212, y: -1114, vx: -20, vy: -20 },
+        "dead-if-ledge-occupied",
+      ],
+      [
+        CHAR_DK,
+        { x: -2304, y: -1350, vx: 30, vy: -20 },
+        "dead-if-ledge-occupied",
+      ],
+      // Re-derived with exact ECB underside collision (previously kept as a wall-riding
+      // placeholder before ECB modeling): DK at (-2304, -1420) with 0 jumps peaks ~10 units
+      // short of cliffcatchY = 600 and is genuinely dead.
+      [CHAR_DK, { x: -2304, y: -1420, vx: 30, vy: -20 }, "dead"],
     ] as const) {
       const frames: Frame[] = [
         makeFrame(0, ONSTAGE, {
@@ -179,7 +195,12 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
       ];
 
       const spans = computeRecoveryVerdictSpans(makeReplay(charId, frames));
-      expect(spans).toHaveLength(0);
+      expect(spans).toHaveLength(1);
+      expect(spans[0]).toMatchObject({
+        port: 1,
+        kind: "recovery-verdict",
+        verdict: expectedVerdict,
+      });
     }
   });
 

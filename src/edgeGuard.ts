@@ -43,9 +43,9 @@ function xThresholdAtY(y: number): number {
 }
 
 /**
- * Original diagonal-only boundary (`|x| > xThresholdAtY(y)`). Used by
- * `recoveryVerdicts.ts` to gate characters whose simulators do not yet
- * model Dream Land's underside wall/ceiling collision.
+ * Original diagonal-only boundary (`|x| > xThresholdAtY(y)`), distinguishing
+ * open offstage space from the below-stage underside zone included in
+ * `isOutsideZone`.
  */
 export function isOutsideDiagonalZone(x: number, y: number): boolean {
   return Math.abs(x) > xThresholdAtY(y);
