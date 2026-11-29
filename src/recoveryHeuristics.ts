@@ -25,86 +25,159 @@ export const LEDGE_L_X = -2318.0;
 export const LEDGE_R_X = 2318.0;
 const CORNER_WINDOW = 800.0;
 
-// Dream Land solid underside collision edges from ssb-decomp-re
-// (104_StagePupupuFile2.c MPGeometryData): flat ceiling at y = -1072 between
-// x = -1972 and +1972 plus the two 4-segment cliff walls descending from
-// (±2318, 0) to (±1972, -1072). Each edge stores its outward unit normal
-// `(nx, ny)` pointing away from the solid stage body and unit tangent
-// `(tx, ty)` for sliding resolution.
+// Dream Land solid underside collision geometry from ssb-decomp-re
+// (104_StagePupupuFile2.c MPGeometryData + src/mp/mpprocess.c).
+//
+// In SSB64, every fighter's environmental collision box (ECB, `MPObjectColl`
+// `{ top, center, bottom = 0, width }`) is a diamond with vertices at
+// (0, 0), (0, top), and (±width, center). `mpProcessRunLWallCollisionAdjNew` /
+// `mpProcessRunRWallCollisionAdjNew` push `x` outside the Minkowski sum of the
+// cliff wall with this diamond while leaving `y` intact, and
+// `mpProcessRunCeilCollisionAdjNew` pushes `y` below `ceilY = -1072 - top`
+// while leaving `x` intact.
 const DREAM_LAND_HULL_TOP_HALF_X = DREAM_LAND_RIGHT_SLOPE[0]!.x; // 2318
 const DREAM_LAND_HULL_BOTTOM_VERTEX =
   DREAM_LAND_RIGHT_SLOPE[DREAM_LAND_RIGHT_SLOPE.length - 1]!;
 const DREAM_LAND_HULL_BOTTOM_Y = DREAM_LAND_HULL_BOTTOM_VERTEX.y; // -1072
 const DREAM_LAND_HULL_BOTTOM_HALF_X = DREAM_LAND_HULL_BOTTOM_VERTEX.x; // 1972
+const HULL_SURFACE_EPS = 1e-3;
+
+interface FighterEcb {
+  readonly top: number;
+  readonly center: number;
+  readonly width: number;
+}
 
 interface UndersideEdge {
   readonly ax: number;
   readonly ay: number;
   readonly bx: number;
   readonly by: number;
+  /** Geometric outward normal of the Minkowski boundary edge (for incoming crossing test). */
+  readonly gnx: number;
+  readonly gny: number;
+  /** Real SSB64 cliff-wall / ceiling outward normal (104_StagePupupuFile2.c) for move angle rules. */
   readonly nx: number;
   readonly ny: number;
-  readonly tx: number;
-  readonly ty: number;
+  readonly kind: "ceil" | "wall";
+  readonly side: 0 | 1 | -1;
 }
 
-function buildDreamLandUndersideEdges(): readonly UndersideEdge[] {
-  const edges: UndersideEdge[] = [
-    // Flat underside ceiling (normal pointing straight down).
-    {
-      ax: -DREAM_LAND_HULL_BOTTOM_HALF_X,
-      ay: DREAM_LAND_HULL_BOTTOM_Y,
-      bx: DREAM_LAND_HULL_BOTTOM_HALF_X,
-      by: DREAM_LAND_HULL_BOTTOM_Y,
-      nx: 0,
-      ny: -1,
-      tx: 1,
-      ty: 0,
-    },
-  ];
+interface DreamLandEcbHull {
+  readonly ceilY: number;
+  readonly maxHalfX: number;
+  readonly rightVertices: readonly { readonly x: number; readonly y: number }[];
+  readonly edges: readonly UndersideEdge[];
+}
+
+function buildDreamLandEcbHull(ecb: FighterEcb): DreamLandEcbHull {
   const pts = DREAM_LAND_RIGHT_SLOPE;
+  const ceilY = DREAM_LAND_HULL_BOTTOM_Y - ecb.top;
+  const maxHalfX = DREAM_LAND_HULL_TOP_HALF_X + ecb.width;
+
+  // Compute the 4 real cliff-wall outward unit normals from 104_StagePupupuFile2.c.
+  const slopeNormals: { nx: number; ny: number }[] = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i]!;
     const b = pts[i + 1]!;
     const edx = b.x - a.x;
     const edy = b.y - a.y;
     const len = Math.hypot(edx, edy);
-    const tx = edx / len;
-    const ty = edy / len;
-    // Right slope descends from (2318, 0) to (1972, -1072): edy < 0, edx <= 0,
-    // so (-edy, edx) / len points outward (+x, slightly -y).
-    const rnx = -edy / len;
-    const rny = edx / len;
+    slopeNormals.push({ nx: -edy / len, ny: edx / len });
+  }
+
+  // Exact right-hand Minkowski boundary DreamLand ⊕ (-ECB_diamond). Since
+  // width / (top - center) > max(slope dx/dy) (~0.433) for every supported
+  // fighter, the boundary is the 7-vertex monotone-Y polyline from (2318, 0)
+  // down to (1972, -1072 - top).
+  const rightVertices: { x: number; y: number }[] = [
+    { x: pts[0]!.x, y: pts[0]!.y },
+    ...pts.map((p) => ({ x: p.x + ecb.width, y: p.y - ecb.center })),
+    { x: DREAM_LAND_HULL_BOTTOM_HALF_X, y: ceilY },
+  ];
+
+  const edges: UndersideEdge[] = [
+    // Flat underside ceiling (y = -1072 - top, normal pointing straight down).
+    {
+      ax: -DREAM_LAND_HULL_BOTTOM_HALF_X,
+      ay: ceilY,
+      bx: DREAM_LAND_HULL_BOTTOM_HALF_X,
+      by: ceilY,
+      gnx: 0,
+      gny: -1,
+      nx: 0,
+      ny: -1,
+      kind: "ceil",
+      side: 0,
+    },
+  ];
+
+  for (let i = 0; i < rightVertices.length - 1; i++) {
+    const a = rightVertices[i]!;
+    const b = rightVertices[i + 1]!;
+    const edx = b.x - a.x;
+    const edy = b.y - a.y;
+    const len = Math.hypot(edx, edy);
+    const rgnx = -edy / len;
+    const rgny = edx / len;
+    // Upper corner flank uses top cliff normal; lower corner flank uses bottom cliff normal.
+    const realNormal =
+      i === 0
+        ? slopeNormals[0]!
+        : i <= slopeNormals.length
+          ? slopeNormals[i - 1]!
+          : slopeNormals[slopeNormals.length - 1]!;
     edges.push({
       ax: a.x,
       ay: a.y,
       bx: b.x,
       by: b.y,
-      nx: rnx,
-      ny: rny,
-      tx,
-      ty,
+      gnx: rgnx,
+      gny: rgny,
+      nx: realNormal.nx,
+      ny: realNormal.ny,
+      kind: "wall",
+      side: 1,
     });
-    // Left slope is the exact mirror across x = 0: outward normal (-rnx, rny).
     edges.push({
       ax: -a.x,
       ay: a.y,
       bx: -b.x,
       by: b.y,
-      nx: -rnx,
-      ny: rny,
-      tx: -tx,
-      ty,
+      gnx: -rgnx,
+      gny: rgny,
+      nx: -realNormal.nx,
+      ny: realNormal.ny,
+      kind: "wall",
+      side: -1,
     });
   }
-  return edges;
+
+  return { ceilY, maxHalfX, rightVertices, edges };
 }
 
-const DREAM_LAND_UNDERSIDE_EDGES = buildDreamLandUndersideEdges();
-const HULL_SURFACE_EPS = 1e-3;
+// Verified fighter `map_coll` (`{ top, center, bottom = 0, width }`) from
+// ssb-decomp-re relocData `*Main.c` (identical US/JP for all 9 fighters).
+const HULL_MEDIUM = buildDreamLandEcbHull({
+  top: 400,
+  center: 250,
+  width: 150,
+}); // Fox, Link, Falcon
+const HULL_HEAVY = buildDreamLandEcbHull({ top: 500, center: 250, width: 150 }); // DK, Samus
+const HULL_YOSHI = buildDreamLandEcbHull({ top: 400, center: 250, width: 210 }); // Yoshi
+const HULL_PIKACHU = buildDreamLandEcbHull({
+  top: 300,
+  center: 150,
+  width: 140,
+}); // Pikachu
+const HULL_PUFFBALL = buildDreamLandEcbHull({
+  top: 230,
+  center: 160,
+  width: 130,
+}); // Kirby, Jigglypuff
 
-function dreamLandHullHalfWidthAtY(y: number): number {
-  const pts = DREAM_LAND_RIGHT_SLOPE;
+function dreamLandEcbHalfWidthAtY(y: number, hull: DreamLandEcbHull): number {
+  const pts = hull.rightVertices;
   if (y >= pts[0]!.y) return pts[0]!.x;
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i]!;
@@ -117,11 +190,13 @@ function dreamLandHullHalfWidthAtY(y: number): number {
   return DREAM_LAND_HULL_BOTTOM_HALF_X;
 }
 
-function isInsideDreamLandHull(x: number, y: number): boolean {
+function isInsideDreamLandEcbHull(
+  x: number,
+  y: number,
+  hull: DreamLandEcbHull,
+): boolean {
   return (
-    y < 0 &&
-    y > DREAM_LAND_HULL_BOTTOM_Y &&
-    Math.abs(x) < dreamLandHullHalfWidthAtY(y)
+    y < 0 && y > hull.ceilY && Math.abs(x) < dreamLandEcbHalfWidthAtY(y, hull)
   );
 }
 
@@ -131,34 +206,38 @@ interface UndersideCollisionResult {
   y: number;
   nx: number;
   ny: number;
+  kind: "ceil" | "wall" | null;
 }
 
-// Reused scratch object to avoid per-frame allocations inside Pikachu's search loop.
+// Reused scratch object to avoid per-frame allocations inside search loops.
 const undersideCollisionScratch: UndersideCollisionResult = {
   collided: false,
   x: 0,
   y: 0,
   nx: 0,
   ny: 0,
+  kind: null,
 };
 
 /**
  * Resolves a single-frame step `(prevX, prevY) -> (x, y)` against Dream Land's
- * solid underside ceiling and cliff walls (`104_StagePupupuFile2.c`).
+ * solid underside ceiling and cliff walls inflated by the fighter's SSB64 ECB
+ * diamond (`104_StagePupupuFile2.c`, `src/mp/mpprocess.c`).
  *
- * Unlike a hard abort, real SSB64 `mpCollision` (`src/mp/mpprocess.c`) pushes
- * a fighter outside the hit wall/ceiling surface without zeroing velocity and
- * lets them slide along it (e.g. ceiling-sliding or wall-riding up the
- * underside slope). Returns the clamped/slid position and hit outward surface
- * normal in `undersideCollisionScratch` so callers can apply move-specific
- * angle rules (such as Pikachu's 135° Quick Attack halt angle in
- * `ftpikachuspecialhi.c`).
+ * Matches `mpProcessRunLWallCollisionAdjNew` / `mpProcessRunRWallCollisionAdjNew`
+ * (pushes `x` outside the cliff wall while preserving full vertical motion `y`)
+ * and `mpProcessRunCeilCollisionAdjNew` (pushes `y` below `-1072 - top` while
+ * preserving full horizontal motion `x`). Returns the resolved position and
+ * SSB64 surface normal `(nx, ny)` in `undersideCollisionScratch` so callers can
+ * apply move-specific angle rules (Pikachu's 135° halt angle, Fox's 20° wall/
+ * ceiling slide deflection).
  */
 function resolveDreamLandUndersideCollision(
   prevX: number,
   prevY: number,
   x: number,
   y: number,
+  hull: DreamLandEcbHull,
 ): UndersideCollisionResult {
   const out = undersideCollisionScratch;
   out.collided = false;
@@ -166,14 +245,13 @@ function resolveDreamLandUndersideCollision(
   out.y = y;
   out.nx = 0;
   out.ny = 0;
+  out.kind = null;
 
   if (prevY >= 0 && y >= 0) return out;
-  if (prevY <= DREAM_LAND_HULL_BOTTOM_Y && y <= DREAM_LAND_HULL_BOTTOM_Y)
-    return out;
+  if (prevY <= hull.ceilY && y <= hull.ceilY) return out;
   if (
-    (prevX <= -DREAM_LAND_HULL_TOP_HALF_X &&
-      x <= -DREAM_LAND_HULL_TOP_HALF_X) ||
-    (prevX >= DREAM_LAND_HULL_TOP_HALF_X && x >= DREAM_LAND_HULL_TOP_HALF_X)
+    (prevX <= -hull.maxHalfX && x <= -hull.maxHalfX) ||
+    (prevX >= hull.maxHalfX && x >= hull.maxHalfX)
   ) {
     return out;
   }
@@ -182,11 +260,12 @@ function resolveDreamLandUndersideCollision(
   const dy = y - prevY;
   let bestT = 2;
   let hitEdge: UndersideEdge | null = null;
+  const edges = hull.edges;
 
-  for (let i = 0; i < DREAM_LAND_UNDERSIDE_EDGES.length; i++) {
-    const e = DREAM_LAND_UNDERSIDE_EDGES[i]!;
-    // Only collide with surfaces we are moving INTO (dot(vel, outwardNormal) < 0).
-    if (dx * e.nx + dy * e.ny >= 0) continue;
+  for (let i = 0; i < edges.length; i++) {
+    const e = edges[i]!;
+    // Only collide with edges we are moving INTO (dot(vel, geometricOutwardNormal) < 0).
+    if (dx * e.gnx + dy * e.gny >= 0) continue;
     const edx = e.bx - e.ax;
     const edy = e.by - e.ay;
     const denom = dx * edy - dy * edx;
@@ -202,47 +281,64 @@ function resolveDreamLandUndersideCollision(
   }
 
   if (hitEdge !== null) {
-    const ix = prevX + bestT * dx;
-    const iy = prevY + bestT * dy;
-    const remX = (1 - bestT) * dx;
-    const remY = (1 - bestT) * dy;
-    const slide = remX * hitEdge.tx + remY * hitEdge.ty;
-    let sx = ix + slide * hitEdge.tx + HULL_SURFACE_EPS * hitEdge.nx;
-    let sy = iy + slide * hitEdge.ty + HULL_SURFACE_EPS * hitEdge.ny;
-    // If sliding along this edge would cross an adjacent slope or stay inside
-    // the hull, clamp cleanly just outside the impact point instead.
-    if (isInsideDreamLandHull(sx, sy)) {
-      sx = ix + HULL_SURFACE_EPS * hitEdge.nx;
-      sy = iy + HULL_SURFACE_EPS * hitEdge.ny;
-    }
     out.collided = true;
-    out.x = sx;
-    out.y = sy;
     out.nx = hitEdge.nx;
     out.ny = hitEdge.ny;
+    out.kind = hitEdge.kind;
+    if (hitEdge.kind === "ceil") {
+      out.x = x;
+      out.y = hull.ceilY - HULL_SURFACE_EPS;
+    } else {
+      const s = hitEdge.side;
+      out.y = y;
+      if (y >= 0) {
+        out.x = s * (DREAM_LAND_HULL_TOP_HALF_X + HULL_SURFACE_EPS);
+      } else if (y > hull.ceilY) {
+        out.x = s * (dreamLandEcbHalfWidthAtY(y, hull) + HULL_SURFACE_EPS);
+      } else if (x * s < DREAM_LAND_HULL_BOTTOM_HALF_X) {
+        out.x = s * (DREAM_LAND_HULL_BOTTOM_HALF_X + HULL_SURFACE_EPS);
+      } else {
+        out.x = x;
+      }
+    }
     return out;
   }
 
   // Fallback if the step started or landed inside the hull without crossing an
-  // edge (e.g. a starting frame right on the boundary): push outward to the
-  // nearest underside surface.
-  if (isInsideDreamLandHull(x, y)) {
-    const halfW = dreamLandHullHalfWidthAtY(y);
+  // edge (e.g. a starting frame right on the wall/ceiling boundary): push
+  // outward to the nearest underside surface.
+  if (isInsideDreamLandEcbHull(x, y, hull)) {
+    const halfW = dreamLandEcbHalfWidthAtY(y, hull);
     const sideSign = x < 0 ? -1 : 1;
     const distWall = halfW - Math.abs(x);
-    const distCeil = y - DREAM_LAND_HULL_BOTTOM_Y;
+    const distCeil = y - hull.ceilY;
     out.collided = true;
-    if (distCeil <= distWall) {
+    if (distCeil <= distWall && Math.abs(x) <= DREAM_LAND_HULL_BOTTOM_HALF_X) {
       out.x = x;
-      out.y = DREAM_LAND_HULL_BOTTOM_Y - HULL_SURFACE_EPS;
+      out.y = hull.ceilY - HULL_SURFACE_EPS;
       out.nx = 0;
       out.ny = -1;
+      out.kind = "ceil";
     } else {
       out.x = sideSign * (halfW + HULL_SURFACE_EPS);
       out.y = y;
       out.nx = sideSign;
       out.ny = 0;
+      out.kind = "wall";
     }
+  } else if (
+    prevY < 0 &&
+    y >= 0 &&
+    isInsideDreamLandEcbHull(prevX, prevY, hull) &&
+    Math.abs(x) < DREAM_LAND_HULL_TOP_HALF_X
+  ) {
+    const sideSign = prevX < 0 ? -1 : 1;
+    out.collided = true;
+    out.x = sideSign * (DREAM_LAND_HULL_TOP_HALF_X + HULL_SURFACE_EPS);
+    out.y = y;
+    out.nx = sideSign;
+    out.ny = 0;
+    out.kind = "wall";
   }
   return out;
 }
@@ -1076,6 +1172,19 @@ function linkSimulateUpB(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = linkOutcomeThisFrame(
       prevX,
       prevY,
@@ -1086,6 +1195,19 @@ function linkSimulateUpB(
       attrs.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
   }
   for (let frame = 0; frame < MAX_HELPLESS_FRAMES; frame++) {
     const prevX = x;
@@ -1099,6 +1221,19 @@ function linkSimulateUpB(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = linkOutcomeThisFrame(
       prevX,
       prevY,
@@ -1109,6 +1244,19 @@ function linkSimulateUpB(
       attrs.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return null;
@@ -1156,6 +1304,19 @@ function linkRecoveryOutcomes(
         );
         x += vx;
         y += vy;
+        if (prevY < 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_MEDIUM,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
         outcome = linkOutcomeThisFrame(
           prevX,
           prevY,
@@ -1166,6 +1327,19 @@ function linkRecoveryOutcomes(
           attrs.CLIFFCATCH_Y,
         );
         if (outcome) break;
+        if (prevY >= 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_MEDIUM,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
         if (y < DEATH_Y) {
           died = true;
           break;
@@ -1315,7 +1489,13 @@ function pikaSimulateWindup(
     vy = applyGravity(vy, PIKA.WINDUP_GRAVITY, PIKA.TVEL_BASE);
     y += vy;
     if (prevY < 0) {
-      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PIKACHU,
+      );
       if (coll.collided) {
         x = coll.x;
         y = coll.y;
@@ -1331,7 +1511,13 @@ function pikaSimulateWindup(
     );
     if (outcome) return { outcome, x, y };
     if (prevY >= 0) {
-      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PIKACHU,
+      );
       if (coll.collided) {
         x = coll.x;
         y = coll.y;
@@ -1373,7 +1559,13 @@ function pikaSimulateZip(
     let collNx = 0;
     let collNy = 0;
     if (prevY < 0) {
-      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PIKACHU,
+      );
       if (coll.collided) {
         collided = true;
         x = coll.x;
@@ -1392,7 +1584,13 @@ function pikaSimulateZip(
     );
     if (outcome) return { outcome, x, y, actualAngle, vx, vy };
     if (prevY >= 0) {
-      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PIKACHU,
+      );
       if (coll.collided) {
         collided = true;
         x = coll.x;
@@ -1544,7 +1742,13 @@ function pikaSimulateEndAndBeyond(
     x += vx;
     y += vy;
     if (prevY < 0) {
-      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PIKACHU,
+      );
       if (coll.collided) {
         x = coll.x;
         y = coll.y;
@@ -1565,7 +1769,13 @@ function pikaSimulateEndAndBeyond(
       };
     }
     if (prevY >= 0) {
-      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PIKACHU,
+      );
       if (coll.collided) {
         x = coll.x;
         y = coll.y;
@@ -1663,7 +1873,13 @@ function pikaSimulateEndAndBeyond(
     x += vx;
     y += vy;
     if (prevY < 0) {
-      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PIKACHU,
+      );
       if (coll.collided) {
         x = coll.x;
         y = coll.y;
@@ -1683,7 +1899,13 @@ function pikaSimulateEndAndBeyond(
       return { reachedLedge, reachedStage };
     }
     if (prevY >= 0) {
-      const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PIKACHU,
+      );
       if (coll.collided) {
         x = coll.x;
         y = coll.y;
@@ -1876,7 +2098,13 @@ export function pikachuRecoveryOutcomes(
         x += vx;
         y += vy;
         if (prevY < 0) {
-          const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_PIKACHU,
+          );
           if (coll.collided) {
             x = coll.x;
             y = coll.y;
@@ -1897,7 +2125,13 @@ export function pikachuRecoveryOutcomes(
           break;
         }
         if (prevY >= 0) {
-          const coll = resolveDreamLandUndersideCollision(prevX, prevY, x, y);
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_PIKACHU,
+          );
           if (coll.collided) {
             x = coll.x;
             y = coll.y;
@@ -1968,6 +2202,19 @@ function samusSimulateScrewAttack(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1977,6 +2224,19 @@ function samusSimulateScrewAttack(
       SAMUS.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
   }
   for (let i = 0; i < MAX_HELPLESS_FRAMES; i++) {
     const prevX = x;
@@ -1990,6 +2250,19 @@ function samusSimulateScrewAttack(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -1999,6 +2272,19 @@ function samusSimulateScrewAttack(
       SAMUS.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return null;
@@ -2045,6 +2331,19 @@ function samusRecoveryOutcomes(
         );
         x += vx;
         y += vy;
+        if (prevY < 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_HEAVY,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
         outcome = outcomeThisFrame(
           prevX,
           prevY,
@@ -2054,6 +2353,19 @@ function samusRecoveryOutcomes(
           SAMUS.CLIFFCATCH_Y,
         );
         if (outcome) break;
+        if (prevY >= 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_HEAVY,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
         if (y < DEATH_Y) {
           died = true;
           break;
@@ -2120,6 +2432,145 @@ const DK = {
  */
 const DK_JP_SPINNINGKONG_AIR_VEL_Y = 18.0;
 
+function phaseMayTouchHull(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  gravity: number,
+  tvel: number,
+  driftTarget: number,
+  driftStep: number,
+  nMax: number,
+  hull: DreamLandEcbHull,
+): boolean {
+  if (nMax <= 0) return false;
+  const nHit = gravityHitFrame(vy0, gravity, tvel);
+  const yEnd = yAtFrame(y0, vy0, gravity, tvel, nMax, nHit);
+  const kPeak = vy0 > 0 ? Math.min(nMax, Math.floor(vy0 / gravity)) : 0;
+  const maxY = kPeak === 0 ? y0 : yAtFrame(y0, vy0, gravity, tvel, kPeak, nHit);
+  const minY = Math.min(y0, yEnd);
+  if (minY >= 0 || maxY <= hull.ceilY) return false;
+
+  const xEnd = xAtFrame(x0, vx0, driftTarget, driftStep, nMax);
+  let minX = Math.min(x0, xEnd);
+  let maxX = Math.max(x0, xEnd);
+  if (vx0 * driftTarget < 0 && driftStep > 0) {
+    const kFloor = Math.min(nMax, Math.floor(Math.abs(vx0) / driftStep));
+    const xTurn1 = xAtFrame(x0, vx0, driftTarget, driftStep, kFloor);
+    if (xTurn1 < minX) minX = xTurn1;
+    if (xTurn1 > maxX) maxX = xTurn1;
+    if (kFloor < nMax) {
+      const xTurn2 = xAtFrame(x0, vx0, driftTarget, driftStep, kFloor + 1);
+      if (xTurn2 < minX) minX = xTurn2;
+      if (xTurn2 > maxX) maxX = xTurn2;
+    }
+  }
+  return !(maxX <= -hull.maxHalfX || minX >= hull.maxHalfX);
+}
+
+/**
+ * Evaluates a DK constant-physics phase with Dream Land ECB underside
+ * collision (`HULL_HEAVY`). Uses the O(log n) closed-form `evaluatePhase`
+ * whenever the phase's trajectory stays completely outside Dream Land's
+ * underside ECB bounding box, and falls back to exact per-frame ECB collision
+ * stepping only when contact with the cliff wall or underside ceiling is
+ * possible.
+ */
+function dkEvaluatePhase(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  gravity: number,
+  tvel: number,
+  targetLr: 1 | -1,
+  airAccel: number,
+  airSpeedMax: number,
+  nMax: number,
+): ClosedFormPhaseResult {
+  const driftTarget = targetLr * airSpeedMax;
+  const driftStep = airAccel * 80;
+  if (
+    !phaseMayTouchHull(
+      x0,
+      y0,
+      vx0,
+      vy0,
+      gravity,
+      tvel,
+      driftTarget,
+      driftStep,
+      nMax,
+      HULL_HEAVY,
+    )
+  ) {
+    return evaluatePhase(
+      x0,
+      y0,
+      vx0,
+      vy0,
+      gravity,
+      tvel,
+      driftTarget,
+      driftStep,
+      DK.CLIFFCATCH_X,
+      DK.CLIFFCATCH_Y,
+      nMax,
+    );
+  }
+  if (y0 < DEATH_Y) return { outcome: null, endState: null, died: true };
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let frame = 0; frame < nMax; frame++) {
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, gravity, tvel);
+    vx = clampAirVelX(vx, targetLr * STICK_TOWARD, airAccel, airSpeedMax);
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      DK.CLIFFCATCH_X,
+      DK.CLIFFCATCH_Y,
+    );
+    if (outcome) return { outcome, endState: null, died: false };
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return { outcome: null, endState: null, died: true };
+  }
+  return { outcome: null, endState: [x, y, vx, vy], died: false };
+}
+
 function dkSimulateSpinningKong(
   x0: number,
   y0: number,
@@ -2134,17 +2585,16 @@ function dkSimulateSpinningKong(
     DK.GRAVITY_SWITCH_FRAME,
     DK.MOVE_DURATION_FRAMES,
   );
-  let phase = evaluatePhase(
+  let phase = dkEvaluatePhase(
     x0,
     y0,
     vxClamped,
     vy0,
     DK.GRAVITY * DK.SPINNINGKONG_START_GRAVITY_MUL,
     DK.TVEL_BASE,
-    targetLr * DK.SPINNINGKONG_AIR_VEL_MAX,
-    DK.SPINNINGKONG_AIR_ACCEL * 80,
-    DK.CLIFFCATCH_X,
-    DK.CLIFFCATCH_Y,
+    targetLr,
+    DK.SPINNINGKONG_AIR_ACCEL,
+    DK.SPINNINGKONG_AIR_VEL_MAX,
     durationEarly,
   );
   if (phase.outcome) return phase.outcome;
@@ -2153,17 +2603,16 @@ function dkSimulateSpinningKong(
   const durationLate = DK.MOVE_DURATION_FRAMES - durationEarly;
   if (durationLate > 0) {
     const [x, y, vx, vy] = phase.endState!;
-    phase = evaluatePhase(
+    phase = dkEvaluatePhase(
       x,
       y,
       vx,
       vy,
       DK.GRAVITY * DK.SPINNINGKONG_END_GRAVITY_MUL,
       DK.TVEL_BASE,
-      targetLr * DK.SPINNINGKONG_AIR_VEL_MAX,
-      DK.SPINNINGKONG_AIR_ACCEL * 80,
-      DK.CLIFFCATCH_X,
-      DK.CLIFFCATCH_Y,
+      targetLr,
+      DK.SPINNINGKONG_AIR_ACCEL,
+      DK.SPINNINGKONG_AIR_VEL_MAX,
       durationLate,
     );
     if (phase.outcome) return phase.outcome;
@@ -2171,18 +2620,16 @@ function dkSimulateSpinningKong(
   }
 
   const [x, y, vx, vy] = phase.endState!;
-  const final = evaluatePhase(
+  const final = dkEvaluatePhase(
     x,
     y,
     vx,
     vy,
     DK.GRAVITY,
     DK.TVEL_BASE,
-    targetLr *
-      (DK.SPINNINGKONG_AIR_VEL_MAX * DK.SPINNINGKONG_FALLSPECIAL_DRIFT),
-    DK.SPINNINGKONG_AIR_ACCEL * 80,
-    DK.CLIFFCATCH_X,
-    DK.CLIFFCATCH_Y,
+    targetLr,
+    DK.SPINNINGKONG_AIR_ACCEL,
+    DK.SPINNINGKONG_AIR_VEL_MAX * DK.SPINNINGKONG_FALLSPECIAL_DRIFT,
     MAX_HELPLESS_FRAMES,
   );
   return final.outcome;
@@ -2211,17 +2658,16 @@ function dkRecoveryOutcomes(
     }
     for (let delay = 0; delay <= DK.MAX_DELAY_FRAMES; delay++) {
       if (reachedLedge && reachedStage) break;
-      const phase = evaluatePhase(
+      const phase = dkEvaluatePhase(
         x0,
         y0,
         jumpVx0,
         jumpVy0,
         DK.GRAVITY,
         DK.TVEL_BASE,
-        targetLr * DK.AIR_SPEED_MAX_X,
-        DK.AIR_ACCEL * 80,
-        DK.CLIFFCATCH_X,
-        DK.CLIFFCATCH_Y,
+        targetLr,
+        DK.AIR_ACCEL,
+        DK.AIR_SPEED_MAX_X,
         delay,
       );
       let outcome = phase.outcome;
@@ -2256,6 +2702,7 @@ export function dkSimulateSpinningKongFrameStepped(
   vx0: number,
   targetLr: 1 | -1,
 ): Outcome {
+  if (y0 < DEATH_Y) return null;
   let vy = DK.SPINNINGKONG_AIR_VEL_Y;
   let vx = clampMagnitude(vx0, DK.SPINNINGKONG_AIR_VEL_MAX);
   let x = x0;
@@ -2276,6 +2723,19 @@ export function dkSimulateSpinningKongFrameStepped(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -2285,6 +2745,20 @@ export function dkSimulateSpinningKongFrameStepped(
       DK.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return null;
   }
   for (let i = 0; i < MAX_HELPLESS_FRAMES; i++) {
     const prevX = x;
@@ -2298,6 +2772,19 @@ export function dkSimulateSpinningKongFrameStepped(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -2307,6 +2794,19 @@ export function dkSimulateSpinningKongFrameStepped(
       DK.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_HEAVY,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return null;
@@ -2341,8 +2841,8 @@ export function dkRecoveryOutcomesFrameStepped(
       let vx = jumpVx0;
       let vy = jumpVy0;
       let outcome: Outcome = null;
-      let died = false;
-      for (let frame = 0; frame < delay; frame++) {
+      let died = y0 < DEATH_Y;
+      for (let frame = 0; !died && frame < delay; frame++) {
         const prevX = x;
         const prevY = y;
         vy = applyGravity(vy, DK.GRAVITY, DK.TVEL_BASE);
@@ -2354,6 +2854,19 @@ export function dkRecoveryOutcomesFrameStepped(
         );
         x += vx;
         y += vy;
+        if (prevY < 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_HEAVY,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
         outcome = outcomeThisFrame(
           prevX,
           prevY,
@@ -2363,6 +2876,19 @@ export function dkRecoveryOutcomesFrameStepped(
           DK.CLIFFCATCH_Y,
         );
         if (outcome) break;
+        if (prevY >= 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_HEAVY,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
         if (y < DEATH_Y) {
           died = true;
           break;
@@ -2410,6 +2936,12 @@ const FOX = {
   MAX_ACTIVATION_DELAY_FRAMES: 90,
 };
 
+// FTFOX_FIREFOX_BOUND_ANGLE = 20 deg (ftfox.h, ftfoxspecialhi.c:241-268):
+// when Firefox collides with a wall or ceiling within 20 deg of tangent
+// (dot(normal, vel) / |vel| >= cos(110 deg)), lbCommonCheckAdjustSim2D
+// redirects velocity along the surface tangent while preserving speed.
+const FOX_SLIDE_ANGLE_COS = Math.cos((110.0 * Math.PI) / 180);
+
 function foxSimulateHold(
   x0: number,
   y0: number,
@@ -2429,6 +2961,19 @@ function foxSimulateHold(
     vx = applyFriction(vx, FOX.AIR_FRICTION);
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -2438,25 +2983,58 @@ function foxSimulateHold(
       FOX.CLIFFCATCH_Y,
     );
     if (outcome) return { outcome, x, y, vx };
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return { outcome: "died", x, y, vx };
   }
   return { outcome: null, x, y, vx };
 }
 
 function foxSimulateDash(x0: number, y0: number, angle: number): Outcome {
-  let vx = Math.cos(angle) * FOX.FIREFOX_VEL;
-  let vy = Math.sin(angle) * FOX.FIREFOX_VEL;
+  let dashAngle = angle;
+  let vx = Math.cos(dashAngle) * FOX.FIREFOX_VEL;
+  let vy = Math.sin(dashAngle) * FOX.FIREFOX_VEL;
   let x = x0;
   let y = y0;
   for (let frame = 0; frame < FOX.TRAVEL_TIME; frame++) {
     const prevX = x;
     const prevY = y;
     if (frame >= FOX.DECELERATE_DELAY) {
-      vx -= FOX.DECELERATE_VEL * Math.cos(angle);
-      vy -= FOX.DECELERATE_VEL * Math.sin(angle);
+      vx -= FOX.DECELERATE_VEL * Math.cos(dashAngle);
+      vy -= FOX.DECELERATE_VEL * Math.sin(dashAngle);
     }
     x += vx;
     y += vy;
+    let collided = false;
+    let collNx = 0;
+    let collNy = 0;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        collided = true;
+        x = coll.x;
+        y = coll.y;
+        collNx = coll.nx;
+        collNy = coll.ny;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -2466,6 +3044,37 @@ function foxSimulateDash(x0: number, y0: number, angle: number): Outcome {
       FOX.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        collided = true;
+        x = coll.x;
+        y = coll.y;
+        collNx = coll.nx;
+        collNy = coll.ny;
+      }
+    }
+    if (collided) {
+      const speed = Math.hypot(vx, vy);
+      if (speed > 1e-6) {
+        // lbCommonSim2D(normal, vel) in src/lb/lbcommon.c divides by
+        // (|vel| + |normal|) = speed + 1 rather than |vel| * |normal|.
+        const similarity = (collNx * vx + collNy * vy) / (speed + 1.0);
+        if (similarity <= 0 && similarity >= FOX_SLIDE_ANGLE_COS) {
+          const orientation = collNx * vy - collNy * vx < 0 ? -1 : 1;
+          const mag = speed * orientation;
+          vx = -collNy * mag;
+          vy = collNx * mag;
+          dashAngle = Math.atan2(vy, vx);
+        }
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   for (let i = 0; i < MAX_HELPLESS_FRAMES; i++) {
@@ -2476,6 +3085,19 @@ function foxSimulateDash(x0: number, y0: number, angle: number): Outcome {
     vx = applyFriction(vx, FOX.AIR_FRICTION);
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -2485,6 +3107,19 @@ function foxSimulateDash(x0: number, y0: number, angle: number): Outcome {
       FOX.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return null;
@@ -2565,6 +3200,19 @@ function foxRecoveryOutcomes(
         );
         x += vx;
         y += vy;
+        if (prevY < 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_MEDIUM,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
         const outcome = outcomeThisFrame(
           prevX,
           prevY,
@@ -2578,6 +3226,19 @@ function foxRecoveryOutcomes(
           if (outcome === "stage" || outcome === "both") reachedStage = true;
           activated = true;
           break;
+        }
+        if (prevY >= 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            HULL_MEDIUM,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
         }
         if (y < DEATH_Y) {
           died = true;
@@ -2610,47 +3271,45 @@ interface NoUpBAttr {
   jumpHeightBase: number;
   jumpaerialHeight: number;
   jumpaerialVelX: number;
+  hull: DreamLandEcbHull;
   /** Set only for Yoshi (root-motion double jump) - see YOSHI_DOUBLE_JUMP_DY_CURVE below. */
   doubleJumpDyCurve?: readonly number[];
 }
 
 /**
- * Yoshi's double-jump vertical motion, one entry per real physics frame after activation: the Y
- * POSITION DELTA (not vy - see below for why that distinction matters), extracted from the
- * single cleanest/longest real replay trace found in the "nue replays" corpus
- * (260828205834-nue-Kurabba-60.rmgr, port 1, 93 consecutive JumpAerialF/B frames). Index 0 is the
- * delta from activation-frame (vy reset to 0) to frame 1; cross-checked against dozens of other
- * real Yoshi double-jump instances in the corpus and reproduces identically wherever the
- * actionFrameCounter timing lines up.
+ * Yoshi's double-jump vertical motion, 70 frames, decoded directly from
+ * `1827_FTYoshiAnimJumpAerialB.c` (`dFTYoshiAnimJumpAerialB_joint1` TransN
+ * `FT_ANIM_TRAY` cubic Hermite track, `src/sys/objanim.c` `nGCAnimKindCubic`,
+ * `src/ft/ftanim.c` value scale `1/4`, rate scale `1/32`, and
+ * `247_YoshiMain.c` `size = 1.1`).
  *
- * WHY POSITION DELTA, NOT vy: the reported vy is NOT integrated into Y every frame during this
- * move - real replay data shows stretches where Y is frozen for several consecutive frames while
- * vy is reported as an unchanged nonzero value and X keeps moving normally (the joint's authored
- * translation curve is itself coarsely keyframed, so the derived "velocity" is stale between
- * keyframe updates). Treating vy as an ordinary velocity to integrate (`y += vy`) would be wrong
- * here; replaying the literal observed Y delta per frame is what the real game actually produced.
+ * Each entry is the per-frame world-space `dy` delta for frames 1..70 of the
+ * animation (`7 + 11 + 34 + 18 = 70` frames). Previously this table had been
+ * scraped from a single real replay, which inadvertently included three 8-frame
+ * `0.0` hitlag stretches from Yoshi's double-jump super armor absorbing hits
+ * (24 extra frozen-Y frames that pushed Yoshi horizontally underneath Dream
+ * Land's ceiling). Decoding directly from the decomp removes those 24 bogus
+ * zeros and matches real unhit replay frames to <= 0.0005 units across the
+ * entire jump.
  *
- * Horizontal (vx) is NOT part of this curve - Yoshi's double jump only overrides Y; X still goes
- * through the completely ordinary clampAirVelX. vy IS reset to 0.0 at activation (frame 0 of the
- * real trace always reads vy=0.000 regardless of incoming vy), but vx is NOT reset - it continues
- * evolving from whatever it already was.
+ * Horizontal (`vx`) is NOT part of this curve -- Yoshi's double jump only
+ * overrides Y; X still evolves via ordinary `clampAirVelX`. `vy` resets to 0
+ * at activation, while `vx` carries over unchanged.
  */
 const YOSHI_DOUBLE_JUMP_DY_CURVE: readonly number[] = [
-  -24.441, -20.998, -17.444, -13.777, -9.999, -6.109, -2.107, 8.214, 20.103,
-  30.752, 40.159, 48.326, 55.253, 60.939, 65.384, 68.589, 0.0, 0.0, 0.0, 0.0,
-  0.0, 0.0, 0.0, 0.0, 70.553, 71.277, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-  70.975, 70.412, 69.755, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 69.004,
-  68.159, 67.22, 66.187, 65.061, 63.84, 62.526, 61.118, 59.616, 58.02, 56.33,
-  54.546, 52.668, 50.697, 48.631, 46.472, 44.218, 41.871, 39.43, 36.895, 34.266,
-  31.543, 28.726, 25.816, 22.811, 19.713, 16.52, 13.234, 9.854, 6.38, 2.812,
-  -0.943, -4.74, -8.41, -11.955, -15.373, -18.666, -21.832, -24.872, -27.786,
-  -30.575, -33.237, -35.773, -38.183, -40.467, -42.625, -44.657,
+  -24.4409, -20.9982, -17.4437, -13.7773, -9.999, -6.1089, -2.107, 8.2143,
+  20.1032, 30.7515, 40.1593, 48.3264, 55.253, 60.9389, 65.3843, 68.589, 70.5532,
+  71.2768, 70.9747, 70.4116, 69.7546, 69.0036, 68.1588, 67.2201, 66.1874,
+  65.0609, 63.8404, 62.5261, 61.1179, 59.6157, 58.0197, 56.3298, 54.5459,
+  52.6682, 50.6966, 48.631, 46.4716, 44.2183, 41.871, 39.4299, 36.8949, 34.2659,
+  31.5431, 28.7264, 25.8158, 22.8112, 19.7128, 16.5205, 13.2342, 9.8541, 6.3801,
+  2.8121, -0.9434, -4.7399, -8.4104, -11.9549, -15.3733, -18.6656, -21.8319,
+  -24.8722, -27.7865, -30.5747, -33.2368, -35.7729, -38.183, -40.467, -42.625,
+  -44.6569, -46.5628, -48.3427,
 ];
 
 /** The curve's implied vy at the point it ends, used as the starting vy for ordinary
- * applyGravity-driven freefall once the recorded window runs out (by that point the trajectory
- * is already deep into a smooth, monotonically-more-negative descent, so handing off to normal
- * gravity is a safe approximation of the animation blending into a plain Fall state). */
+ * applyGravity-driven freefall once the 70-frame animation transitions into FallAerial. */
 const YOSHI_DOUBLE_JUMP_FINAL_VY =
   YOSHI_DOUBLE_JUMP_DY_CURVE[YOSHI_DOUBLE_JUMP_DY_CURVE.length - 1]!;
 
@@ -2665,6 +3324,7 @@ const YOSHI_ATTR: NoUpBAttr = {
   jumpHeightBase: 27.5,
   jumpaerialHeight: 1.2,
   jumpaerialVelX: 0.4,
+  hull: HULL_YOSHI,
   doubleJumpDyCurve: YOSHI_DOUBLE_JUMP_DY_CURVE,
 };
 
@@ -2699,6 +3359,7 @@ const JIGGLYPUFF_ATTR: NoUpBAttr = {
   jumpHeightBase: 20.0,
   jumpaerialHeight: 0.7,
   jumpaerialVelX: 0.35,
+  hull: HULL_PUFFBALL,
 };
 
 function noUpBSimulateFreefall(
@@ -2725,6 +3386,19 @@ function noUpBSimulateFreefall(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attr.hull,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -2734,6 +3408,19 @@ function noUpBSimulateFreefall(
       attr.cliffcatchY,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attr.hull,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return null;
@@ -2741,13 +3428,16 @@ function noUpBSimulateFreefall(
 
 /** Replays YOSHI_DOUBLE_JUMP_DY_CURVE for Y while X follows ordinary clampAirVelX drift, then
  * hands off to normal freefall once the curve is exhausted. Only meaningful for Yoshi (attr.
- * doubleJumpDyCurve set). */
+ * doubleJumpDyCurve set). When `clearCeilingFirst` is true, holds neutral stick while below the
+ * underside ceiling outside `±1972` so Yoshi rises cleanly past the roof corner before drifting
+ * inward toward the ledge/stage. */
 function simulateYoshiDoubleJump(
   x0: number,
   y0: number,
   vx0: number,
   targetLr: 1 | -1,
   attr: NoUpBAttr,
+  clearCeilingFirst: boolean = false,
 ): Outcome {
   const curve = attr.doubleJumpDyCurve!;
   let x = x0;
@@ -2756,14 +3446,33 @@ function simulateYoshiDoubleJump(
   for (const dy of curve) {
     const prevX = x;
     const prevY = y;
-    vx = clampAirVelX(
-      vx,
-      targetLr * STICK_TOWARD,
-      attr.airAccel,
-      attr.airSpeedMaxX,
-    );
+    const holdNeutral =
+      clearCeilingFirst &&
+      y <= attr.hull.ceilY &&
+      Math.abs(x) > DREAM_LAND_HULL_BOTTOM_HALF_X;
+    vx = holdNeutral
+      ? applyFriction(vx, 0.4)
+      : clampAirVelX(
+          vx,
+          targetLr * STICK_TOWARD,
+          attr.airAccel,
+          attr.airSpeedMaxX,
+        );
     x += vx;
     y += dy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attr.hull,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -2773,6 +3482,19 @@ function simulateYoshiDoubleJump(
       attr.cliffcatchY,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attr.hull,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return noUpBSimulateFreefall(
@@ -2800,13 +3522,17 @@ function noUpBRecoveryOutcomes(
     const outcomes: Outcome[] = [];
     if (jumpsRemaining === 1 && attr.doubleJumpDyCurve) {
       // Root-motion double jump (Yoshi): vy resets to 0 at activation and is then replayed from
-      // the empirically-extracted curve; vx is NOT reset. Also try NOT using the jump at all
+      // the decomp-decoded curve; vx is NOT reset. Also try NOT using the jump at all
       // (plain freefall from the current vx/vy) -- the curve's first several frames actually
       // sink DOWN before climbing (an animation wind-up dip), so for an entry already falling
       // at/near terminal velocity with height/drift room to spare, spending the jump can be
-      // strictly worse than just drifting straight to the stage. Since the jump hasn't been used
-      // yet, not pressing it is always a legal alternative strategy, not a hypothetical.
-      outcomes.push(simulateYoshiDoubleJump(x, y, vx, targetLr, attr));
+      // strictly worse than just drifting straight to the stage. When starting below Dream Land's
+      // underside ceiling outside ±1972, also try rising straight up past the ceiling height
+      // before drifting inward so immediate inward drift doesn't bonk into the flat roof.
+      outcomes.push(simulateYoshiDoubleJump(x, y, vx, targetLr, attr, false));
+      if (y <= attr.hull.ceilY && Math.abs(x) > DREAM_LAND_HULL_BOTTOM_HALF_X) {
+        outcomes.push(simulateYoshiDoubleJump(x, y, vx, targetLr, attr, true));
+      }
       outcomes.push(noUpBSimulateFreefall(x, y, vx, vy, attr, targetLr));
     } else {
       let vx0 = vx;
@@ -2968,6 +3694,19 @@ function falconSimulateDiveAndBeyond(
         : 0;
     x += specialVelX + transNZ;
     y += FALCON_DIVE_DY[t]!;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -2977,6 +3716,19 @@ function falconSimulateDiveAndBeyond(
       attrs.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
 
@@ -2999,6 +3751,19 @@ function falconSimulateDiveAndBeyond(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -3008,6 +3773,19 @@ function falconSimulateDiveAndBeyond(
       attrs.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return null;
@@ -3078,6 +3856,19 @@ function falconFreefall(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -3087,6 +3878,19 @@ function falconFreefall(
       attrs.CLIFFCATCH_Y,
     );
     if (outcome) return { outcome, died: false, end: { x, y, vx, vy } };
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y)
       return { outcome: null, died: true, end: { x, y, vx, vy } };
   }
@@ -3100,6 +3904,7 @@ function falconDelayThenDive(
   start: FalconState,
   targetLr: 1 | -1,
   attrs: typeof FALCON,
+  driftLr: 1 | -1 = targetLr,
 ): { ledge: boolean; stage: boolean } {
   let ledge = false;
   let stage = false;
@@ -3116,12 +3921,25 @@ function falconDelayThenDive(
     vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
     vx = clampAirVelX(
       vx,
-      targetLr * STICK_TOWARD,
+      driftLr * STICK_TOWARD,
       attrs.AIR_ACCEL,
       attrs.AIR_SPEED_MAX_X,
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const fallOutcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -3134,6 +3952,19 @@ function falconDelayThenDive(
       if (fallOutcome === "ledge" || fallOutcome === "both") ledge = true;
       if (fallOutcome === "stage" || fallOutcome === "both") stage = true;
       break;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
     }
     if (y < DEATH_Y) break;
   }
@@ -3176,8 +4007,34 @@ function falconSimulatePunch(
     }
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (checkLandsOnMainFloor(prevX, prevY, x, y)) {
       return { landed: true, died: false, end: { x, y, vx, vy } };
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_MEDIUM,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
     }
     if (y < DEATH_Y)
       return { landed: false, died: true, end: { x, y, vx, vy } };
@@ -3216,6 +4073,26 @@ function falconRecoveryOutcomes(
     // (a) Fall, then Falcon Dive.
     record(falconDelayThenDive(afterJump, targetLr, attrs));
     if (reachedLedge && reachedStage) break;
+
+    // When starting below Dream Land's underside ceiling, also allow jumping/drifting
+    // outward around the corner (-targetLr) before turning around with Falcon Dive
+    // inward (targetLr).
+    if (y0 <= HULL_MEDIUM.ceilY && !(reachedLedge && reachedStage)) {
+      const clearLr: 1 | -1 = targetLr === 1 ? -1 : 1;
+      const clearStart: FalconState =
+        jumpsRemaining === 1
+          ? {
+              x: x0,
+              y: y0,
+              vx: clearLr * STICK_TOWARD * attrs.JUMPAERIAL_VEL_X,
+              vy:
+                (80 * attrs.JUMP_HEIGHT_MUL + attrs.JUMP_HEIGHT_BASE) *
+                attrs.JUMPAERIAL_HEIGHT,
+            }
+          : { x: x0, y: y0, vx: vx0, vy: vy0 };
+      record(falconDelayThenDive(clearStart, targetLr, attrs, clearLr));
+      if (reachedLedge && reachedStage) break;
+    }
 
     // (b) Aerial Falcon Punch (0 deg or +30 deg upward, available at both j=1 and j=0 --
     // `ftcaptainspecialn.c` has no jump requirement) -> fall, then Falcon Dive.
@@ -3358,6 +4235,19 @@ function kirbySimulateFinalCutterAndBeyond(
     );
     x += vx;
     y += dy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -3367,6 +4257,19 @@ function kirbySimulateFinalCutterAndBeyond(
       KIRBY.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
 
@@ -3386,6 +4289,19 @@ function kirbySimulateFinalCutterAndBeyond(
     );
     x += vx;
     y += KIRBY_FINAL_CUTTER_FALL_VY;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -3395,6 +4311,19 @@ function kirbySimulateFinalCutterAndBeyond(
       KIRBY.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return null;
@@ -3425,6 +4354,19 @@ function kirbySimulateFreefall(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -3434,6 +4376,19 @@ function kirbySimulateFreefall(
       KIRBY.CLIFFCATCH_Y,
     );
     if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     if (y < DEATH_Y) return null;
   }
   return null;
@@ -3477,6 +4432,19 @@ function kirbyDelayThenFinalCutter(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -3488,6 +4456,19 @@ function kirbyDelayThenFinalCutter(
     if (outcome) {
       record(outcome);
       return;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
     }
     if (y < DEATH_Y) return;
   }
@@ -3551,6 +4532,19 @@ function kirbySearchDirection(
     );
     x += vx;
     y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
     const outcome = outcomeThisFrame(
       prevX,
       prevY,
@@ -3562,6 +4556,19 @@ function kirbySearchDirection(
     if (outcome) {
       record(outcome);
       break;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_PUFFBALL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
     }
     if (y < DEATH_Y) break;
   }
@@ -3863,7 +4870,7 @@ function classifyImpl(
     case CHAR_YOSHI_JP:
       // Yoshi's second jump is root-motion driven (ftPhysicsGetAirVelTransN), not the
       // closed-form jump formula every other character uses - jumpsRemaining === 1 is modeled
-      // via an empirically-extracted position-delta curve instead (YOSHI_DOUBLE_JUMP_DY_CURVE),
+      // via the decomp-decoded 70-frame animation curve instead (YOSHI_DOUBLE_JUMP_DY_CURVE),
       // see noUpBRecoveryOutcomes. The real gate is the ACTION STATE, not the jump count: refuse
       // to classify while still inside the root-motion ramp itself (actionStateId at
       // JumpAerialF/JumpAerialB, 0x018/0x019), regardless of jumpsRemaining, since the recorded

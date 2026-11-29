@@ -547,8 +547,17 @@ describe("facing direction", () => {
       "not-implemented",
     );
 
-    expect(classify(CHAR_SAMUS, -2500, -1000, 0, -10, 0, 0, 1)).toBe("dead");
-    expect(classify(CHAR_SAMUS, -2500, -1000, 0, -10, 0, 0, -1)).toBe("dead");
+    // Beside the cliff wall (-2500, -1000): wall-riding with Screw Attack reaches the ledge
+    // when facing toward the stage, and becomes not-implemented when facing away.
+    expect(classify(CHAR_SAMUS, -2500, -1000, 0, -10, 0, 0, 1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_SAMUS, -2500, -1000, 0, -10, 0, 0, -1)).toBe(
+      "not-implemented",
+    );
+
+    expect(classify(CHAR_SAMUS, -6500, -2500, 0, -10, 0, 0, 1)).toBe("dead");
+    expect(classify(CHAR_SAMUS, -6500, -2500, 0, -10, 0, 0, -1)).toBe("dead");
   });
 
   it("DK: facing away becomes not-implemented unless already dead", () => {
@@ -559,10 +568,19 @@ describe("facing direction", () => {
       "not-implemented",
     );
 
+    // Beside the cliff wall (-2500, -1000): wall-riding with Spinning Kong reaches the ledge
+    // when facing toward the stage, and becomes not-implemented when facing away.
     expect(classify(CHAR_DONKEY_KONG, -2500, -1000, 0, -10, 0, 0, 1)).toBe(
-      "dead",
+      "dead-if-ledge-occupied",
     );
     expect(classify(CHAR_DONKEY_KONG, -2500, -1000, 0, -10, 0, 0, -1)).toBe(
+      "not-implemented",
+    );
+
+    expect(classify(CHAR_DONKEY_KONG, -6500, -2500, 0, -10, 0, 0, 1)).toBe(
+      "dead",
+    );
+    expect(classify(CHAR_DONKEY_KONG, -6500, -2500, 0, -10, 0, 0, -1)).toBe(
       "dead",
     );
   });
@@ -1237,5 +1255,75 @@ describe("Committed SpecialAirHi gating across all characters", () => {
     // Yoshi 0x0df (Egg Throw) and Jigglypuff 0x0e9 (Sing) are not recovery Up-Bs.
     expect(classify(0x06, 3200, 0, 0, 0, 1, 0x0df, -1)).not.toBeNull();
     expect(classify(0x0a, 3200, 0, 0, 0, 1, 0x0e9, -1)).not.toBeNull();
+  });
+});
+
+describe("Dream Land underside ECB collision across characters", () => {
+  const CHAR_FOX = 0x01;
+  const CHAR_DONKEY_KONG = 0x02;
+  const CHAR_SAMUS = 0x03;
+  const CHAR_LINK = 0x05;
+  const CHAR_YOSHI = 0x06;
+  const CHAR_FALCON_JP = 0x28;
+  const FALL_STATE = 0x1a;
+
+  it("DK: cliff wall-riding with Spinning Kong reaches ledge instead of passing through the wall", () => {
+    // Real replay position beside Dream Land's left cliff slope where wall-free simulation
+    // drifted inside the solid landmass and falsely reported "dead".
+    expect(
+      classify(CHAR_DONKEY_KONG, -2976, -1157, 30, -20, 0, FALL_STATE, 1),
+    ).toBe("dead-if-ledge-occupied");
+
+    // Deep under center stage: flat underside ceiling prevents passing straight up through stage.
+    expect(classify(CHAR_DONKEY_KONG, 0, -1800, 0, 0, 0, FALL_STATE, 1)).toBe(
+      "dead",
+    );
+  });
+
+  it("Yoshi: cliff wall-riding and decomp-decoded 70-frame double jump clear the underside corner", () => {
+    // Wall-riding up the left cliff slope during freefall: without cliff-wall collision,
+    // inward horizontal drift carries Yoshi inside Dream Land's solid landmass instead of
+    // keeping him outside the wall where cliffcatch grabs the ledge.
+    expect(classify(CHAR_YOSHI, -2550, -500, 44, 30, 0, FALL_STATE, 1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+
+    // Yoshi (0x06) below and outside the left underside ceiling corner at (-2730, -1905),
+    // v=(19, -58), j=1, Fall: double jump clears the roof and reaches stage.
+    expect(classify(CHAR_YOSHI, -2730, -1905, 19, -58, 1, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+
+    // Directly under center stage ceiling without double jump: blocked by solid underside.
+    expect(classify(CHAR_YOSHI, 0, -1600, 0, 40, 0, FALL_STATE, 1)).toBe(
+      "dead",
+    );
+  });
+
+  it("Link and Samus: cliff wall-riding reaches ledge below Dream Land's diagonal", () => {
+    expect(classify(CHAR_LINK, 2293, -1420, -31, -64, 0, FALL_STATE, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_SAMUS, 2212, -1114, -20, -20, 0, FALL_STATE, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+  });
+
+  it("Fox: solid underside blocks straight-up Firefox through the stage body while allowing shallow wall/ceiling slides", () => {
+    // Deep under center stage: straight-up Firefox is blocked by the ceiling (-1072 - 400).
+    expect(classify(CHAR_FOX, 0, -2500, 0, 0, 0, FALL_STATE, 1)).toBe("dead");
+
+    // Near the right cliff slope: Firefox slides around the wall to reach the stage.
+    expect(classify(CHAR_FOX, 2300, -1500, 0, -20, 0, FALL_STATE, -1)).toBe(
+      "reaches-stage",
+    );
+  });
+
+  it("Captain Falcon: jumping outward around Dream Land's underside overhang before Falcon Dive reaches stage", () => {
+    // Captain Falcon (JP, 0x28) below the right underside corner at (2032, -1884),
+    // v=(3, -60), j=1, Fall: jumps outward past the lip, then dives inward onto stage.
+    expect(
+      classify(CHAR_FALCON_JP, 2032, -1884, 3, -60, 1, FALL_STATE, -1),
+    ).toBe("reaches-stage");
   });
 });
