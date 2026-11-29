@@ -185,6 +185,16 @@ const HULL_LUIGI = buildDreamLandEcbHull({
   center: 250,
   width: 150,
 }); // Luigi (221_LuigiMain.c)
+const HULL_NESS = buildDreamLandEcbHull({
+  top: 250,
+  center: 140,
+  width: 115,
+}); // Ness (239_NessMain.c)
+const HULL_NESS_PKT1 = buildDreamLandEcbHull({
+  top: 100,
+  center: 0,
+  width: 100,
+}); // PK Thunder 1 head projectile (239_NessMain.c:91, map_coll bottom=-100)
 
 function dreamLandEcbHalfWidthAtY(y: number, hull: DreamLandEcbHull): number {
   const pts = hull.rightVertices;
@@ -5971,6 +5981,2931 @@ function marioRecoveryOutcomes(
 }
 
 // ---------------------------------------------------------------------------
+// Ness (US 0x0b / JP 0x25): root-motion JumpAerialF/B + PK Thunder 1 -> 2
+// ---------------------------------------------------------------------------
+// Every physics constant comes directly from ssb-decomp-re (`239_NessMain.c`,
+// `ftness.h`, `ftnessspecialhi.c`, `ftcommonjumpaerial.c`, `wpnesspkthunder.c`,
+// `wpvars.h`, `1676_FTNessAnimJumpAerialF.c`, `1677_FTNessAnimJumpAerialB.c`).
+// All recovery physics attributes are identical between US and JP except
+// `FTNESS_PKTHUNDER_END_DELAY` (30 US / 20 JP frames after a missed PKT1
+// despawns before `SpecialAirHiEnd`).
+const NESS = {
+  GRAVITY: 2.7,
+  TVEL_BASE: 55.0,
+  AIR_ACCEL: 0.04,
+  AIR_SPEED_MAX_X: 28.0,
+  AIR_FRICTION: 0.4,
+  CLIFFCATCH_X: 280.0,
+  CLIFFCATCH_Y: 420.0,
+  JUMPAERIAL_VEL_X: 0.35,
+  PKT_START_FRAMES: 23,
+  PKT_GRAVITY_DELAY: 25,
+  PKT_GRAVITY: 0.5,
+  PKT_JIBAKU_DELAY: 30,
+  PKT_END_DELAY_US: 30,
+  PKT_END_DELAY_JP: 20,
+  PKT_COLLIDE_X: 250.0,
+  PKT_COLLIDE_Y: 370.0,
+  PKT_CENTER_OFFSET_Y: 150.0,
+  PKT_SPAWN_OFFSET_Y: 236.25, // joint 12 (head): (150 + 75) * size(1.05)
+  PKT1_VEL: 60.0,
+  PKT1_LIFETIME: 160, // `WPPKTHUNDER_LIFETIME` (`wpvars.h:58`)
+  PKT1_ANGLE_STEP: (6.0 * Math.PI) / 180.0,
+  PKT1_ANGLE_SMALL: (45.0 * Math.PI) / 180.0,
+  PKT1_ANGLE_DIV: 7.5,
+  PKT2_VEL: 200.0,
+  PKT2_DECEL: 43.0 / 7.0,
+  PKT2_FRAMES: 28,
+  PKT2_HALT_ANGLE: (155.0 * Math.PI) / 180.0,
+  PKT2_REBOUND_VEL_MAG: 0.5,
+  PKT2_END_FRAMES: 30,
+  PKT2_BOUND_FRAMES: 28,
+  PKT2_FALLSPECIAL_DRIFT: 0.6,
+  PKT2_MAX_TRAVEL: 3110.0, // sum_{k=1..28} (200 - k * 43/7) = 3108
+} as const;
+
+const NESS_MAX_DELAY_FRAMES = 180;
+const NESS_FAST_DELAY_STEP = 4;
+const NESS_MAX_PRE_JUMP_DELAY = 120;
+const NESS_FAST_PRE_JUMP_STEP = 10;
+
+// Dream Land pass-through platforms (`stageGeometry.ts`) for PKT1 descending
+// floor collision (`wpMapProcAllCheckCollEnd` -> `mpProcessCheckTestFloorCollisionAdjNew`).
+const DREAM_LAND_PKT1_PLATFORMS: readonly {
+  readonly leftX: number;
+  readonly rightX: number;
+  readonly y: number;
+}[] = [
+  { leftX: -1841, rightX: -951, y: 904 },
+  { leftX: 951, rightX: 1892, y: 907 },
+  { leftX: -570, rightX: 570, y: 1542 },
+];
+
+/**
+ * Exact discrete minimum chord-length lower bound `NESS_SCHUR_MIN_DIST_SQ[h]`
+ * for `h <= 60` (`h * 6 deg <= 360 deg`) and exact global minimum vertical
+ * displacement `NESS_PKT1_MIN_DY[h]` over ALL legal `|dphi_i| <= 6 deg/f` PKT1
+ * steering sequences starting at heading `+90 deg`.
+ *
+ * Elementary proof of the chord-length lower bound for ALL `1 <= h <= 60`
+ * (covering both `h <= 30` and `31 <= h <= 60`, beyond classical Schur's `<= pi`
+ * hypothesis):
+ *   Let `P_h = sum_{j=1..h} v * (cos(phi_j), sin(phi_j))` be any sequence with
+ *   unwrapped headings satisfying `|phi_{j+1} - phi_j| <= alpha = 6 deg`, and
+ *   let `m = (h + 1) / 2`. Define the midpoint heading `phi_bar = phi_m` (odd `h`)
+ *   or `phi_bar = (phi_{h/2} + phi_{h/2+1}) / 2` (even `h`). By the triangle
+ *   inequality, `|phi_j - phi_bar| <= |j - m| * alpha <= ((h - 1) / 2) * alpha < pi`
+ *   for every `j = 1..h` whenever `h * alpha <= 2*pi` (`h <= 60`, max `177 deg`).
+ *   Since `cos` is even and strictly decreasing on `[0, pi]`, projecting `P_h`
+ *   onto the unit vector `(cos(phi_bar), sin(phi_bar))` gives:
+ *     `||P_h|| >= sum_{j=1..h} v * cos(phi_j - phi_bar)`
+ *              `>= sum_{j=1..h} v * cos((j - m) * alpha)`
+ *              `= v * sin(h * alpha / 2) / sin(alpha / 2) = ||P_h^{arc}||`.
+ *   Equality holds for the constant `+-6 deg/f` circular arc. Subtracting 1.0
+ *   absorbs IEEE-754 rounding.
+ *
+ * Also precomputes `NESS_PKT1_CEIL_MIN_DY[i]` and `NESS_PKT1_CEIL_MAX_DX[i]`
+ * (`i = 1..15`) for mathematically sound flat-ceiling survival pruning.
+ */
+const NESS_SCHUR_MIN_DIST_SQ = new Float64Array(61);
+const NESS_PKT1_MIN_DY = new Float64Array(NESS.PKT1_LIFETIME + 1);
+const NESS_PKT1_CEIL_MIN_DY = new Float64Array(16);
+const NESS_PKT1_CEIL_MAX_DX = new Float64Array(16);
+{
+  let px = 0.0;
+  let py = 0.0;
+  let phi = Math.PI / 2.0;
+  for (let h = 1; h <= 60; h++) {
+    phi += NESS.PKT1_ANGLE_STEP;
+    px += Math.cos(phi) * NESS.PKT1_VEL;
+    py += Math.sin(phi) * NESS.PKT1_VEL;
+    const d = Math.max(0.0, Math.hypot(px, py) - 1.0);
+    NESS_SCHUR_MIN_DIST_SQ[h] = d * d;
+    if (h <= 30) {
+      NESS_PKT1_MIN_DY[h] = py - 1.0;
+    }
+    if (h <= 15) {
+      NESS_PKT1_CEIL_MIN_DY[h] = py - 1.0;
+      NESS_PKT1_CEIL_MAX_DX[h] = Math.abs(px) + 1.0;
+    }
+  }
+  for (let h = 31; h <= NESS.PKT1_LIFETIME; h++) {
+    NESS_PKT1_MIN_DY[h] = NESS_PKT1_MIN_DY[30]! - (h - 30) * NESS.PKT1_VEL;
+  }
+}
+
+// Exact collision-free Jibaku step speeds, cumulative distances, and remaining
+// travel distance for frames `k = 0..28`, plus exact max post-Jibaku rise
+// across `SpecialAirHiEnd` (30f) + `FallSpecial` from vertical launch (+90 deg).
+const NESS_PKT2_SPEED = new Float64Array(NESS.PKT2_FRAMES + 1);
+const NESS_PKT2_DIST = new Float64Array(NESS.PKT2_FRAMES + 1);
+const NESS_PKT2_REM_TRAVEL = new Float64Array(NESS.PKT2_FRAMES + 1);
+{
+  NESS_PKT2_SPEED[0] = NESS.PKT2_VEL;
+  NESS_PKT2_DIST[0] = 0.0;
+  let spd = NESS.PKT2_VEL;
+  let dist = 0.0;
+  for (let k = 1; k <= NESS.PKT2_FRAMES; k++) {
+    spd -= NESS.PKT2_DECEL;
+    dist += spd;
+    NESS_PKT2_SPEED[k] = spd;
+    NESS_PKT2_DIST[k] = dist;
+  }
+  for (let k = 0; k <= NESS.PKT2_FRAMES; k++) {
+    NESS_PKT2_REM_TRAVEL[k] = dist - NESS_PKT2_DIST[k]!;
+  }
+}
+
+const NESS_PKT2_MAX_POST_RISE = (() => {
+  let vy = NESS_PKT2_SPEED[NESS.PKT2_FRAMES]!; // 28.0
+  let dy = 0.0;
+  let peak = 0.0;
+  for (let e = 0; e < NESS.PKT2_END_FRAMES; e++) {
+    vy = applyGravity(vy, NESS.PKT_GRAVITY, NESS.TVEL_BASE);
+    dy += vy;
+    if (dy > peak) peak = dy;
+  }
+  while (vy > 0.0) {
+    vy = applyGravity(vy, NESS.GRAVITY, NESS.TVEL_BASE);
+    dy += vy;
+    if (dy > peak) peak = dy;
+  }
+  return Math.ceil(peak) + 5.0; // 638.0 (exact 632.5 + safety margin)
+})();
+
+const NESS_PKT2_HALT_COS = Math.cos(NESS.PKT2_HALT_ANGLE); // ~ -0.906308
+const NESS_PKT2_HALT_COS_ABS = -NESS_PKT2_HALT_COS; // ~ +0.906308
+const NESS_UB_MAX_BISECT_DEPTH = 6; // 1 deg / 64 = 0.015625 deg (<= 0.85 u spread)
+
+// Exact 4 corner angles of Ness's PKT1 self-hit box `[-250, 250] x [-370, 370]`,
+// plus the corresponding offset `(-r*cos, -r*sin)` of each box corner relative
+// to `(cx, cy)` when evaluating the convex-polygon gate over an angle cell.
+const NESS_SELF_HIT_CORNERS: readonly {
+  readonly rad: number;
+  readonly dx: number;
+  readonly dy: number;
+}[] = [
+  {
+    rad: Math.atan2(NESS.PKT_COLLIDE_Y, NESS.PKT_COLLIDE_X),
+    dx: -NESS.PKT_COLLIDE_X,
+    dy: -NESS.PKT_COLLIDE_Y,
+  },
+  {
+    rad: Math.atan2(NESS.PKT_COLLIDE_Y, -NESS.PKT_COLLIDE_X),
+    dx: NESS.PKT_COLLIDE_X,
+    dy: -NESS.PKT_COLLIDE_Y,
+  },
+  {
+    rad: Math.atan2(-NESS.PKT_COLLIDE_Y, -NESS.PKT_COLLIDE_X),
+    dx: NESS.PKT_COLLIDE_X,
+    dy: NESS.PKT_COLLIDE_Y,
+  },
+  {
+    rad: Math.atan2(-NESS.PKT_COLLIDE_Y, NESS.PKT_COLLIDE_X),
+    dx: -NESS.PKT_COLLIDE_X,
+    dy: NESS.PKT_COLLIDE_Y,
+  },
+];
+
+function nessSelfHitRMax(cos: number, sin: number): number {
+  const rx =
+    Math.abs(cos) > 1e-6 ? NESS.PKT_COLLIDE_X / Math.abs(cos) : Infinity;
+  const ry =
+    Math.abs(sin) > 1e-6 ? NESS.PKT_COLLIDE_Y / Math.abs(sin) : Infinity;
+  return Math.min(rx, ry);
+}
+
+interface NessUbEndpoint {
+  readonly rad: number;
+  readonly cos: number;
+  readonly sin: number;
+  readonly rMax: number;
+  readonly jibakuEndDx: number;
+  readonly jibakuEndDy: number;
+  readonly jibakuEndMinDx: number;
+  readonly jibakuEndMaxDx: number;
+  readonly endVy: number;
+  readonly peakDyThroughFall: number;
+}
+
+const NESS_UB_ENDPOINTS: readonly NessUbEndpoint[] = Array.from(
+  { length: 361 },
+  (_, i) => {
+    const rad = ((i - 180) * Math.PI) / 180.0;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const lr: 1 | -1 = cos >= 0 ? 1 : -1;
+    const jibakuAngle = Math.atan2(sin, lr * cos);
+    let vx = Math.cos(jibakuAngle) * NESS.PKT2_VEL * lr;
+    let vy = Math.sin(jibakuAngle) * NESS.PKT2_VEL;
+    let dx = 0.0;
+    let dy = 0.0;
+    let minDx = 0.0;
+    let maxDx = 0.0;
+    let peakDy = 0.0;
+    for (let k = 0; k < NESS.PKT2_FRAMES; k++) {
+      const prevVx = vx;
+      const prevVy = vy;
+      vx -= NESS.PKT2_DECEL * Math.cos(jibakuAngle) * lr;
+      vy -= NESS.PKT2_DECEL * Math.sin(jibakuAngle);
+      if (Math.abs(vx) > Math.abs(prevVx)) vx = prevVx;
+      if (Math.abs(vy) > Math.abs(prevVy)) vy = prevVy;
+      dx += vx;
+      dy += vy;
+      if (dx < minDx) minDx = dx;
+      if (dx > maxDx) maxDx = dx;
+      if (dy > peakDy) peakDy = dy;
+    }
+    for (let e = 0; e < NESS.PKT2_END_FRAMES; e++) {
+      vy = applyGravity(vy, NESS.PKT_GRAVITY, NESS.TVEL_BASE);
+      if (Math.abs(vx) > NESS.AIR_SPEED_MAX_X) {
+        vx += vx >= 0 ? -1.0 : 1.0;
+        if (Math.abs(vx) < NESS.AIR_SPEED_MAX_X) {
+          vx = Math.sign(vx) * NESS.AIR_SPEED_MAX_X;
+        }
+      } else {
+        vx = applyFriction(vx, NESS.AIR_FRICTION);
+      }
+      dx += vx;
+      dy += vy;
+      if (dx < minDx) minDx = dx;
+      if (dx > maxDx) maxDx = dx;
+      if (dy > peakDy) peakDy = dy;
+    }
+    const jibakuEndDx = dx;
+    const jibakuEndDy = dy;
+    const endVy = vy;
+    let dyToTvel = 0.0;
+    let fvy = vy;
+    while (fvy > -NESS.TVEL_BASE) {
+      fvy = applyGravity(fvy, NESS.GRAVITY, NESS.TVEL_BASE);
+      dyToTvel += fvy;
+      if (jibakuEndDy + dyToTvel > peakDy) peakDy = jibakuEndDy + dyToTvel;
+    }
+    return {
+      rad,
+      cos,
+      sin,
+      rMax: nessSelfHitRMax(cos, sin),
+      jibakuEndDx,
+      jibakuEndDy,
+      jibakuEndMinDx: minDx,
+      jibakuEndMaxDx: maxDx,
+      endVy,
+      peakDyThroughFall: peakDy,
+    };
+  },
+);
+
+/**
+ * 360 contiguous 1-degree launch-angle intervals `[t0, t1]` partitioning
+ * `[-pi, +pi]` for the conservative Tier 2A PKT2 interval branch-and-bound.
+ * Because `0, +-90, +-180 deg` are cell endpoints, `cos(theta)` and `sin(theta)`
+ * are strictly monotone on every cell, so every collision-free Jibaku + End +
+ * FallSpecial coordinate interval is exact from the two cell endpoints.
+ */
+const NESS_UB_CELLS: readonly {
+  readonly t0: number;
+  readonly t1: number;
+  readonly cos0: number;
+  readonly sin0: number;
+  readonly rMax0: number;
+  readonly cos1: number;
+  readonly sin1: number;
+  readonly rMax1: number;
+  readonly cornerRad: number;
+  readonly cornerDx: number;
+  readonly cornerDy: number;
+  readonly hasCorner: boolean;
+  readonly jibakuEndMinDx: number;
+  readonly jibakuEndMaxDx: number;
+  readonly jibakuEndMinX: number;
+  readonly jibakuEndMaxX: number;
+  readonly jibakuEndMaxY: number;
+  readonly peakDyThroughFall: number;
+  readonly maxSin: number;
+  readonly tToTvelMax: number;
+  readonly dyToTvelMax: number;
+}[] = Array.from({ length: 360 }, (_, i) => {
+  const a0 = NESS_UB_ENDPOINTS[i]!;
+  const a1 = NESS_UB_ENDPOINTS[i + 1]!;
+  const corner = NESS_SELF_HIT_CORNERS.find(
+    (c) => c.rad >= a0.rad && c.rad <= a1.rad,
+  );
+  const maxEndVy = Math.max(a0.endVy, a1.endVy);
+  let tToTvelMax = 0;
+  let dyToTvelMax = 0.0;
+  let fvy = maxEndVy;
+  while (fvy > -NESS.TVEL_BASE) {
+    fvy = applyGravity(fvy, NESS.GRAVITY, NESS.TVEL_BASE);
+    dyToTvelMax += fvy;
+    tToTvelMax++;
+  }
+  return {
+    t0: a0.rad,
+    t1: a1.rad,
+    cos0: a0.cos,
+    sin0: a0.sin,
+    rMax0: a0.rMax,
+    cos1: a1.cos,
+    sin1: a1.sin,
+    rMax1: a1.rMax,
+    cornerRad: corner ? corner.rad : 0.0,
+    cornerDx: corner ? corner.dx : 0.0,
+    cornerDy: corner ? corner.dy : 0.0,
+    hasCorner: corner !== undefined,
+    jibakuEndMinDx: Math.min(a0.jibakuEndMinDx, a1.jibakuEndMinDx),
+    jibakuEndMaxDx: Math.max(a0.jibakuEndMaxDx, a1.jibakuEndMaxDx),
+    jibakuEndMinX: Math.min(a0.jibakuEndDx, a1.jibakuEndDx),
+    jibakuEndMaxX: Math.max(a0.jibakuEndDx, a1.jibakuEndDx),
+    jibakuEndMaxY: Math.max(a0.jibakuEndDy, a1.jibakuEndDy),
+    peakDyThroughFall: Math.max(a0.peakDyThroughFall, a1.peakDyThroughFall),
+    maxSin: Math.max(a0.sin, a1.sin),
+    tToTvelMax,
+    dyToTvelMax,
+  };
+});
+
+const NESS_REACH_DY_MIN = -6000;
+const NESS_REACH_DY_MAX = 4000;
+const NESS_REACH_DY_STEP = 25;
+const NESS_REACH_DY_LEN =
+  Math.floor((NESS_REACH_DY_MAX - NESS_REACH_DY_MIN) / NESS_REACH_DY_STEP) + 1;
+
+/**
+ * Exact coupled open-air horizontal reach (`Jibaku + End + FallSpecial`) over
+ * ALL 360 continuous 1-degree angle cells as a function of required vertical
+ * climb `deltaY = targetY - yLaunch`. Monotonically non-increasing in `deltaY`;
+ * lookups round `deltaY` DOWN to the nearest 25-unit grid point so the returned
+ * bound is always a strict upper bound for every continuous angle `[-pi, +pi]`.
+ */
+const NESS_PKT2_OPEN_AIR_REACH_BY_DY = new Float64Array(NESS_REACH_DY_LEN);
+{
+  const fallSpecialCap = NESS.AIR_SPEED_MAX_X * NESS.PKT2_FALLSPECIAL_DRIFT;
+  for (let idx = 0; idx < NESS_REACH_DY_LEN; idx++) {
+    const dyReq = NESS_REACH_DY_MIN + idx * NESS_REACH_DY_STEP;
+    let best = 0.0;
+    for (let c = 0; c < NESS_UB_CELLS.length; c++) {
+      const cell = NESS_UB_CELLS[c]!;
+      if (cell.peakDyThroughFall < dyReq) continue;
+      const yAtTvel = cell.jibakuEndMaxY + cell.dyToTvelMax;
+      const remF =
+        yAtTvel >= dyReq
+          ? cell.tToTvelMax + Math.ceil((yAtTvel - dyReq) / NESS.TVEL_BASE) + 1
+          : cell.tToTvelMax + 1;
+      const reach =
+        Math.max(-cell.jibakuEndMinX, cell.jibakuEndMaxX) +
+        remF * fallSpecialCap +
+        5.0;
+      if (reach > best) best = reach;
+    }
+    NESS_PKT2_OPEN_AIR_REACH_BY_DY[idx] = best;
+  }
+}
+
+function nessMaxPkt2OpenAirHorizReach(
+  yLaunch: number,
+  targetY: number,
+): number {
+  const dyReq = targetY - yLaunch;
+  if (dyReq >= NESS_REACH_DY_MAX) return 0.0;
+  if (dyReq <= NESS_REACH_DY_MIN) {
+    const extraFrames = Math.ceil((NESS_REACH_DY_MIN - dyReq) / NESS.TVEL_BASE);
+    return (
+      NESS_PKT2_OPEN_AIR_REACH_BY_DY[0]! +
+      extraFrames * (NESS.AIR_SPEED_MAX_X * NESS.PKT2_FALLSPECIAL_DRIFT)
+    );
+  }
+  // Floor to lower dyReq bucket (monotonically larger reach -> strictly conservative).
+  const idx = Math.floor((dyReq - NESS_REACH_DY_MIN) / NESS_REACH_DY_STEP);
+  return NESS_PKT2_OPEN_AIR_REACH_BY_DY[idx]!;
+}
+
+/**
+ * Decoded `joint1` (`TransN`) per-frame vertical (`TRAY`) deltas scaled by
+ * `attr->size = 1.05` for `JumpAerialF` (`1676_FTNessAnimJumpAerialF.c`, 74
+ * steps `0->1`..`73->74`, preceded by 1 zero-delta entry frame `k = 0`).
+ * Peaks at +1,510.74 on step 61 and exits into `FallAerial` at `vy = -26.0812`.
+ */
+const NESS_DJ_F_DY: readonly number[] = [
+  10.6425, 11.7281, 12.6364, 13.3672, 13.9207, 14.2969, 14.4957, 15.1414,
+  16.4008, 17.7332, 19.1383, 20.6163, 22.1672, 23.7909, 25.4875, 27.2569,
+  29.0992, 31.0144, 33.0024, 35.0632, 37.1969, 39.4034, 41.6828, 44.0351,
+  46.4602, 48.9582, 51.529, 54.1726, 54.2166, 51.6498, 49.1392, 46.6846,
+  44.2862, 41.944, 39.6579, 37.4279, 35.2541, 33.1364, 31.0748, 29.0694,
+  27.1202, 25.227, 23.3901, 21.6092, 19.8845, 18.2159, 16.6035, 15.0472,
+  13.5471, 12.1031, 10.7152, 9.3835, 8.1079, 6.8884, 5.7251, 4.618, 3.5669,
+  2.5721, 1.6333, 0.7507, 0.0518, -0.9008, -2.4532, -4.6055, -7.3577, -10.7097,
+  -14.6615, -19.2133, -21.6932, -21.9188, -22.4703, -23.348, -24.5516, -26.0812,
+];
+
+/**
+ * Decoded `joint1` (`TransN`) per-frame forward (`TRAZ`) deltas scaled by
+ * `attr->size = 1.05` for `JumpAerialF` (`1676_FTNessAnimJumpAerialF.c`).
+ * Added to `jumpaerial.vel_x` with sign `fp->lr` by `ftNessJumpAerialProcPhysics`.
+ */
+const NESS_DJ_F_DZ: readonly number[] = [
+  2.1189, 5.7187, 8.4599, 10.3423, 11.3661, 11.5313, 10.8377, 10.1406, 10.1498,
+  10.3652, 10.7866, 11.4141, 12.2478, 13.2875, 14.5334, 14.379, 12.7475,
+  11.2068, 9.7568, 8.3976, 7.1292, 5.9515, 4.8645, 3.8684, 2.963, 2.1483,
+  1.4244, 0.7913, 0.2489, -0.2027, -0.5636, -0.8337, -1.013, -1.1016, -1.2217,
+  -1.4362, -1.6542, -1.8757, -2.1006, -2.3291, -2.5609, -2.7963, -3.0351,
+  -3.2774, -3.5232, -3.7724, -4.0252, -4.2813, -4.541, -4.8041, -5.0708,
+  -5.3408, -5.6144, -5.8914, -6.1719, -6.4559, -6.7433, -7.0342, -7.3286,
+  -7.6265, -8.3642, -9.382, -10.1639, -10.7097, -11.0195, -11.0933, -10.9311,
+  -10.5328, -9.8986, -9.0283, -7.922, -6.5797, -5.0014, -3.187,
+];
+
+/**
+ * Decoded `joint1` (`TransN`) per-frame vertical (`TRAY`) deltas scaled by
+ * `attr->size = 1.05` for `JumpAerialB` (`1677_FTNessAnimJumpAerialB.c`).
+ * Peaks at +1,486.54 on step 60 and exits into `FallAerial` at `vy = -23.6906`.
+ */
+const NESS_DJ_B_DY: readonly number[] = [
+  -0.472, 1.1734, 2.7652, 4.3035, 5.7883, 7.2196, 8.5973, 9.9215, 11.1922,
+  12.4094, 13.5731, 14.6832, 15.7398, 16.7429, 18.9345, 22.2288, 25.3408,
+  28.2706, 31.0181, 33.5833, 35.9663, 38.167, 40.1854, 42.0215, 43.6754, 45.147,
+  46.4364, 46.7075, 46.1608, 45.7322, 45.4219, 45.2297, 45.1557, 45.1998,
+  45.3622, 45.6428, 46.0415, 46.5584, 45.1357, 41.7776, 38.5438, 35.4343,
+  32.4491, 29.5883, 26.8517, 24.2395, 21.7516, 19.3881, 17.1488, 15.0339,
+  13.0433, 11.1771, 9.4351, 7.8175, 6.3242, 4.9552, 3.7106, 2.5902, 1.5942,
+  0.7225, -1.0926, -3.6612, -5.8206, -7.571, -8.9122, -9.8443, -10.3672,
+  -10.481, -13.2356, -18.0094, -21.4418, -23.5328, -24.2824, -23.6906,
+];
+
+/**
+ * Decoded `joint1` (`TransN`) per-frame forward (`TRAZ`) deltas scaled by
+ * `attr->size = 1.05` for `JumpAerialB` (`1677_FTNessAnimJumpAerialB.c`).
+ */
+const NESS_DJ_B_DZ: readonly number[] = [
+  5.0025, 4.3866, 3.4907, 2.3148, 0.859, -0.8768, -2.8926, -5.1882, -7.7639,
+  -10.6195, -15.9947, -22.4816, -27.1367, -29.9602, -30.9519, -30.1119,
+  -27.4402, -22.9367, -16.6016, -8.4346, -1.5725, 2.4013, 5.8316, 8.7184,
+  11.0615, 12.8612, 14.1172, 14.8297, 14.9987, 14.624, 13.7059, 12.2441,
+  10.2388, 7.69, 5.9182, 5.3115, 4.7432, 4.2134, 3.7221, 3.2693, 2.8549, 2.4789,
+  2.1415, 1.8425, 1.582, 1.3599, 1.1763, 1.0312, 0.9245, 0.8563, 0.8266, 0.8353,
+  0.8825, 0.9682, 1.0923, 1.2549, 1.4559, 1.6954, 1.9734, 2.2899, 2.7156,
+  3.1624, 3.5152, 3.7741, 3.9389, 4.0098, 3.9867, 3.8696, 3.6586, 3.3535,
+  2.9545, 2.4615, 1.8746, 1.1937,
+];
+
+/**
+ * Fast-pass PKT1 steering templates `[straight0, turn1, straight2]` used only
+ * in Tier 1 to quickly construct a `reaches-stage` witness (never used alone to
+ * emit `dead` or `dead-if-ledge-occupied`).
+ */
+const NESS_PKT1_FAST_TEMPLATES: readonly (readonly [number, number, number])[] =
+  [
+    [0, 32, 0],
+    [0, 36, 0],
+    [0, 38, 2],
+    [0, 38, 4],
+    [0, 38, 6],
+    [0, 38, 8],
+    [0, 38, 11],
+    [0, 36, 13],
+    [0, 36, 15],
+    [0, 34, 17],
+    [0, 30, 14],
+    [4, 34, 8],
+  ];
+
+const NESS_PKT1_FAST_SECONDARY: readonly (readonly [number, number, number])[] =
+  [
+    [0, 36, 0],
+    [0, 38, 6],
+    [0, 38, 11],
+    [0, 36, 15],
+    [4, 34, 8],
+  ];
+
+/**
+ * Dense physically-legal PKT1 steering grid (`s0 in {0, 6}`, `t1 in {26, 30,
+ * 34, 38, 42}`, `s2 in {0, 6, 12, 18, 24}`) evaluated with no angle/frame
+ * deduplication in Tier 2B whenever Tier 1A+1B did not prove `reaches-stage`
+ * and Tier 2A did not prove `dead` or `dead-if-ledge-occupied`.
+ * Soundness of `dead` and `dead-if-ledge-occupied` never depends on this grid
+ * (only on Tier 2A's exact upper bound).
+ */
+const NESS_PKT1_DENSE_TEMPLATES: readonly (readonly [
+  number,
+  number,
+  number,
+])[] = (() => {
+  const out: (readonly [number, number, number])[] = [];
+  for (const s0 of [0, 6]) {
+    for (let t1 = 26; t1 <= 42; t1 += 4) {
+      for (let s2 = 0; s2 <= 24; s2 += 6) {
+        out.push([s0, t1, s2]);
+      }
+    }
+  }
+  return out;
+})();
+
+// Reused scratch buffers for Ness's deterministic Start + Hold trajectory
+// covering the full `WPPKTHUNDER_LIFETIME = 160` frames.
+const nessHoldX = new Float64Array(
+  NESS.PKT_START_FRAMES + NESS.PKT1_LIFETIME + 2,
+);
+const nessHoldY = new Float64Array(
+  NESS.PKT_START_FRAMES + NESS.PKT1_LIFETIME + 2,
+);
+const nessHoldVx = new Float64Array(
+  NESS.PKT_START_FRAMES + NESS.PKT1_LIFETIME + 2,
+);
+const nessHoldVy = new Float64Array(
+  NESS.PKT_START_FRAMES + NESS.PKT1_LIFETIME + 2,
+);
+
+function nessStepAirVx(vx: number, stickX: number): number {
+  if (Math.abs(vx) > NESS.AIR_SPEED_MAX_X) {
+    vx += vx >= 0 ? -1.0 : 1.0;
+    if (Math.abs(vx) < NESS.AIR_SPEED_MAX_X) {
+      vx = Math.sign(vx) * NESS.AIR_SPEED_MAX_X;
+    }
+    return vx;
+  }
+  return clampAirVelXStickRange(
+    vx,
+    stickX,
+    NESS.AIR_ACCEL,
+    NESS.AIR_SPEED_MAX_X,
+    NESS.AIR_FRICTION,
+  );
+}
+
+function nessStepFrictionOnlyVx(vx: number): number {
+  if (Math.abs(vx) > NESS.AIR_SPEED_MAX_X) {
+    vx += vx >= 0 ? -1.0 : 1.0;
+    if (Math.abs(vx) < NESS.AIR_SPEED_MAX_X) {
+      vx = Math.sign(vx) * NESS.AIR_SPEED_MAX_X;
+    }
+    return vx;
+  }
+  return applyFriction(vx, NESS.AIR_FRICTION);
+}
+
+/**
+ * Checks whether PK Thunder 1's head (`map_coll = { top: 100, center: 0,
+ * bottom: -100, width: 100 }`, `239_NessMain.c:91`) collides with Dream Land's
+ * main floor, pass-through platforms (descending), cliff walls (including the
+ * `0 <= y < 100` diamond lip beside the cliff), or underside ceiling
+ * (`wpNessPKThunderHeadProcMap` -> `wpMapTestAllCheckCollEnd`).
+ */
+function nessPkt1HitsDreamLand(
+  prevX: number,
+  prevY: number,
+  px: number,
+  py: number,
+): boolean {
+  // Descending across Dream Land's main floor (`bottom = -100` -> plane `y = 100`).
+  if (prevY >= 100.0 && py < 100.0) {
+    const t = (100.0 - prevY) / (py - prevY);
+    const crossX = prevX + t * (px - prevX);
+    if (Math.abs(crossX) <= LEDGE_R_X) return true;
+  }
+  // Descending across Dream Land's three pass-through platforms (`bottom = -100`).
+  if (py < prevY) {
+    for (let i = 0; i < DREAM_LAND_PKT1_PLATFORMS.length; i++) {
+      const plat = DREAM_LAND_PKT1_PLATFORMS[i]!;
+      const planeY = plat.y + 100.0;
+      if (prevY >= planeY && py < planeY) {
+        const t = (planeY - prevY) / (py - prevY);
+        const crossX = prevX + t * (px - prevX);
+        if (crossX >= plat.leftX && crossX <= plat.rightX) return true;
+      }
+    }
+  }
+  // Lower diamond vertices extend down to `py - 100` when `0 <= py < 100`,
+  // intersecting the stage floor/lip over `|x| <= LEDGE_R_X + (100 - py)`.
+  if (py >= 0.0 && py < 100.0 && Math.abs(px) < LEDGE_R_X + (100.0 - py)) {
+    return true;
+  }
+  if (py < 0.0 || prevY < 0.0) {
+    if (isInsideDreamLandEcbHull(px, py, HULL_NESS_PKT1)) return true;
+    if (
+      resolveDreamLandUndersideCollision(prevX, prevY, px, py, HULL_NESS_PKT1)
+        .collided
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Sound necessary condition for PKT1 to survive launch under Dream Land's flat
+ * underside ceiling (`y = -1072`, PKT1 top `+100` -> ceiling plane `-1172`).
+ * On frames `i = 1..15`, every legal `|dphi| <= 6 deg/f` sequence satisfies
+ * `py(i) >= spawnY + NESS_PKT1_CEIL_MIN_DY[i]` and
+ * `|px(i) - spawnX| <= NESS_PKT1_CEIL_MAX_DX[i]`.
+ */
+function nessPkt1GuaranteedHitsFlatCeiling(
+  spawnX: number,
+  spawnY: number,
+): boolean {
+  if (spawnY > HULL_NESS_PKT1.ceilY) {
+    // Only consider spawns strictly below the ceiling (above it, PKT1 is not underneath).
+    return false;
+  }
+  for (let i = 1; i <= 15; i++) {
+    const minPy = spawnY + NESS_PKT1_CEIL_MIN_DY[i]!;
+    if (minPy > HULL_NESS_PKT1.ceilY) {
+      const maxAbsX = Math.abs(spawnX) + NESS_PKT1_CEIL_MAX_DX[i]!;
+      if (maxAbsX < DREAM_LAND_HULL_BOTTOM_HALF_X) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function nessSimulateFallSpecial(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  targetLr: 1 | -1,
+  currentLr: 1 | -1,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+): void {
+  const cap = NESS.AIR_SPEED_MAX_X * NESS.PKT2_FALLSPECIAL_DRIFT; // 16.8
+  let x = x0;
+  let y = y0;
+  let vx = clampMagnitude(vx0, cap);
+  let vy = vy0;
+  if (vy <= 0) {
+    if (y < -NESS.CLIFFCATCH_Y) return;
+    const remFrames = Math.ceil(
+      (y + NESS.CLIFFCATCH_Y) / Math.max(-vy, NESS.GRAVITY),
+    );
+    if (Math.abs(x) - remFrames * cap > LEDGE_R_X + NESS.CLIFFCATCH_X) {
+      return;
+    }
+  }
+  for (let f = 0; f < MAX_HELPLESS_FRAMES; f++) {
+    if (vy <= 0 && y < -NESS.CLIFFCATCH_Y) return;
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, NESS.GRAVITY, NESS.TVEL_BASE);
+    vx = clampAirVelXStickRange(
+      vx,
+      targetLr * STICK_TOWARD,
+      NESS.AIR_ACCEL,
+      cap,
+      NESS.AIR_FRICTION,
+    );
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      NESS.CLIFFCATCH_X,
+      NESS.CLIFFCATCH_Y,
+    );
+    if (outcome) {
+      record(outcome, facingTowardStage(x, currentLr));
+      return;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return;
+  }
+}
+
+function nessSimulateSpecialAirHiEnd(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  targetLr: 1 | -1,
+  currentLr: 1 | -1,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+): void {
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let e = 0; e < NESS.PKT2_END_FRAMES; e++) {
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, NESS.PKT_GRAVITY, NESS.TVEL_BASE);
+    vx = nessStepFrictionOnlyVx(vx);
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      NESS.CLIFFCATCH_X,
+      NESS.CLIFFCATCH_Y,
+    );
+    if (outcome) {
+      record(outcome, facingTowardStage(x, currentLr));
+      return;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return;
+  }
+
+  nessSimulateFallSpecial(x, y, vx, vy, targetLr, currentLr, record);
+}
+
+function nessSimulateFreefall(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  targetLr: 1 | -1,
+  facingDirection: 1 | -1,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+): void {
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let i = 0; i < MAX_HELPLESS_FRAMES; i++) {
+    if (vy <= 0 && y < -NESS.CLIFFCATCH_Y) return;
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, NESS.GRAVITY, NESS.TVEL_BASE);
+    vx = nessStepAirVx(vx, targetLr * STICK_TOWARD);
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      NESS.CLIFFCATCH_X,
+      NESS.CLIFFCATCH_Y,
+    );
+    if (outcome) {
+      record(outcome, facingTowardStage(x, facingDirection));
+      return;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return;
+  }
+}
+
+/**
+ * Simulates PK Thunder 2 (`SpecialAirHiJibaku`, `0x0ec`, 28 frames) ->
+ * `SpecialAirHiEnd` (`0x0ea`, 30 frames) -> `FallSpecial` (`0x3a`), including
+ * exact wall-slide (`ftNessSpecialHiCollideWallPhysics`, `ftnessspecialhi.c:472-501`),
+ * >155 deg `SpecialAirHiBound` (`0x0eb`, 28 frames), and exact post-Jibaku /
+ * post-Bound facing direction (`fp->lr`) for ledge-grab checks.
+ */
+function nessSimulatePkt2(
+  x0: number,
+  y0: number,
+  launchAngle: number,
+  targetLr: 1 | -1,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+): void {
+  const cosA = Math.cos(launchAngle);
+  const sinA = Math.sin(launchAngle);
+  const lr: 1 | -1 = cosA >= 0 ? 1 : -1;
+  let jibakuAngle = Math.atan2(sinA, lr * cosA);
+  let vx = Math.cos(jibakuAngle) * NESS.PKT2_VEL * lr;
+  let vy = Math.sin(jibakuAngle) * NESS.PKT2_VEL;
+  let x = x0;
+  let y = y0;
+
+  for (let k = 0; k < NESS.PKT2_FRAMES; k++) {
+    const prevX = x;
+    const prevY = y;
+    const prevVx = vx;
+    const prevVy = vy;
+    vx -= NESS.PKT2_DECEL * Math.cos(jibakuAngle) * lr;
+    vy -= NESS.PKT2_DECEL * Math.sin(jibakuAngle);
+    if (Math.abs(vx) > Math.abs(prevVx)) vx = prevVx;
+    if (Math.abs(vy) > Math.abs(prevVy)) vy = prevVy;
+    x += vx;
+    y += vy;
+
+    let hitColl: UndersideCollisionResult | null = null;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+        hitColl = coll;
+      }
+    }
+
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      NESS.CLIFFCATCH_X,
+      NESS.CLIFFCATCH_Y,
+    );
+    if (outcome) {
+      record(outcome, facingTowardStage(x, lr));
+      return;
+    }
+
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+        hitColl = coll;
+      }
+    }
+
+    if (hitColl !== null) {
+      const spd = Math.hypot(vx, vy);
+      if (spd > 1e-6) {
+        const dotN = (vx * hitColl.nx + vy * hitColl.ny) / spd;
+        const angleDiff = Math.acos(Math.max(-1, Math.min(1, dotN)));
+        if (angleDiff > NESS.PKT2_HALT_ANGLE) {
+          // `ftNessSpecialAirHiJibakuBoundSetStatus` (`ftnessspecialhi.c:825-841`):
+          // reflect velocity across hit normal, scale by 0.5, clamp |vx| <= 28,
+          // and set `fp->lr = (vel_air.x < 0) ? +1 : -1` (faces the struck wall).
+          const vn = vx * hitColl.nx + vy * hitColl.ny;
+          vx = clampMagnitude(
+            (vx - 2.0 * vn * hitColl.nx) * NESS.PKT2_REBOUND_VEL_MAG,
+            NESS.AIR_SPEED_MAX_X,
+          );
+          vy = (vy - 2.0 * vn * hitColl.ny) * NESS.PKT2_REBOUND_VEL_MAG;
+          const boundLr: 1 | -1 = vx < 0.0 ? 1 : -1;
+          for (let b = 0; b < NESS.PKT2_BOUND_FRAMES; b++) {
+            const bPrevX = x;
+            const bPrevY = y;
+            vy = applyGravity(vy, NESS.GRAVITY, NESS.TVEL_BASE);
+            vx = nessStepFrictionOnlyVx(vx);
+            x += vx;
+            y += vy;
+            if (bPrevY < 0) {
+              const bColl = resolveDreamLandUndersideCollision(
+                bPrevX,
+                bPrevY,
+                x,
+                y,
+                HULL_NESS,
+              );
+              if (bColl.collided) {
+                x = bColl.x;
+                y = bColl.y;
+              }
+            }
+            const bOutcome = outcomeThisFrame(
+              bPrevX,
+              bPrevY,
+              x,
+              y,
+              NESS.CLIFFCATCH_X,
+              NESS.CLIFFCATCH_Y,
+            );
+            if (bOutcome) {
+              record(bOutcome, facingTowardStage(x, boundLr));
+              return;
+            }
+            if (bPrevY >= 0) {
+              const bColl = resolveDreamLandUndersideCollision(
+                bPrevX,
+                bPrevY,
+                x,
+                y,
+                HULL_NESS,
+              );
+              if (bColl.collided) {
+                x = bColl.x;
+                y = bColl.y;
+              }
+            }
+            if (y < DEATH_Y) return;
+          }
+          nessSimulateFallSpecial(x, y, vx, vy, targetLr, boundLr, record);
+          return;
+        }
+        if (hitColl.kind === "wall") {
+          // Exact `ftNessSpecialHiCollideWallPhysics` (`ftnessspecialhi.c:472-501`).
+          const twoPi = 2.0 * Math.PI;
+          const halfPi = Math.PI / 2.0;
+          let angleOld = lr === 1 ? jibakuAngle : Math.PI - jibakuAngle;
+          if (angleOld > twoPi) angleOld -= twoPi;
+          let angleNew = Math.atan2(hitColl.ny, hitColl.nx);
+          if (angleNew > twoPi) angleNew -= twoPi;
+          if (hitColl.nx < 0) {
+            angleNew =
+              angleOld + Math.PI < angleNew
+                ? angleNew + halfPi
+                : angleNew - halfPi;
+          } else {
+            angleNew =
+              angleNew + Math.PI < angleOld
+                ? angleNew + halfPi
+                : angleNew - halfPi;
+          }
+          const rot = angleNew - jibakuAngle * lr;
+          const cr = Math.cos(rot);
+          const sr = Math.sin(rot);
+          const nvx = vx * cr - vy * sr;
+          const nvy = vx * sr + vy * cr;
+          vx = nvx;
+          vy = nvy;
+          jibakuAngle = Math.atan2(vy, vx * lr);
+        }
+      }
+    }
+    if (y < DEATH_Y) return;
+  }
+
+  nessSimulateSpecialAirHiEnd(x, y, vx, vy, targetLr, lr, record);
+}
+
+/**
+ * Fills `nessHoldX/Y/Vx/Vy` for `Start` (23f) + `Hold` (up to `WPPKTHUNDER_LIFETIME = 160`f),
+ * records any direct Start/Hold stage/ledge contact, and returns the last alive step `maxK`.
+ */
+function nessPopulateHoldTrajectory(
+  x0: number,
+  y0: number,
+  vx0: number,
+  facingDirection: 1 | -1,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+  isDone: () => boolean,
+): number {
+  const maxSteps = NESS.PKT_START_FRAMES + NESS.PKT1_LIFETIME;
+  let x = x0;
+  let y = y0;
+  let vx = vx0 / 2.0;
+  let vy = 0.0;
+  let gravDelay = NESS.PKT_GRAVITY_DELAY;
+  let maxK = 0;
+
+  nessHoldX[0] = x;
+  nessHoldY[0] = y;
+  nessHoldVx[0] = vx;
+  nessHoldVy[0] = vy;
+  for (let k = 1; k <= maxSteps; k++) {
+    const prevX = x;
+    const prevY = y;
+    if (gravDelay > 0) {
+      gravDelay--;
+    } else {
+      vy = applyGravity(vy, NESS.PKT_GRAVITY, NESS.TVEL_BASE);
+    }
+    vx = nessStepFrictionOnlyVx(vx);
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      NESS.CLIFFCATCH_X,
+      NESS.CLIFFCATCH_Y,
+    );
+    if (outcome) {
+      record(outcome, facingTowardStage(x, facingDirection));
+      if (isDone()) return k;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) break;
+    nessHoldX[k] = x;
+    nessHoldY[k] = y;
+    nessHoldVx[k] = vx;
+    nessHoldVy[k] = vy;
+    maxK = k;
+  }
+  return maxK;
+}
+
+/**
+ * Evaluates a missed-PKT1 exit (`SpecialAirHiHold` waits `max(pkjibaku_delay,
+ * hitFrame + endDelay)` frames, then `SpecialAirHiEnd` (30f) -> `FallSpecial`).
+ */
+function nessSimulateMissedPkt1(
+  maxK: number,
+  hitH: number,
+  endDelay: number,
+  targetLr: 1 | -1,
+  facingDirection: 1 | -1,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+): void {
+  const endHoldH = Math.max(NESS.PKT_JIBAKU_DELAY, hitH + endDelay);
+  const k = NESS.PKT_START_FRAMES + endHoldH;
+  if (k > maxK) return;
+  nessSimulateSpecialAirHiEnd(
+    nessHoldX[k]!,
+    nessHoldY[k]!,
+    nessHoldVx[k]!,
+    nessHoldVy[k]!,
+    targetLr,
+    facingDirection,
+    record,
+  );
+}
+
+type NessSearchMode = "fast" | "fast-fine" | "dense" | "upper-bound";
+
+/**
+ * Constructive PKT1 -> PKT2 simulation using physically legal 6 deg/f stick
+ * steering templates (`fast` / `fast-fine` for Tier 1 quick witness, `dense`
+ * with both loop orientations and no angle/frame deduplication for Tier 2B).
+ */
+function nessSimulatePkt1Constructive(
+  x0: number,
+  y0: number,
+  vx0: number,
+  targetLr: 1 | -1,
+  facingDirection: 1 | -1,
+  endDelay: number,
+  mode: "fast" | "fast-fine" | "dense",
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+  isDone: () => boolean,
+  isLedgeReached: () => boolean,
+): void {
+  if (isDone()) return;
+  const stageOnly = isLedgeReached();
+  const targetY = stageOnly ? 0.0 : -NESS.CLIFFCATCH_Y;
+  const targetX = stageOnly ? LEDGE_R_X : LEDGE_R_X + NESS.CLIFFCATCH_X;
+  const safeTargetX = Math.max(targetX, HULL_NESS.maxHalfX + 5.0);
+  if (y0 + NESS.PKT2_MAX_TRAVEL + NESS_PKT2_MAX_POST_RISE < targetY) return;
+
+  const openAirMarginX = LEDGE_R_X + NESS.CLIFFCATCH_X + 50.0;
+  const vInit = Math.abs(vx0) * 0.5;
+  const holdDecaySteps = Math.ceil(vInit / NESS.AIR_FRICTION);
+  const maxHoldDx = 0.5 * vInit * (holdDecaySteps + 1) + 2.0;
+  if (Math.abs(x0) - maxHoldDx > openAirMarginX) {
+    const maxReachInit = nessMaxPkt2OpenAirHorizReach(y0, targetY);
+    if (Math.abs(x0) - maxHoldDx - maxReachInit > safeTargetX) {
+      return;
+    }
+  }
+
+  const maxK = nessPopulateHoldTrajectory(
+    x0,
+    y0,
+    vx0,
+    facingDirection,
+    record,
+    isDone,
+  );
+  if (isDone()) return;
+
+  const minHitK = NESS.PKT_START_FRAMES + NESS.PKT_JIBAKU_DELAY;
+  if (maxK < minHitK) return;
+
+  const hitYMin = nessHoldY[minHitK]!;
+  if (hitYMin + NESS.PKT2_MAX_TRAVEL + NESS_PKT2_MAX_POST_RISE < targetY)
+    return;
+
+  const spawnX = nessHoldX[NESS.PKT_START_FRAMES]!;
+  const spawnY = nessHoldY[NESS.PKT_START_FRAMES]! + NESS.PKT_SPAWN_OFFSET_Y;
+  // Mathematically proven flat-ceiling death: skip all PKT1 steering templates
+  // (still evaluate missed-PKT1 exit into FallSpecial).
+  if (nessPkt1GuaranteedHitsFlatCeiling(spawnX, spawnY)) {
+    nessSimulateMissedPkt1(
+      maxK,
+      1,
+      endDelay,
+      targetLr,
+      facingDirection,
+      record,
+    );
+    return;
+  }
+  const nxLo = Math.min(nessHoldX[minHitK]!, nessHoldX[maxK]!);
+  const nxHi = Math.max(nessHoldX[minHitK]!, nessHoldX[maxK]!);
+  if (nxLo > openAirMarginX || nxHi < -openAirMarginX) {
+    const maxReachAll = nessMaxPkt2OpenAirHorizReach(hitYMin, targetY);
+    if (nxLo > openAirMarginX && nxLo - maxReachAll > safeTargetX) return;
+    if (nxHi < -openAirMarginX && nxHi + maxReachAll < -safeTargetX) return;
+  }
+
+  // If PKT1 crashes on frame 0 (e.g., spawned inside stage), Ness still gets
+  // missed-PKT1 `END_DELAY -> End -> FallSpecial`.
+  let sawMissedPkt1 = false;
+  const maxH = maxK - NESS.PKT_START_FRAMES;
+  const triedFastBuckets = mode === "fast" ? new Set<number>() : null;
+
+  const runTemplate = (
+    turnDir: 1 | -1,
+    s0: number,
+    t1: number,
+    s2: number,
+  ): void => {
+    if (isDone()) return;
+    let px = spawnX;
+    let py = spawnY;
+    if (nessPkt1HitsDreamLand(px, py, px, py)) {
+      if (!sawMissedPkt1) {
+        sawMissedPkt1 = true;
+        nessSimulateMissedPkt1(
+          maxK,
+          0,
+          endDelay,
+          targetLr,
+          facingDirection,
+          record,
+        );
+      }
+      return;
+    }
+    let phi = Math.PI / 2.0;
+    const phase1End = s0 + t1;
+    const phase2End = phase1End + s2;
+    const phase3End = phase2End + 20;
+    const loopMaxH = mode === "dense" ? Math.min(maxH, phase3End + 40) : maxH;
+
+    for (let h = 1; h <= loopMaxH; h++) {
+      const k = NESS.PKT_START_FRAMES + h;
+      const nx = nessHoldX[k]!;
+      const ny = nessHoldY[k]! + NESS.PKT_CENTER_OFFSET_Y;
+      let dphi: number;
+      if (h <= s0) {
+        dphi = 0.0;
+      } else if (h <= phase1End) {
+        dphi = turnDir * NESS.PKT1_ANGLE_STEP;
+      } else if (h <= phase2End) {
+        dphi = 0.0;
+      } else if (h <= phase3End) {
+        dphi = turnDir * NESS.PKT1_ANGLE_STEP;
+      } else {
+        const want = Math.atan2(ny - py, nx - px);
+        let diff = want - phi;
+        while (diff > Math.PI) diff -= 2.0 * Math.PI;
+        while (diff < -Math.PI) diff += 2.0 * Math.PI;
+        if (Math.abs(diff) >= NESS.PKT1_ANGLE_SMALL) {
+          dphi = diff > 0 ? NESS.PKT1_ANGLE_STEP : -NESS.PKT1_ANGLE_STEP;
+        } else {
+          dphi = diff / NESS.PKT1_ANGLE_DIV;
+        }
+      }
+      phi += dphi;
+      const prevPx = px;
+      const prevPy = py;
+      px += Math.cos(phi) * NESS.PKT1_VEL;
+      py += Math.sin(phi) * NESS.PKT1_VEL;
+
+      if (nessPkt1HitsDreamLand(prevPx, prevPy, px, py)) {
+        if (!sawMissedPkt1) {
+          sawMissedPkt1 = true;
+          nessSimulateMissedPkt1(
+            maxK,
+            h,
+            endDelay,
+            targetLr,
+            facingDirection,
+            record,
+          );
+        }
+        return;
+      }
+
+      if (
+        h >= NESS.PKT_JIBAKU_DELAY &&
+        Math.abs(nx - px) < NESS.PKT_COLLIDE_X &&
+        Math.abs(ny - py) < NESS.PKT_COLLIDE_Y
+      ) {
+        const launchAngle = Math.atan2(ny - py, nx - px);
+        if (triedFastBuckets !== null) {
+          const angBucket = Math.round((launchAngle * 180) / Math.PI / 6);
+          const kBucket = Math.floor(h / 4);
+          const key = (kBucket << 8) | (angBucket & 0xff);
+          if (triedFastBuckets.has(key)) return;
+          triedFastBuckets.add(key);
+        }
+        nessSimulatePkt2(
+          nessHoldX[k]!,
+          nessHoldY[k]!,
+          launchAngle,
+          targetLr,
+          record,
+        );
+        return;
+      }
+    }
+  };
+
+  const otherDir: 1 | -1 = targetLr === 1 ? -1 : 1;
+  if (mode !== "dense") {
+    for (let i = 0; i < NESS_PKT1_FAST_TEMPLATES.length; i++) {
+      const [s0, t1, s2] = NESS_PKT1_FAST_TEMPLATES[i]!;
+      runTemplate(targetLr, s0, t1, s2);
+      if (isDone()) return;
+    }
+    if (
+      mode === "fast-fine" ||
+      Math.abs(spawnX) < LEDGE_R_X + 600.0 ||
+      vx0 * targetLr > 20.0 ||
+      spawnY <= HULL_NESS.ceilY + 400.0
+    ) {
+      for (let i = 0; i < NESS_PKT1_FAST_SECONDARY.length; i++) {
+        const [s0, t1, s2] = NESS_PKT1_FAST_SECONDARY[i]!;
+        runTemplate(otherDir, s0, t1, s2);
+        if (isDone()) return;
+      }
+    }
+  } else {
+    const dirs: readonly (1 | -1)[] =
+      Math.abs(spawnX) <= LEDGE_R_X + 1200.0 ||
+      spawnY <= HULL_NESS.ceilY + 600.0
+        ? [targetLr, otherDir]
+        : [targetLr];
+    for (const dir of dirs) {
+      for (let i = 0; i < NESS_PKT1_DENSE_TEMPLATES.length; i++) {
+        const [s0, t1, s2] = NESS_PKT1_DENSE_TEMPLATES[i]!;
+        runTemplate(dir, s0, t1, s2);
+        if (isDone()) return;
+      }
+    }
+  }
+}
+
+function nessIntervalStepOutcomes(
+  pxMin: number,
+  pxMax: number,
+  pyMin: number,
+  pyMax: number,
+  xMin: number,
+  xMax: number,
+  yMin: number,
+  yMax: number,
+  needLedge: boolean,
+): { stage: boolean; ledge: boolean } {
+  const sxMin = pxMin < xMin ? pxMin : xMin;
+  const sxMax = pxMax > xMax ? pxMax : xMax;
+  const stage =
+    sxMax >= LEDGE_L_X &&
+    sxMin <= LEDGE_R_X &&
+    ((pyMax > 0.0 && yMax > 0.0) ||
+      (pyMax >= 0.0 && yMin <= 0.0 && yMin < pyMax));
+  if (stage) return { stage: true, ledge: true };
+  if (!needLedge) return { stage: false, ledge: false };
+  const ledge =
+    pyMax >= -NESS.CLIFFCATCH_Y &&
+    yMin <= -NESS.CLIFFCATCH_Y &&
+    yMin < pyMax &&
+    ((sxMax >= LEDGE_L_X - NESS.CLIFFCATCH_X &&
+      sxMin <= LEDGE_L_X + CORNER_WINDOW - NESS.CLIFFCATCH_X) ||
+      (sxMax >= LEDGE_R_X - CORNER_WINDOW + NESS.CLIFFCATCH_X &&
+        sxMin <= LEDGE_R_X + NESS.CLIFFCATCH_X));
+  return { stage: false, ledge };
+}
+
+/**
+ * Conservatively propagates an interval box `(x, y, vx, vy)` through
+ * `SpecialAirHiEnd` (optional) -> `FallSpecial` (or `Bound` -> `FallSpecial`),
+ * applying sound hull-collision widening whenever the box touches `HULL_NESS`.
+ */
+function nessIntervalPropagatePostJibaku(
+  xMin0: number,
+  xMax0: number,
+  yMin0: number,
+  yMax0: number,
+  vxMin0: number,
+  vxMax0: number,
+  vyMin0: number,
+  vyMax0: number,
+  phaseFrames: number,
+  phaseGravity: number,
+  needLedge: boolean,
+): { stage: boolean; ledge: boolean } {
+  let xMin = xMin0;
+  let xMax = xMax0;
+  let yMin = yMin0;
+  let yMax = yMax0;
+  let vxMin = vxMin0;
+  let vxMax = vxMax0;
+  let vyMin = vyMin0;
+  let vyMax = vyMax0;
+  let stage = false;
+  let ledge = false;
+
+  for (let e = 0; e < phaseFrames; e++) {
+    const pxMin = xMin;
+    const pxMax = xMax;
+    const pyMin = yMin;
+    const pyMax = yMax;
+    vyMin = applyGravity(vyMin, phaseGravity, NESS.TVEL_BASE);
+    vyMax = applyGravity(vyMax, phaseGravity, NESS.TVEL_BASE);
+    vxMin = nessStepFrictionOnlyVx(vxMin);
+    vxMax = nessStepFrictionOnlyVx(vxMax);
+    xMin += vxMin;
+    xMax += vxMax;
+    yMin += vyMin;
+    yMax += vyMax;
+    const sxMin = pxMin < xMin ? pxMin : xMin;
+    const sxMax = pxMax > xMax ? pxMax : xMax;
+    const syMin = pyMin < yMin ? pyMin : yMin;
+    const syMax = pyMax > yMax ? pyMax : yMax;
+    if (
+      syMin < 0.0 &&
+      syMax > HULL_NESS.ceilY &&
+      sxMin < HULL_NESS.maxHalfX &&
+      sxMax > -HULL_NESS.maxHalfX
+    ) {
+      if (xMax > 0.0) {
+        xMax = Math.max(xMax, HULL_NESS.maxHalfX + HULL_SURFACE_EPS);
+      }
+      if (xMin < 0.0) {
+        xMin = Math.min(xMin, -(HULL_NESS.maxHalfX + HULL_SURFACE_EPS));
+      }
+      if (syMin <= HULL_NESS.ceilY + 50.0) {
+        yMin = Math.min(yMin, HULL_NESS.ceilY - HULL_SURFACE_EPS);
+      }
+    }
+    const out = nessIntervalStepOutcomes(
+      pxMin,
+      pxMax,
+      pyMin,
+      pyMax,
+      xMin,
+      xMax,
+      yMin,
+      yMax,
+      needLedge && !ledge,
+    );
+    if (out.stage) return { stage: true, ledge: true };
+    if (out.ledge) ledge = true;
+    if (yMax < DEATH_Y) return { stage, ledge };
+  }
+
+  const cap = NESS.AIR_SPEED_MAX_X * NESS.PKT2_FALLSPECIAL_DRIFT;
+  const minTargetY = needLedge && !ledge ? -NESS.CLIFFCATCH_Y : 0.0;
+  for (let f = 0; f < MAX_HELPLESS_FRAMES; f++) {
+    if (vyMax <= 0.0 && yMax < minTargetY) break;
+    const pxMin = xMin;
+    const pxMax = xMax;
+    const pyMin = yMin;
+    const pyMax = yMax;
+    vyMin = applyGravity(vyMin, NESS.GRAVITY, NESS.TVEL_BASE);
+    vyMax = applyGravity(vyMax, NESS.GRAVITY, NESS.TVEL_BASE);
+    // Sound interval over ALL legal FallSpecial horizontal stick inputs in [-80, +80].
+    vxMin = clampAirVelXStickRange(
+      vxMin,
+      -STICK_TOWARD,
+      NESS.AIR_ACCEL,
+      cap,
+      NESS.AIR_FRICTION,
+    );
+    vxMax = clampAirVelXStickRange(
+      vxMax,
+      STICK_TOWARD,
+      NESS.AIR_ACCEL,
+      cap,
+      NESS.AIR_FRICTION,
+    );
+    xMin += vxMin;
+    xMax += vxMax;
+    yMin += vyMin;
+    yMax += vyMax;
+    const sxMin = pxMin < xMin ? pxMin : xMin;
+    const sxMax = pxMax > xMax ? pxMax : xMax;
+    const syMin = pyMin < yMin ? pyMin : yMin;
+    const syMax = pyMax > yMax ? pyMax : yMax;
+    if (
+      syMin < 0.0 &&
+      syMax > HULL_NESS.ceilY &&
+      sxMin < HULL_NESS.maxHalfX &&
+      sxMax > -HULL_NESS.maxHalfX
+    ) {
+      if (xMax > 0.0) {
+        xMax = Math.max(xMax, HULL_NESS.maxHalfX + HULL_SURFACE_EPS);
+      }
+      if (xMin < 0.0) {
+        xMin = Math.min(xMin, -(HULL_NESS.maxHalfX + HULL_SURFACE_EPS));
+      }
+      if (syMin <= HULL_NESS.ceilY + 50.0) {
+        yMin = Math.min(yMin, HULL_NESS.ceilY - HULL_SURFACE_EPS);
+      }
+    }
+    const out = nessIntervalStepOutcomes(
+      pxMin,
+      pxMax,
+      pyMin,
+      pyMax,
+      xMin,
+      xMax,
+      yMin,
+      yMax,
+      needLedge && !ledge,
+    );
+    if (out.stage) {
+      stage = true;
+      ledge = true;
+      break;
+    }
+    if (out.ledge) ledge = true;
+    if (yMax < DEATH_Y) break;
+  }
+  return { stage, ledge };
+}
+
+function nessAnglePassesExactGate(
+  cx: number,
+  cy: number,
+  cos: number,
+  sin: number,
+  rMax: number,
+  minDy: number,
+  checkSchur: boolean,
+  schurSq: number,
+): boolean {
+  const endX = cx - rMax * cos;
+  const endY = cy - rMax * sin;
+  if (cy < minDy && endY < minDy) return false;
+  if (checkSchur) {
+    const d0Sq = cx * cx + cy * cy;
+    const d1Sq = endX * endX + endY * endY;
+    if (d0Sq < schurSq && d1Sq < schurSq) return false;
+  }
+  return true;
+}
+
+/**
+ * Evaluates a continuous launch-angle interval `[t0, t1]` (contained in a single
+ * 1-degree quadrant cell so `cos` and `sin` are strictly monotone) using:
+ *   1. Exact convex-polygon gate (`minDy` and `schurSq`) over the entire wedge
+ *      inside Ness's 250x370 self-hit box.
+ *   2. Exact collision-free Jibaku + End + FallSpecial interval arithmetic.
+ *   3. Adaptive bisection up to depth 6 (`0.015625 deg`, <= 0.85 u endpoint spread)
+ *      when an interval overlaps stage/ledge or Dream Land's underside hull, with
+ *      exact ceiling/wall `Bound` interval proof and conservative fallback at max
+ *      depth.
+ *
+ * Guarantees zero missed angles across all continuous `theta in [-pi, pi]`.
+ */
+function nessEvalUbAngleCell(
+  nx: number,
+  ny: number,
+  cx: number,
+  cy: number,
+  minDy: number,
+  checkSchur: boolean,
+  schurSq: number,
+  t0: number,
+  t1: number,
+  cos0: number,
+  sin0: number,
+  rMax0: number,
+  cos1: number,
+  sin1: number,
+  rMax1: number,
+  hasCorner: boolean,
+  cornerRad: number,
+  cornerDx: number,
+  cornerDy: number,
+  targetLr: 1 | -1,
+  depth: number,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+  isDone: () => boolean,
+  isLedgeReached: () => boolean,
+): void {
+  if (isDone()) return;
+
+  // 1. Exact convex-polygon gate over all `theta in [t0, t1]` and `r in [0, rMax(theta)]`.
+  const v1x = cx - rMax0 * cos0;
+  const v1y = cy - rMax0 * sin0;
+  const v2x = cx - rMax1 * cos1;
+  const v2y = cy - rMax1 * sin1;
+  let maxVertY = cy;
+  if (v1y > maxVertY) maxVertY = v1y;
+  if (v2y > maxVertY) maxVertY = v2y;
+  const cornerInCell = hasCorner && cornerRad >= t0 && cornerRad <= t1;
+  const vcx = cx + cornerDx;
+  const vcy = cy + cornerDy;
+  if (cornerInCell && vcy > maxVertY) maxVertY = vcy;
+  if (maxVertY < minDy) return;
+
+  if (checkSchur) {
+    let maxD2 = cx * cx + cy * cy;
+    const d1 = v1x * v1x + v1y * v1y;
+    const d2 = v2x * v2x + v2y * v2y;
+    if (d1 > maxD2) maxD2 = d1;
+    if (d2 > maxD2) maxD2 = d2;
+    if (cornerInCell) {
+      const dc = vcx * vcx + vcy * vcy;
+      if (dc > maxD2) maxD2 = dc;
+    }
+    if (maxD2 < schurSq) return;
+  }
+
+  // 2. Exact collision-free Jibaku interval envelope across frames `k = 1..28`.
+  const cosMin = cos0 < cos1 ? cos0 : cos1;
+  const cosMax = cos0 > cos1 ? cos0 : cos1;
+  const sinMin = sin0 < sin1 ? sin0 : sin1;
+  const sinMax = sin0 > sin1 ? sin0 : sin1;
+
+  const needLedge = !isLedgeReached();
+  let pxMin = nx;
+  let pxMax = nx;
+  let pyMin = ny;
+  let pyMax = ny;
+  let cellStage = false;
+  let cellLedge = false;
+  let hitHull = false;
+  let hullK = 0;
+  let hullPxMin = nx;
+  let hullPxMax = nx;
+  let hullPyMin = ny;
+  let hullPyMax = ny;
+  let hullXMin = nx;
+  let hullXMax = nx;
+  let hullYMin = ny;
+  let hullYMax = ny;
+
+  for (let k = 1; k <= NESS.PKT2_FRAMES; k++) {
+    const dist = NESS_PKT2_DIST[k]!;
+    const xMin = nx + dist * cosMin;
+    const xMax = nx + dist * cosMax;
+    const yMin = ny + dist * sinMin;
+    const yMax = ny + dist * sinMax;
+    const sxMin = pxMin < xMin ? pxMin : xMin;
+    const sxMax = pxMax > xMax ? pxMax : xMax;
+    const syMin = pyMin < yMin ? pyMin : yMin;
+    const syMax = pyMax > yMax ? pyMax : yMax;
+
+    if (
+      syMin < 0.0 &&
+      syMax > HULL_NESS.ceilY &&
+      sxMin < HULL_NESS.maxHalfX &&
+      sxMax > -HULL_NESS.maxHalfX
+    ) {
+      hitHull = true;
+      hullK = k;
+      hullPxMin = pxMin;
+      hullPxMax = pxMax;
+      hullPyMin = pyMin;
+      hullPyMax = pyMax;
+      hullXMin = xMin;
+      hullXMax = xMax;
+      hullYMin = yMin;
+      hullYMax = yMax;
+      break;
+    }
+
+    const out = nessIntervalStepOutcomes(
+      pxMin,
+      pxMax,
+      pyMin,
+      pyMax,
+      xMin,
+      xMax,
+      yMin,
+      yMax,
+      needLedge && !cellLedge,
+    );
+    if (out.stage) {
+      cellStage = true;
+      cellLedge = true;
+      break;
+    }
+    if (out.ledge) cellLedge = true;
+    if (yMax < DEATH_Y) break;
+
+    pxMin = xMin;
+    pxMax = xMax;
+    pyMin = yMin;
+    pyMax = yMax;
+  }
+
+  // 3. If no Jibaku hull collision and not already proven stage-overlapping,
+  // propagate the exact End (30f) + FallSpecial interval box.
+  if (!hitHull && !cellStage && pyMax >= DEATH_Y) {
+    const endSpd = NESS_PKT2_SPEED[NESS.PKT2_FRAMES]!;
+    const post = nessIntervalPropagatePostJibaku(
+      pxMin,
+      pxMax,
+      pyMin,
+      pyMax,
+      endSpd * cosMin,
+      endSpd * cosMax,
+      endSpd * sinMin,
+      endSpd * sinMax,
+      NESS.PKT2_END_FRAMES,
+      NESS.PKT_GRAVITY,
+      needLedge && !cellLedge,
+    );
+    if (post.stage) cellStage = true;
+    if (post.ledge) cellLedge = true;
+  }
+
+  // 4. If Jibaku overlapped Dream Land's underside hull, check exact vertical
+  // reachability and (at max depth) exact ceiling/wall Bound intervals.
+  let hullStage = false;
+  let hullLedge = false;
+  let hullNeedsBisect = false;
+  if (hitHull) {
+    const maxPossibleY =
+      hullYMax + NESS_PKT2_REM_TRAVEL[hullK]! + NESS_PKT2_MAX_POST_RISE;
+    const tgtY = isLedgeReached() ? 0.0 : -NESS.CLIFFCATCH_Y;
+    if (maxPossibleY >= tgtY) {
+      if (depth < NESS_UB_MAX_BISECT_DEPTH) {
+        hullNeedsBisect = true;
+      } else {
+        // Depth 6 (`0.015625 deg`): check exact guaranteed ceiling/wall Bound first.
+        const sxMin = hullPxMin < hullXMin ? hullPxMin : hullXMin;
+        const sxMax = hullPxMax > hullXMax ? hullPxMax : hullXMax;
+        const syMin = hullPyMin < hullYMin ? hullPyMin : hullYMin;
+        const syMax = hullPyMax > hullYMax ? hullPyMax : hullYMax;
+        const guaranteedCeilBound =
+          hullPyMax <= HULL_NESS.ceilY &&
+          hullYMin > HULL_NESS.ceilY &&
+          sxMin > -DREAM_LAND_HULL_BOTTOM_HALF_X + 1.0 &&
+          sxMax < DREAM_LAND_HULL_BOTTOM_HALF_X - 1.0 &&
+          sinMin > NESS_PKT2_HALT_COS_ABS;
+        if (!guaranteedCeilBound) {
+          let provedWallBound = false;
+          for (let ei = 0; ei < HULL_NESS.edges.length; ei++) {
+            const e = HULL_NESS.edges[ei]!;
+            if (e.kind !== "wall") continue;
+            if (e.side === 1 && sxMin <= 0.0) continue;
+            if (e.side === -1 && sxMax >= 0.0) continue;
+            if (syMin <= e.by + 1.0 || syMax >= e.ay - 1.0) continue;
+            const prevD0 =
+              (e.gnx >= 0 ? hullPxMin : hullPxMax) * e.gnx +
+              (e.gny >= 0 ? hullPyMin : hullPyMax) * e.gny -
+              (e.ax * e.gnx + e.ay * e.gny);
+            const currD1 =
+              (e.gnx >= 0 ? hullXMax : hullXMin) * e.gnx +
+              (e.gny >= 0 ? hullYMax : hullYMin) * e.gny -
+              (e.ax * e.gnx + e.ay * e.gny);
+            if (prevD0 <= 0.0 || currD1 >= 0.0) continue;
+            const dot0 = cos0 * e.nx + sin0 * e.ny;
+            const dot1 = cos1 * e.nx + sin1 * e.ny;
+            if (dot0 < NESS_PKT2_HALT_COS && dot1 < NESS_PKT2_HALT_COS) {
+              // Every `theta in [t0, t1]` Bounds off wall edge `e` on frame `hullK`.
+              provedWallBound = true;
+              const spd = NESS_PKT2_SPEED[hullK]!;
+              const vx0 = spd * cos0;
+              const vy0 = spd * sin0;
+              const vx1 = spd * cos1;
+              const vy1 = spd * sin1;
+              const vn0 = vx0 * e.nx + vy0 * e.ny;
+              const vn1 = vx1 * e.nx + vy1 * e.ny;
+              const rvx0 = clampMagnitude(
+                (vx0 - 2.0 * vn0 * e.nx) * NESS.PKT2_REBOUND_VEL_MAG,
+                NESS.AIR_SPEED_MAX_X,
+              );
+              const rvy0 = (vy0 - 2.0 * vn0 * e.ny) * NESS.PKT2_REBOUND_VEL_MAG;
+              const rvx1 = clampMagnitude(
+                (vx1 - 2.0 * vn1 * e.nx) * NESS.PKT2_REBOUND_VEL_MAG,
+                NESS.AIR_SPEED_MAX_X,
+              );
+              const rvy1 = (vy1 - 2.0 * vn1 * e.ny) * NESS.PKT2_REBOUND_VEL_MAG;
+              const wx0 =
+                e.side *
+                (dreamLandEcbHalfWidthAtY(hullYMin, HULL_NESS) +
+                  HULL_SURFACE_EPS);
+              const wx1 =
+                e.side *
+                (dreamLandEcbHalfWidthAtY(hullYMax, HULL_NESS) +
+                  HULL_SURFACE_EPS);
+              const post = nessIntervalPropagatePostJibaku(
+                Math.min(wx0, wx1) - 1.0,
+                Math.max(wx0, wx1) + 1.0,
+                hullYMin,
+                hullYMax,
+                Math.min(rvx0, rvx1) - 0.5,
+                Math.max(rvx0, rvx1) + 0.5,
+                Math.min(rvy0, rvy1) - 0.5,
+                Math.max(rvy0, rvy1) + 0.5,
+                NESS.PKT2_BOUND_FRAMES,
+                NESS.GRAVITY,
+                !isLedgeReached() && !cellLedge,
+              );
+              if (post.stage) hullStage = true;
+              if (post.ledge) hullLedge = true;
+              break;
+            }
+          }
+          if (!provedWallBound) {
+            if (maxPossibleY >= 0.0) {
+              hullStage = true;
+              hullLedge = true;
+            } else if (maxPossibleY >= -NESS.CLIFFCATCH_Y) {
+              hullLedge = true;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const anyStage = cellStage || hullStage;
+  const anyLedge = cellLedge || hullLedge;
+  const needsWork =
+    anyStage || hullNeedsBisect || (anyLedge && !isLedgeReached());
+  if (!needsWork) return;
+
+  // Fast witness short-circuit: test midpoint `tm` against exact gate + exact PKT2.
+  const tm = 0.5 * (t0 + t1);
+  const cosm = Math.cos(tm);
+  const sinm = Math.sin(tm);
+  const rMaxm = nessSelfHitRMax(cosm, sinm);
+  if (
+    nessAnglePassesExactGate(
+      cx,
+      cy,
+      cosm,
+      sinm,
+      rMaxm,
+      minDy,
+      checkSchur,
+      schurSq,
+    )
+  ) {
+    nessSimulatePkt2(nx, ny, tm, targetLr, record);
+    if (isDone()) return;
+  }
+
+  // Re-check whether remaining uncertainty still matters after testing `tm`.
+  if (!anyStage && !hullNeedsBisect && isLedgeReached()) return;
+
+  if (depth < NESS_UB_MAX_BISECT_DEPTH) {
+    nessEvalUbAngleCell(
+      nx,
+      ny,
+      cx,
+      cy,
+      minDy,
+      checkSchur,
+      schurSq,
+      t0,
+      tm,
+      cos0,
+      sin0,
+      rMax0,
+      cosm,
+      sinm,
+      rMaxm,
+      cornerInCell,
+      cornerRad,
+      cornerDx,
+      cornerDy,
+      targetLr,
+      depth + 1,
+      record,
+      isDone,
+      isLedgeReached,
+    );
+    if (isDone()) return;
+    nessEvalUbAngleCell(
+      nx,
+      ny,
+      cx,
+      cy,
+      minDy,
+      checkSchur,
+      schurSq,
+      tm,
+      t1,
+      cosm,
+      sinm,
+      rMaxm,
+      cos1,
+      sin1,
+      rMax1,
+      cornerInCell,
+      cornerRad,
+      cornerDx,
+      cornerDy,
+      targetLr,
+      depth + 1,
+      record,
+      isDone,
+      isLedgeReached,
+    );
+    return;
+  }
+
+  // At max depth (`0.015625 deg`), conservatively record any unresolved overlap.
+  if (anyStage) {
+    record("stage", true);
+  } else if (anyLedge) {
+    record("ledge", true);
+  }
+}
+
+/**
+ * Conservative continuous-angle PKT1 -> PKT2 evaluator (Tier 2A). Instead of
+ * restricting PKT1 to specific steering templates or sampled launch angles,
+ * partitions `[-pi, +pi]` into 360 1-degree intervals and runs adaptive
+ * interval branch-and-bound (`nessEvalUbAngleCell`) at every Hold frame
+ * `h in [30..160]` that passes the proven kinematic necessary conditions
+ * (flat-ceiling survival, midpoint-projection chord lower bound for `h <= 60`,
+ * and exact `NESS_PKT1_MIN_DY[h]`), plus missed-PKT1 `END_DELAY -> End -> FallSpecial`.
+ */
+function nessSimulatePkt1UpperBound(
+  x0: number,
+  y0: number,
+  vx0: number,
+  targetLr: 1 | -1,
+  facingDirection: 1 | -1,
+  endDelay: number,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+  isDone: () => boolean,
+  isLedgeReached: () => boolean,
+): void {
+  if (isDone()) return;
+  const initStageOnly = isLedgeReached();
+  const initTargetY = initStageOnly ? 0.0 : -NESS.CLIFFCATCH_Y;
+  const initTargetX = initStageOnly ? LEDGE_R_X : LEDGE_R_X + NESS.CLIFFCATCH_X;
+  if (y0 + NESS.PKT2_MAX_TRAVEL + NESS_PKT2_MAX_POST_RISE < initTargetY) return;
+
+  // Exact O(1) pre-Hold open-air horizontal prune (vx decays monotonically from vx0/2 at 0.2/f).
+  const openAirMarginX = LEDGE_R_X + NESS.CLIFFCATCH_X + 50.0;
+  const safeInitTargetX = Math.max(initTargetX, HULL_NESS.maxHalfX + 5.0);
+  const vInit = Math.abs(vx0) * 0.5;
+  const holdDecaySteps = Math.ceil(vInit / NESS.AIR_FRICTION);
+  const maxHoldDx = 0.5 * vInit * (holdDecaySteps + 1) + 2.0;
+  if (Math.abs(x0) - maxHoldDx > openAirMarginX) {
+    const maxReachInit = nessMaxPkt2OpenAirHorizReach(y0, initTargetY);
+    if (Math.abs(x0) - maxHoldDx - maxReachInit > safeInitTargetX) {
+      return;
+    }
+  }
+
+  const maxK = nessPopulateHoldTrajectory(
+    x0,
+    y0,
+    vx0,
+    facingDirection,
+    record,
+    isDone,
+  );
+  if (isDone()) return;
+
+  // Missed-PKT1 earliest possible exit (`hitH = 0` gives earliest FallSpecial)
+  // in both FallSpecial drift directions.
+  nessSimulateMissedPkt1(maxK, 0, endDelay, targetLr, facingDirection, record);
+  if (isDone()) return;
+  nessSimulateMissedPkt1(
+    maxK,
+    0,
+    endDelay,
+    targetLr === 1 ? -1 : 1,
+    facingDirection,
+    record,
+  );
+  if (isDone()) return;
+
+  const minHitK = NESS.PKT_START_FRAMES + NESS.PKT_JIBAKU_DELAY;
+  if (maxK < minHitK) return;
+
+  const hitYMin = nessHoldY[minHitK]!;
+  const afterStageOnly = isLedgeReached();
+  const afterTargetY = afterStageOnly ? 0.0 : -NESS.CLIFFCATCH_Y;
+  const afterTargetX = afterStageOnly
+    ? LEDGE_R_X
+    : LEDGE_R_X + NESS.CLIFFCATCH_X;
+  const safeAfterTargetX = Math.max(afterTargetX, HULL_NESS.maxHalfX + 5.0);
+  if (hitYMin + NESS.PKT2_MAX_TRAVEL + NESS_PKT2_MAX_POST_RISE < afterTargetY) {
+    return;
+  }
+
+  const spawnX = nessHoldX[NESS.PKT_START_FRAMES]!;
+  const spawnY = nessHoldY[NESS.PKT_START_FRAMES]! + NESS.PKT_SPAWN_OFFSET_Y;
+
+  // Mathematically proven flat-ceiling death: if even the tightest ±6 deg/f arc
+  // cannot clear Dream Land's flat underside ceiling on frames 1..15, no PKT2 exists.
+  if (nessPkt1GuaranteedHitsFlatCeiling(spawnX, spawnY)) return;
+
+  // Exact O(1) Hold-range open-air horizontal prune (nessHoldX is monotone in k).
+  const nxLo = Math.min(nessHoldX[minHitK]!, nessHoldX[maxK]!);
+  const nxHi = Math.max(nessHoldX[minHitK]!, nessHoldX[maxK]!);
+  if (nxLo > openAirMarginX || nxHi < -openAirMarginX) {
+    const maxReachAll = nessMaxPkt2OpenAirHorizReach(hitYMin, afterTargetY);
+    if (nxLo > openAirMarginX && nxLo - maxReachAll > safeAfterTargetX) {
+      return;
+    }
+    if (nxHi < -openAirMarginX && nxHi + maxReachAll < -safeAfterTargetX) {
+      return;
+    }
+  }
+
+  const fallSpecialCap = NESS.AIR_SPEED_MAX_X * NESS.PKT2_FALLSPECIAL_DRIFT;
+  const maxH = maxK - NESS.PKT_START_FRAMES;
+  for (let h = NESS.PKT_JIBAKU_DELAY; h <= maxH; h++) {
+    if (isDone()) return;
+    const k = NESS.PKT_START_FRAMES + h;
+    const nx = nessHoldX[k]!;
+    const ny = nessHoldY[k]!;
+
+    const stageOnly = isLedgeReached();
+    const targetY = stageOnly ? 0.0 : -NESS.CLIFFCATCH_Y;
+    const targetX = stageOnly ? LEDGE_R_X : LEDGE_R_X + NESS.CLIFFCATCH_X;
+    const safeTargetX = Math.max(targetX, HULL_NESS.maxHalfX + 5.0);
+
+    if (ny + NESS.PKT2_MAX_TRAVEL + NESS_PKT2_MAX_POST_RISE < targetY) break;
+
+    const cx = nx - spawnX;
+    const cy = ny + NESS.PKT_CENTER_OFFSET_Y - spawnY;
+    const minDy = NESS_PKT1_MIN_DY[h]!;
+    if (cy + NESS.PKT_COLLIDE_Y < minDy) continue;
+
+    const checkSchur = h <= 60;
+    const schurSq = checkSchur ? NESS_SCHUR_MIN_DIST_SQ[h]! : 0.0;
+    if (checkSchur) {
+      const maxDx = Math.abs(cx) + NESS.PKT_COLLIDE_X;
+      const maxDy = Math.abs(cy) + NESS.PKT_COLLIDE_Y;
+      if (maxDx * maxDx + maxDy * maxDy < schurSq) continue;
+    }
+
+    // Exact open-air coupled distance prune from `(nx, ny)` to Dream Land's target box.
+    const farRight = nx > openAirMarginX;
+    const farLeft = nx < -openAirMarginX;
+    if (farRight || farLeft) {
+      const maxReach = nessMaxPkt2OpenAirHorizReach(ny, targetY);
+      if (farRight && nx - maxReach > safeTargetX) {
+        continue;
+      }
+      if (farLeft && nx + maxReach < -safeTargetX) {
+        continue;
+      }
+    }
+
+    for (let c = 0; c < NESS_UB_CELLS.length; c++) {
+      if (isDone()) return;
+      const cell = NESS_UB_CELLS[c]!;
+      const cellStageOnly = isLedgeReached();
+      const cellTargetY = cellStageOnly ? 0.0 : -NESS.CLIFFCATCH_Y;
+      const cellTargetX = cellStageOnly
+        ? LEDGE_R_X
+        : LEDGE_R_X + NESS.CLIFFCATCH_X;
+
+      // Exact O(1) open-air interval prune over the entire 1-degree cell when
+      // Jibaku + End stay strictly outside Dream Land's hull and ledge box.
+      if (farRight && nx + cell.jibakuEndMinDx > openAirMarginX) {
+        if (ny + cell.peakDyThroughFall < cellTargetY) continue;
+        const yAtTvel = ny + cell.jibakuEndMaxY + cell.dyToTvelMax;
+        const remF =
+          yAtTvel >= cellTargetY
+            ? cell.tToTvelMax +
+              Math.ceil((yAtTvel - cellTargetY) / NESS.TVEL_BASE) +
+              1
+            : cell.tToTvelMax + 1;
+        if (
+          nx + cell.jibakuEndMinX - remF * fallSpecialCap >
+          cellTargetX + 5.0
+        ) {
+          continue;
+        }
+      } else if (farLeft && nx + cell.jibakuEndMaxDx < -openAirMarginX) {
+        if (ny + cell.peakDyThroughFall < cellTargetY) continue;
+        const yAtTvel = ny + cell.jibakuEndMaxY + cell.dyToTvelMax;
+        const remF =
+          yAtTvel >= cellTargetY
+            ? cell.tToTvelMax +
+              Math.ceil((yAtTvel - cellTargetY) / NESS.TVEL_BASE) +
+              1
+            : cell.tToTvelMax + 1;
+        if (
+          nx + cell.jibakuEndMaxX + remF * fallSpecialCap <
+          -(cellTargetX + 5.0)
+        ) {
+          continue;
+        }
+      } else if (
+        ny +
+          Math.max(0.0, NESS.PKT2_MAX_TRAVEL * cell.maxSin) +
+          NESS_PKT2_MAX_POST_RISE <
+        cellTargetY
+      ) {
+        continue;
+      }
+
+      nessEvalUbAngleCell(
+        nx,
+        ny,
+        cx,
+        cy,
+        minDy,
+        checkSchur,
+        schurSq,
+        cell.t0,
+        cell.t1,
+        cell.cos0,
+        cell.sin0,
+        cell.rMax0,
+        cell.cos1,
+        cell.sin1,
+        cell.rMax1,
+        cell.hasCorner,
+        cell.cornerRad,
+        cell.cornerDx,
+        cell.cornerDy,
+        targetLr,
+        0,
+        record,
+        isDone,
+        isLedgeReached,
+      );
+    }
+
+    // Open-air dominance: once `h >= 60`, horizontal velocity has decayed to 0,
+    // `nx` is far outside Dream Land's underside (`|nx| > LEDGE_R_X + 1200`),
+    // and `minDy` no longer restricts any angle (`cy - PKT_COLLIDE_Y >= minDy`),
+    // every later Hold frame `h' > h` has identical `nx` and strictly lower `ny`,
+    // which is strictly dominated by launching at `h`.
+    if (
+      h >= 60 &&
+      nessHoldVx[k] === 0.0 &&
+      Math.abs(nx) > LEDGE_R_X + 1200.0 &&
+      cy - NESS.PKT_COLLIDE_Y >= minDy
+    ) {
+      break;
+    }
+  }
+}
+
+function nessDelayThenPkt(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  targetLr: 1 | -1,
+  facingDirection: 1 | -1,
+  endDelay: number,
+  mode: NessSearchMode,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+  isDone: () => boolean,
+  isLedgeReached: () => boolean,
+  driftLr: 1 | 0 | -1 = targetLr,
+): void {
+  if (isDone()) return;
+  if (driftLr === targetLr) {
+    nessSimulateFreefall(x0, y0, vx0, vy0, targetLr, facingDirection, record);
+    if (isDone()) return;
+    if (mode === "upper-bound") {
+      nessSimulateFreefall(
+        x0,
+        y0,
+        vx0,
+        vy0,
+        targetLr === 1 ? -1 : 1,
+        facingDirection,
+        record,
+      );
+      if (isDone()) return;
+    }
+  }
+
+  const openAirMarginX = LEDGE_R_X + NESS.CLIFFCATCH_X + 50.0;
+  const apexFrame = vy0 > 0 ? Math.round(vy0 / NESS.GRAVITY) : -1;
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let delay = 0; delay <= NESS_MAX_DELAY_FRAMES; delay++) {
+    if (isDone()) return;
+    const stageOnly = isLedgeReached();
+    const minTargetY = stageOnly ? 0.0 : -NESS.CLIFFCATCH_Y;
+    if (
+      vy <= 0 &&
+      y + NESS.PKT2_MAX_TRAVEL + NESS_PKT2_MAX_POST_RISE < minTargetY
+    ) {
+      return;
+    }
+    // Exact open-air exit when falling without inward velocity or inward drift.
+    if (vy <= 0 && Math.abs(x) > openAirMarginX) {
+      const towardSign: 1 | -1 = x > 0 ? -1 : 1;
+      if (vx * towardSign <= 0.0 && driftLr * towardSign <= 0) {
+        const safeTargetX = Math.max(
+          stageOnly ? LEDGE_R_X : LEDGE_R_X + NESS.CLIFFCATCH_X,
+          HULL_NESS.maxHalfX + 5.0,
+        );
+        if (
+          Math.abs(x) - nessMaxPkt2OpenAirHorizReach(y, minTargetY) >
+          safeTargetX
+        ) {
+          return;
+        }
+      }
+    }
+
+    let shouldEval = delay > 0 || driftLr === targetLr;
+    if (shouldEval && mode === "fast") {
+      const nearCeil =
+        y <= HULL_NESS.ceilY + 100 &&
+        y >= HULL_NESS.ceilY - 1200 &&
+        Math.abs(x) < LEDGE_R_X + 400;
+      const step = nearCeil ? 2 : NESS_FAST_DELAY_STEP;
+      shouldEval = delay % step === 0 || delay === apexFrame;
+    } else if (shouldEval && mode === "dense") {
+      shouldEval = delay % 2 === 0 || delay === apexFrame;
+    }
+
+    if (shouldEval) {
+      if (mode === "upper-bound") {
+        nessSimulatePkt1UpperBound(
+          x,
+          y,
+          vx,
+          targetLr,
+          facingDirection,
+          endDelay,
+          record,
+          isDone,
+          isLedgeReached,
+        );
+      } else {
+        nessSimulatePkt1Constructive(
+          x,
+          y,
+          vx,
+          targetLr,
+          facingDirection,
+          endDelay,
+          mode,
+          record,
+          isDone,
+          isLedgeReached,
+        );
+      }
+      if (isDone()) return;
+    }
+
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, NESS.GRAVITY, NESS.TVEL_BASE);
+    vx = nessStepAirVx(vx, driftLr * STICK_TOWARD);
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const fallOutcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      NESS.CLIFFCATCH_X,
+      NESS.CLIFFCATCH_Y,
+    );
+    if (fallOutcome) {
+      record(fallOutcome, facingTowardStage(x, facingDirection));
+      return;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return;
+  }
+}
+
+/**
+ * Simulates Ness's 75-frame root-motion double jump (`JumpAerialF` or
+ * `JumpAerialB`, `ftcommonjumpaerial.c:73-91`), evaluating both plain DJ ->
+ * `FallAerial` and mid-DJ / post-DJ PK Thunder 1 -> 2 interrupts.
+ * When `forceForward` is true and `driftLr !== facingDirection`, starts frame 0
+ * at `stick_x * lr = -10` (`FTCOMMON_JUMPAERIAL_F_OR_B_RANGE`, `ftcommon.h:60`)
+ * to trigger the taller `JumpAerialF` curve while still drifting toward `driftLr`
+ * at full stick from frame 1 onward.
+ */
+function nessSimulateDoubleJump(
+  x0: number,
+  y0: number,
+  facingDirection: 1 | -1,
+  driftLr: 1 | 0 | -1,
+  targetLr: 1 | -1,
+  endDelay: number,
+  mode: NessSearchMode,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+  isDone: () => boolean,
+  isLedgeReached: () => boolean,
+  forceForward = false,
+): void {
+  if (isDone()) return;
+  const stageOnlyInit = isLedgeReached();
+  const minTargetY = stageOnlyInit ? 0.0 : -NESS.CLIFFCATCH_Y;
+  const targetXInit = stageOnlyInit ? LEDGE_R_X : LEDGE_R_X + NESS.CLIFFCATCH_X;
+  const safeTargetXInit = Math.max(targetXInit, HULL_NESS.maxHalfX + 5.0);
+  const maxDjPeakY = y0 + 1515.0;
+  if (
+    maxDjPeakY + NESS.PKT2_MAX_TRAVEL + NESS_PKT2_MAX_POST_RISE <
+    minTargetY
+  ) {
+    return;
+  }
+  const openAirMarginX = LEDGE_R_X + NESS.CLIFFCATCH_X + 50.0;
+  if (Math.abs(x0) > openAirMarginX) {
+    const towardSign: 1 | -1 = x0 > 0 ? -1 : 1;
+    const djMaxToward =
+      driftLr === towardSign ? 2350.0 : driftLr === 0 ? 350.0 : 200.0;
+    const djEndToward =
+      driftLr === towardSign ? 2350.0 : driftLr === 0 ? 350.0 : -1500.0;
+    const minFallY = Math.max(
+      DEATH_Y,
+      minTargetY - NESS.PKT2_MAX_TRAVEL - NESS_PKT2_MAX_POST_RISE,
+    );
+    // Case A: interrupt during DJ (`|vx| <= 43` -> `maxHoldDx <= 1150`, `y <= y0 + 1515`).
+    let bestReach =
+      djMaxToward +
+      1150.0 +
+      nessMaxPkt2OpenAirHorizReach(maxDjPeakY, minTargetY);
+    // Case B: finish DJ (`y <= y0 + 1350`, `vy = -26`) then delay `d` frames in FallAerial.
+    let fy = y0 + 1350.0;
+    let fvy = -26.0;
+    for (let d = 0; d <= NESS_MAX_DELAY_FRAMES; d++) {
+      if (fy < minFallY) break;
+      const r =
+        djEndToward +
+        d * NESS.AIR_SPEED_MAX_X +
+        500.0 +
+        nessMaxPkt2OpenAirHorizReach(fy, minTargetY);
+      if (r > bestReach) bestReach = r;
+      fvy = applyGravity(fvy, NESS.GRAVITY, NESS.TVEL_BASE);
+      fy += fvy;
+    }
+    if (Math.abs(x0) - bestReach > safeTargetXInit) {
+      return;
+    }
+  }
+
+  const isForward =
+    forceForward || driftLr === 0 || driftLr === facingDirection;
+  const dyCurve = isForward ? NESS_DJ_F_DY : NESS_DJ_B_DY;
+  const dzCurve = isForward ? NESS_DJ_F_DZ : NESS_DJ_B_DZ;
+  const stickX = driftLr * STICK_TOWARD;
+  const initStickX =
+    forceForward && driftLr !== 0 && driftLr !== facingDirection
+      ? driftLr * 10
+      : stickX;
+
+  let x = x0;
+  let y = y0;
+  // Frame 0 (`k = 0`): TransN delta is (0, 0), `vel_x` steps via DecMax/Stick/Friction.
+  let velX = nessStepAirVx(initStickX * NESS.JUMPAERIAL_VEL_X, initStickX);
+  let vx = velX;
+  let vy = 0.0;
+  x += vx;
+  const coll0 = resolveDreamLandUndersideCollision(x0, y0, x, y, HULL_NESS);
+  if (coll0.collided) {
+    x = coll0.x;
+    y = coll0.y;
+  }
+  const out0 = outcomeThisFrame(
+    x0,
+    y0,
+    x,
+    y,
+    NESS.CLIFFCATCH_X,
+    NESS.CLIFFCATCH_Y,
+  );
+  if (out0) {
+    record(out0, facingTowardStage(x, facingDirection));
+    if (isDone()) return;
+  }
+  if (y < DEATH_Y) return;
+
+  if (mode !== "fast") {
+    if (mode === "upper-bound") {
+      nessSimulatePkt1UpperBound(
+        x,
+        y,
+        vx,
+        targetLr,
+        facingDirection,
+        endDelay,
+        record,
+        isDone,
+        isLedgeReached,
+      );
+    } else {
+      nessSimulatePkt1Constructive(
+        x,
+        y,
+        vx,
+        targetLr,
+        facingDirection,
+        endDelay,
+        mode,
+        record,
+        isDone,
+        isLedgeReached,
+      );
+    }
+    if (isDone()) return;
+  }
+
+  // Frames `k = 1..74` (`dyCurve[0..73]`, `dzCurve[0..73]`).
+  for (let i = 0; i < dyCurve.length; i++) {
+    const prevX = x;
+    const prevY = y;
+    const dy = dyCurve[i]!;
+    const dz = dzCurve[i]! * facingDirection;
+    velX = nessStepAirVx(velX, stickX);
+    vx = velX + dz;
+    vy = dy;
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      NESS.CLIFFCATCH_X,
+      NESS.CLIFFCATCH_Y,
+    );
+    if (outcome) {
+      record(outcome, facingTowardStage(x, facingDirection));
+      if (isDone()) return;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        HULL_NESS,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return;
+
+    const k = i + 1;
+    const checkInterrupt =
+      mode === "upper-bound" ||
+      mode === "fast-fine" ||
+      (mode === "dense" && k % 4 === 0) ||
+      k === 15 ||
+      k === 30 ||
+      k === 45 ||
+      k === 55 ||
+      k === 61 ||
+      k === 68;
+    if (checkInterrupt) {
+      if (mode === "upper-bound") {
+        nessSimulatePkt1UpperBound(
+          x,
+          y,
+          vx,
+          targetLr,
+          facingDirection,
+          endDelay,
+          record,
+          isDone,
+          isLedgeReached,
+        );
+      } else {
+        nessSimulatePkt1Constructive(
+          x,
+          y,
+          vx,
+          targetLr,
+          facingDirection,
+          endDelay,
+          mode,
+          record,
+          isDone,
+          isLedgeReached,
+        );
+      }
+      if (isDone()) return;
+    }
+  }
+
+  // Frame 75: enters `FallAerial` with settled `(vx, vy)` -> freefall or delay -> PKT1.
+  nessDelayThenPkt(
+    x,
+    y,
+    vx,
+    vy,
+    targetLr,
+    facingDirection,
+    endDelay,
+    mode,
+    record,
+    isDone,
+    isLedgeReached,
+  );
+  if (isDone() || mode !== "upper-bound") return;
+  nessDelayThenPkt(
+    x,
+    y,
+    vx,
+    vy,
+    targetLr,
+    facingDirection,
+    endDelay,
+    mode,
+    record,
+    isDone,
+    isLedgeReached,
+    0,
+  );
+  if (isDone()) return;
+  nessDelayThenPkt(
+    x,
+    y,
+    vx,
+    vy,
+    targetLr,
+    facingDirection,
+    endDelay,
+    mode,
+    record,
+    isDone,
+    isLedgeReached,
+    targetLr === 1 ? -1 : 1,
+  );
+}
+
+function nessRunSearchPass(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  jumpsRemaining: number,
+  facingDirection: 1 | -1,
+  endDelay: number,
+  mode: NessSearchMode,
+  record: (outcome: Outcome, ledgeLegal: boolean) => void,
+  isDone: () => boolean,
+  isLedgeReached: () => boolean,
+): void {
+  const primaryLr: 1 | -1 = x0 < 0 ? 1 : x0 > 0 ? -1 : facingDirection;
+  const secondaryLr: 1 | -1 = primaryLr === 1 ? -1 : 1;
+  const canCrossUnderStage = y0 < 0 && Math.abs(vx0) > 60 && x0 * vx0 < 0;
+  // In `"upper-bound"` mode, every drift branch already enumerates all three
+  // cardinal directions `[primaryLr, 0, secondaryLr]`, `FallSpecial` interval
+  // arithmetic covers all stick inputs in `[-80, +80]`, and freefall/missed-PKT1
+  // check both directions — so a single outer pass covers both stage sides.
+  const targetLrs: readonly (1 | -1)[] =
+    mode === "upper-bound"
+      ? [primaryLr]
+      : Math.abs(x0) > LEDGE_R_X + 600 && !canCrossUnderStage
+        ? [primaryLr]
+        : [primaryLr, secondaryLr];
+
+  for (const targetLr of targetLrs) {
+    if (isDone()) break;
+    const clearLr: 1 | -1 = targetLr === 1 ? -1 : 1;
+
+    // (1) No-jump path: freefall / delay -> PK Thunder 1 -> 2 (also tried at j=1
+    // so j=1 is guaranteed >= j=0).
+    const noJumpDrifts: readonly (1 | 0 | -1)[] =
+      mode === "upper-bound"
+        ? [targetLr, 0, clearLr]
+        : y0 < 0 && Math.abs(x0) <= LEDGE_R_X + 400
+          ? [targetLr, clearLr]
+          : [targetLr];
+    for (const driftLr of noJumpDrifts) {
+      nessDelayThenPkt(
+        x0,
+        y0,
+        vx0,
+        vy0,
+        targetLr,
+        facingDirection,
+        endDelay,
+        mode,
+        record,
+        isDone,
+        isLedgeReached,
+        driftLr,
+      );
+      if (isDone()) break;
+    }
+    if (isDone()) break;
+
+    // (2) Double jump (`JumpAerialF`/`B`) with optional pre-jump delay and
+    // underside overhang-clear, plus mid-DJ / post-DJ PK Thunder 1 -> 2.
+    if (jumpsRemaining === 1) {
+      const apexFrame = vy0 > 0 ? Math.round(vy0 / NESS.GRAVITY) : -1;
+      const preDrifts: readonly (1 | 0 | -1)[] =
+        mode === "upper-bound" ? [targetLr, 0, clearLr] : [targetLr];
+      for (const preDrift of preDrifts) {
+        if (isDone()) break;
+        let x = x0;
+        let y = y0;
+        let vx = vx0;
+        let vy = vy0;
+        for (let pre = 0; pre <= NESS_MAX_PRE_JUMP_DELAY; pre++) {
+          if (isDone()) break;
+          const minTargetY = isLedgeReached() ? 0.0 : -NESS.CLIFFCATCH_Y;
+          if (
+            vy <= 0 &&
+            y + 1515.0 + NESS.PKT2_MAX_TRAVEL + NESS_PKT2_MAX_POST_RISE <
+              minTargetY
+          ) {
+            break;
+          }
+          const shouldJump =
+            (pre > 0 || preDrift === targetLr) &&
+            (mode === "upper-bound" ||
+              mode === "fast-fine" ||
+              (mode === "dense" && pre % 4 === 0) ||
+              pre % NESS_FAST_PRE_JUMP_STEP === 0 ||
+              pre === apexFrame);
+          if (shouldJump) {
+            nessSimulateDoubleJump(
+              x,
+              y,
+              facingDirection,
+              targetLr,
+              targetLr,
+              endDelay,
+              mode,
+              record,
+              isDone,
+              isLedgeReached,
+            );
+            if (isDone()) break;
+            // Neutral-threshold (`stick_x * lr = -10`, `ftcommon.h:60`) JumpAerialF
+            // when facing away from `targetLr` (peaks ~24 units higher than JumpAerialB).
+            if (mode !== "fast" && targetLr !== facingDirection) {
+              nessSimulateDoubleJump(
+                x,
+                y,
+                facingDirection,
+                targetLr,
+                targetLr,
+                endDelay,
+                mode,
+                record,
+                isDone,
+                isLedgeReached,
+                true,
+              );
+              if (isDone()) break;
+            }
+            if (mode === "upper-bound") {
+              nessSimulateDoubleJump(
+                x,
+                y,
+                facingDirection,
+                0,
+                targetLr,
+                endDelay,
+                mode,
+                record,
+                isDone,
+                isLedgeReached,
+              );
+              if (isDone()) break;
+              nessSimulateDoubleJump(
+                x,
+                y,
+                facingDirection,
+                clearLr,
+                targetLr,
+                endDelay,
+                mode,
+                record,
+                isDone,
+                isLedgeReached,
+              );
+              if (isDone()) break;
+              if (clearLr !== facingDirection) {
+                nessSimulateDoubleJump(
+                  x,
+                  y,
+                  facingDirection,
+                  clearLr,
+                  targetLr,
+                  endDelay,
+                  mode,
+                  record,
+                  isDone,
+                  isLedgeReached,
+                  true,
+                );
+                if (isDone()) break;
+              }
+            } else if (y < 0 && Math.abs(x) <= LEDGE_R_X + 400) {
+              nessSimulateDoubleJump(
+                x,
+                y,
+                facingDirection,
+                clearLr,
+                targetLr,
+                endDelay,
+                mode,
+                record,
+                isDone,
+                isLedgeReached,
+              );
+              if (isDone()) break;
+            }
+          }
+          const prevX = x;
+          const prevY = y;
+          vy = applyGravity(vy, NESS.GRAVITY, NESS.TVEL_BASE);
+          vx = nessStepAirVx(vx, preDrift * STICK_TOWARD);
+          x += vx;
+          y += vy;
+          if (prevY < 0) {
+            const coll = resolveDreamLandUndersideCollision(
+              prevX,
+              prevY,
+              x,
+              y,
+              HULL_NESS,
+            );
+            if (coll.collided) {
+              x = coll.x;
+              y = coll.y;
+            }
+          }
+          const fallOutcome = outcomeThisFrame(
+            prevX,
+            prevY,
+            x,
+            y,
+            NESS.CLIFFCATCH_X,
+            NESS.CLIFFCATCH_Y,
+          );
+          if (fallOutcome) {
+            record(fallOutcome, facingTowardStage(x, facingDirection));
+            break;
+          }
+          if (prevY >= 0) {
+            const coll = resolveDreamLandUndersideCollision(
+              prevX,
+              prevY,
+              x,
+              y,
+              HULL_NESS,
+            );
+            if (coll.collided) {
+              x = coll.x;
+              y = coll.y;
+            }
+          }
+          if (y < DEATH_Y) break;
+          if (
+            mode !== "upper-bound" &&
+            vy <= 0 &&
+            vx * targetLr <= STICK_TOWARD * NESS.JUMPAERIAL_VEL_X &&
+            (y > 0 || Math.abs(x) > LEDGE_R_X + 400)
+          ) {
+            break;
+          }
+        }
+      }
+    }
+  }
+}
+
+function nessRecoveryVerdict(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  jumpsRemaining: number,
+  facingDirection: 1 | -1,
+  isJp: boolean,
+): RecoveryVerdict {
+  const endDelay = isJp ? NESS.PKT_END_DELAY_JP : NESS.PKT_END_DELAY_US;
+
+  // Tier 1A: Fast constructive witness search (coarse delay/DJ-interrupt stride).
+  // Proves clear `reaches-stage` states in <1 ms; never emits `dead` or
+  // `dead-if-ledge-occupied` on its own.
+  let cStage = false;
+  let cLedgeLegal = false;
+  const recordConstructive = (outcome: Outcome, ledgeLegal: boolean): void => {
+    if (outcome === "stage" || outcome === "both") cStage = true;
+    if ((outcome === "ledge" || outcome === "both") && ledgeLegal) {
+      cLedgeLegal = true;
+    }
+  };
+  const isConstructiveLedge = (): boolean => cLedgeLegal;
+  nessRunSearchPass(
+    x0,
+    y0,
+    vx0,
+    vy0,
+    jumpsRemaining,
+    facingDirection,
+    endDelay,
+    "fast",
+    recordConstructive,
+    () => cStage,
+    isConstructiveLedge,
+  );
+  if (cStage) return "reaches-stage";
+
+  // Tier 1B: 1-frame timing refinement with the fast templates (no bucket dedupe)
+  // rescues timing-sensitive stage recoveries (e.g. exact delay frames) in a few ms
+  // before running the heavier upper-bound and dense-template passes.
+  nessRunSearchPass(
+    x0,
+    y0,
+    vx0,
+    vy0,
+    jumpsRemaining,
+    facingDirection,
+    endDelay,
+    "fast-fine",
+    recordConstructive,
+    () => cStage,
+    isConstructiveLedge,
+  );
+  if (cStage) return "reaches-stage";
+
+  // Tier 2A: Sound upper-bound proof (1-frame delay, 1-frame pre-jump, all 75
+  // DJ-interrupt frames, full 160-frame Hold, 1-degree launch sweep gated only
+  // by mathematically proven Schur / minY / flat-ceiling necessary conditions).
+  let ubStage = false;
+  let ubLedgeAny = false;
+  const recordUb = (outcome: Outcome): void => {
+    if (outcome === "stage" || outcome === "both") ubStage = true;
+    if (outcome === "ledge" || outcome === "both") ubLedgeAny = true;
+  };
+  nessRunSearchPass(
+    x0,
+    y0,
+    vx0,
+    vy0,
+    jumpsRemaining,
+    facingDirection,
+    endDelay,
+    "upper-bound",
+    recordUb,
+    () => ubStage,
+    () => ubLedgeAny,
+  );
+
+  // Mathematically proven impossible to reach either stage or ledge.
+  if (!ubStage && !ubLedgeAny) return "dead";
+  // Stage mathematically proven impossible, and Tier 1 already witnessed a
+  // legal-facing ledge grab.
+  if (!ubStage && cLedgeLegal) return "dead-if-ledge-occupied";
+
+  // Tier 2B: Dense 1-frame constructive search with both loop orientations and
+  // no angle/frame deduplication. Resolves borderline recoveries with real
+  // stick paths; falls back to `not-implemented` if neither witnessed nor proved.
+  nessRunSearchPass(
+    x0,
+    y0,
+    vx0,
+    vy0,
+    jumpsRemaining,
+    facingDirection,
+    endDelay,
+    "dense",
+    recordConstructive,
+    () => cStage || (!ubStage && cLedgeLegal),
+    isConstructiveLedge,
+  );
+
+  if (cStage) return "reaches-stage";
+  if (!ubStage && cLedgeLegal) return "dead-if-ledge-occupied";
+  return "not-implemented";
+}
+
+// ---------------------------------------------------------------------------
 // Character dispatch (NA/US character IDs, plus their JP region-variant IDs -- see below)
 // ---------------------------------------------------------------------------
 
@@ -5985,6 +8920,7 @@ const CHAR_FALCON = 0x07;
 const CHAR_KIRBY = 0x08;
 const CHAR_PIKACHU = 0x09;
 const CHAR_JIGGLYPUFF = 0x0a;
+const CHAR_NESS = 0x0b;
 
 /**
  * JP region-variant IDs for the supported characters (per rmgr-ts's CharacterId table).
@@ -6000,6 +8936,7 @@ const CHAR_LINK_JP = 0x27;
 const CHAR_YOSHI_JP = 0x31;
 const CHAR_PIKACHU_JP = 0x32;
 const CHAR_JIGGLYPUFF_JP = 0x2e;
+const CHAR_NESS_JP = 0x25;
 
 export const SUPPORTED_CHARACTERS = new Set([
   CHAR_MARIO,
@@ -6013,10 +8950,11 @@ export const SUPPORTED_CHARACTERS = new Set([
   CHAR_JIGGLYPUFF,
   CHAR_FALCON,
   CHAR_KIRBY,
-  // JP variants -- Fox, Samus, Pikachu, and Jigglypuff are genuinely region-independent;
-  // Kirby's only region-gated field is cosmetic model size (SpecialAirHi overrides scale
-  // to 0.8 in both regions). Mario, Luigi, DK, Link, Falcon, and Yoshi have real recovery-
-  // relevant physics differences and dispatch to region-specific attrs objects.
+  CHAR_NESS,
+  // JP variants -- Fox, Samus, Pikachu, Jigglypuff, and Ness are region-independent for
+  // recovery physics; Kirby's only region-gated field is cosmetic model size (SpecialAirHi
+  // overrides scale to 0.8 in both regions). Mario, Luigi, DK, Link, Falcon, and Yoshi have
+  // real recovery-relevant physics differences and dispatch to region-specific attrs objects.
   CHAR_MARIO_JP,
   CHAR_FOX_JP,
   CHAR_DONKEY_KONG_JP,
@@ -6028,6 +8966,7 @@ export const SUPPORTED_CHARACTERS = new Set([
   CHAR_JIGGLYPUFF_JP,
   CHAR_FALCON_JP,
   CHAR_KIRBY_JP,
+  CHAR_NESS_JP,
 ]);
 
 export const ACTION_STATE_JUMP_AERIAL_F = 0x018;
@@ -6043,7 +8982,10 @@ export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END = 0x0ed;
 // physically impossible. Pre-launch windup/charge states (Pikachu 0x0eb
 // SpecialAirHiStart, Fox 0x0e4 SpecialAirHiStart / 0x0e6 SpecialAirHiHold) are
 // left ungated, as are Yoshi (0x0df Egg Throw) and Jigglypuff (0x0e9 Sing)
-// which are not recovery Up-Bs.
+// which are not recovery Up-Bs. For Ness, SpecialAirHiStart (0x0e8) and
+// SpecialAirHiHold (0x0e9) are also committed because `ProcInterrupt` is NULL
+// (locking out double jump), `0x0e9` overwrites `jumps_used = jumps_max`, and
+// PKT1's in-flight position/elapsed startup frames are unobservable in StateFrame.
 export const ACTION_STATE_MARIO_SPECIAL_HI = 0x0e1;
 export const ACTION_STATE_MARIO_SPECIAL_AIR_HI = 0x0e2;
 export const ACTION_STATE_MARIO_SPECIAL_AIR_LW = 0x0e4;
@@ -6056,6 +8998,11 @@ export const ACTION_STATE_LINK_SPECIAL_AIR_HI = 0x0e4;
 export const ACTION_STATE_FALCON_SPECIAL_AIR_HI = 0x0ee;
 export const ACTION_STATE_KIRBY_SPECIAL_AIR_HI = 0x102;
 export const ACTION_STATE_KIRBY_SPECIAL_AIR_HI_FALL = 0x103;
+export const ACTION_STATE_NESS_SPECIAL_AIR_HI_START = 0x0e8;
+export const ACTION_STATE_NESS_SPECIAL_AIR_HI_HOLD = 0x0e9;
+export const ACTION_STATE_NESS_SPECIAL_AIR_HI_END = 0x0ea;
+export const ACTION_STATE_NESS_SPECIAL_AIR_HI_BOUND = 0x0eb;
+export const ACTION_STATE_NESS_SPECIAL_AIR_HI_JIBAKU = 0x0ec;
 
 /**
  * Returns true if `actionStateId` is a committed aerial Up-B state for
@@ -6108,6 +9055,15 @@ export function isCommittedSpecialAirHiState(
       return (
         actionStateId === ACTION_STATE_KIRBY_SPECIAL_AIR_HI ||
         actionStateId === ACTION_STATE_KIRBY_SPECIAL_AIR_HI_FALL
+      );
+    case CHAR_NESS:
+    case CHAR_NESS_JP:
+      return (
+        actionStateId === ACTION_STATE_NESS_SPECIAL_AIR_HI_START ||
+        actionStateId === ACTION_STATE_NESS_SPECIAL_AIR_HI_HOLD ||
+        actionStateId === ACTION_STATE_NESS_SPECIAL_AIR_HI_END ||
+        actionStateId === ACTION_STATE_NESS_SPECIAL_AIR_HI_BOUND ||
+        actionStateId === ACTION_STATE_NESS_SPECIAL_AIR_HI_JIBAKU
       );
     default:
       return false;
@@ -6351,6 +9307,27 @@ function classifyImpl(
       }
       return verdict;
     }
+    case CHAR_NESS:
+    case CHAR_NESS_JP:
+      // Like Yoshi, Ness's double jump (`JumpAerialF`/`JumpAerialB`, 0x018/0x019)
+      // is TransN root-motion driven (`ftNessJumpAerialProcPhysics`), so gate
+      // mid-double-jump frames where StateFrame velocity is transient.
+      if (
+        actionStateId === ACTION_STATE_JUMP_AERIAL_F ||
+        actionStateId === ACTION_STATE_JUMP_AERIAL_B
+      ) {
+        return null;
+      }
+      if (jumpsRemaining > 1) return null;
+      return nessRecoveryVerdict(
+        x,
+        y,
+        vx,
+        vy,
+        jumpsRemaining,
+        facingDirection,
+        characterId === CHAR_NESS_JP,
+      );
     default:
       return null;
   }
@@ -6456,6 +9433,7 @@ export const CHARACTER_NAME: Record<number, string> = {
   [CHAR_KIRBY]: "Kirby",
   [CHAR_PIKACHU]: "Pikachu",
   [CHAR_JIGGLYPUFF]: "Jigglypuff",
+  [CHAR_NESS]: "Ness",
   [CHAR_MARIO_JP]: "Mario (JP)",
   [CHAR_FOX_JP]: "Fox (JP)",
   [CHAR_DONKEY_KONG_JP]: "Donkey Kong (JP)",
@@ -6467,4 +9445,5 @@ export const CHARACTER_NAME: Record<number, string> = {
   [CHAR_KIRBY_JP]: "Kirby (JP)",
   [CHAR_PIKACHU_JP]: "Pikachu (JP)",
   [CHAR_JIGGLYPUFF_JP]: "Jigglypuff (JP)",
+  [CHAR_NESS_JP]: "Ness (JP)",
 };

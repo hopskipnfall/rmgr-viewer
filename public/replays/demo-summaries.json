@@ -1,5 +1,5 @@
 {
-  "analysisVersion": 17,
+  "analysisVersion": 18,
   "games": [
     {
       "id": "g_mt9qi5yw_4sx",
@@ -49,8 +49,8 @@
           "openingsWonByReason": {
             "standing-hit": 2,
             "stuffed-startup": 2,
-            "whiff-punish": 2,
-            "jump-punish": 2
+            "whiff-punish": 3,
+            "jump-punish": 1
           },
           "openingsLostByReason": {
             "stuffed-startup": 1,
@@ -103,8 +103,8 @@
           "openingsLostByReason": {
             "standing-hit": 2,
             "stuffed-startup": 2,
-            "whiff-punish": 2,
-            "jump-punish": 2
+            "whiff-punish": 3,
+            "jump-punish": 1
           },
           "openingsWonByMove": {
             "dair": 1,
@@ -187,11 +187,11 @@
             "jump-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 4,
+            "whiff-punish": 5,
             "stuffed-startup": 3,
             "jump-punish": 5,
-            "air-hit": 1,
-            "standing-hit": 2
+            "shield-punish": 1,
+            "standing-hit": 1
           },
           "openingsWonByMove": {
             "grab": 3,
@@ -238,11 +238,11 @@
           "openingsWon": 15,
           "openingsLost": 13,
           "openingsWonByReason": {
-            "whiff-punish": 4,
+            "whiff-punish": 5,
             "stuffed-startup": 3,
             "jump-punish": 5,
-            "air-hit": 1,
-            "standing-hit": 2
+            "shield-punish": 1,
+            "standing-hit": 1
           },
           "openingsLostByReason": {
             "standing-hit": 2,
@@ -335,8 +335,8 @@
           "openingsLostByReason": {
             "jump-punish": 1,
             "stuffed-startup": 3,
-            "whiff-punish": 3,
-            "standing-hit": 6,
+            "whiff-punish": 4,
+            "standing-hit": 5,
             "shield-punish": 1
           },
           "openingsWonByMove": {
@@ -397,8 +397,8 @@
           "openingsWonByReason": {
             "jump-punish": 1,
             "stuffed-startup": 3,
-            "whiff-punish": 3,
-            "standing-hit": 6,
+            "whiff-punish": 4,
+            "standing-hit": 5,
             "shield-punish": 1
           },
           "openingsLostByReason": {
@@ -630,12 +630,13 @@
             "whiff-punish": 6,
             "missed-z-cancel": 3,
             "stuffed-startup": 2,
-            "standing-hit": 2,
+            "standing-hit": 1,
+            "shield-punish": 1,
             "air-hit": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 3,
-            "standing-hit": 3,
+            "whiff-punish": 4,
+            "standing-hit": 2,
             "stuffed-startup": 2,
             "missed-z-cancel": 1,
             "jump-punish": 1
@@ -685,8 +686,8 @@
           "openingsWon": 10,
           "openingsLost": 14,
           "openingsWonByReason": {
-            "whiff-punish": 3,
-            "standing-hit": 3,
+            "whiff-punish": 4,
+            "standing-hit": 2,
             "stuffed-startup": 2,
             "missed-z-cancel": 1,
             "jump-punish": 1
@@ -695,7 +696,8 @@
             "whiff-punish": 6,
             "missed-z-cancel": 3,
             "stuffed-startup": 2,
-            "standing-hit": 2,
+            "standing-hit": 1,
+            "shield-punish": 1,
             "air-hit": 1
           },
           "openingsWonByMove": {
@@ -774,13 +776,13 @@
           "openingsLost": 5,
           "openingsWonByReason": {
             "standing-hit": 4,
-            "whiff-punish": 2,
-            "air-hit": 1,
+            "whiff-punish": 3,
             "stuffed-startup": 1,
             "roll-punish": 1
           },
           "openingsLostByReason": {
-            "standing-hit": 5
+            "standing-hit": 4,
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "special-n": 2,
@@ -822,12 +824,12 @@
           "openingsWon": 5,
           "openingsLost": 9,
           "openingsWonByReason": {
-            "standing-hit": 5
+            "standing-hit": 4,
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
             "standing-hit": 4,
-            "whiff-punish": 2,
-            "air-hit": 1,
+            "whiff-punish": 3,
             "stuffed-startup": 1,
             "roll-punish": 1
           },
@@ -1019,18 +1021,19 @@
           "openingsLost": 18,
           "openingsWonByReason": {
             "stuffed-startup": 7,
-            "air-hit": 5,
+            "air-hit": 3,
             "shield-punish": 2,
             "roll-punish": 1,
             "whiff-punish": 3,
             "standing-hit": 4,
-            "jump-punish": 1
+            "jump-punish": 1,
+            "ledge-punish": 2
           },
           "openingsLostByReason": {
             "jump-punish": 1,
-            "air-hit": 4,
+            "air-hit": 3,
+            "whiff-punish": 7,
             "standing-hit": 2,
-            "whiff-punish": 6,
             "landing-lag": 1,
             "trade": 2,
             "stuffed-startup": 1,
@@ -1086,9 +1089,9 @@
           "openingsLost": 23,
           "openingsWonByReason": {
             "jump-punish": 1,
-            "air-hit": 4,
+            "air-hit": 3,
+            "whiff-punish": 7,
             "standing-hit": 2,
-            "whiff-punish": 6,
             "landing-lag": 1,
             "trade": 2,
             "stuffed-startup": 1,
@@ -1096,12 +1099,13 @@
           },
           "openingsLostByReason": {
             "stuffed-startup": 7,
-            "air-hit": 5,
+            "air-hit": 3,
             "shield-punish": 2,
             "roll-punish": 1,
             "whiff-punish": 3,
             "standing-hit": 4,
-            "jump-punish": 1
+            "jump-punish": 1,
+            "ledge-punish": 2
           },
           "openingsWonByMove": {
             "fair": 3,
@@ -1189,17 +1193,16 @@
           "openingsWon": 9,
           "openingsLost": 8,
           "openingsWonByReason": {
-            "jump-punish": 1,
+            "whiff-punish": 2,
             "standing-hit": 1,
             "missed-z-cancel": 1,
             "stuffed-startup": 3,
-            "shield-pressure": 2,
-            "whiff-punish": 1
+            "shield-pressure": 2
           },
           "openingsLostByReason": {
-            "air-hit": 3,
+            "air-hit": 2,
             "standing-hit": 2,
-            "whiff-punish": 2,
+            "whiff-punish": 3,
             "stuffed-startup": 1
           },
           "openingsWonByMove": {
@@ -1242,18 +1245,17 @@
           "openingsWon": 8,
           "openingsLost": 9,
           "openingsWonByReason": {
-            "air-hit": 3,
+            "air-hit": 2,
             "standing-hit": 2,
-            "whiff-punish": 2,
+            "whiff-punish": 3,
             "stuffed-startup": 1
           },
           "openingsLostByReason": {
-            "jump-punish": 1,
+            "whiff-punish": 2,
             "standing-hit": 1,
             "missed-z-cancel": 1,
             "stuffed-startup": 3,
-            "shield-pressure": 2,
-            "whiff-punish": 1
+            "shield-pressure": 2
           },
           "openingsWonByMove": {
             "utilt": 3,
@@ -1450,11 +1452,11 @@
           "openingsWon": 11,
           "openingsLost": 12,
           "openingsWonByReason": {
-            "whiff-punish": 5,
+            "whiff-punish": 6,
             "shield-punish": 2,
             "jump-punish": 1,
-            "standing-hit": 2,
-            "stuffed-startup": 1
+            "stuffed-startup": 1,
+            "standing-hit": 1
           },
           "openingsLostByReason": {
             "stuffed-startup": 3,
@@ -1510,11 +1512,11 @@
             "whiff-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 5,
+            "whiff-punish": 6,
             "shield-punish": 2,
             "jump-punish": 1,
-            "standing-hit": 2,
-            "stuffed-startup": 1
+            "stuffed-startup": 1,
+            "standing-hit": 1
           },
           "openingsWonByMove": {
             "dair": 4,
@@ -1691,8 +1693,8 @@
         "0": {
           "recoverySituations": 5,
           "recoverySuccesses": 2,
-          "edgeGuardEffectivenessSum": 230,
-          "edgeGuardEffectivenessCount": 5,
+          "edgeGuardEffectivenessSum": 130,
+          "edgeGuardEffectivenessCount": 4,
           "ledgeGetupSituations": 2,
           "ledgeGetupSuccesses": 1,
           "ledgeTrapSituations": 2,
@@ -1745,7 +1747,7 @@
           "microStats": {}
         },
         "1": {
-          "recoverySituations": 5,
+          "recoverySituations": 4,
           "recoverySuccesses": 3,
           "edgeGuardEffectivenessSum": 300,
           "edgeGuardEffectivenessCount": 5,
@@ -1967,14 +1969,14 @@
           "openingsLost": 9,
           "openingsWonByReason": {
             "stuffed-startup": 5,
-            "whiff-punish": 7,
-            "standing-hit": 4,
+            "whiff-punish": 8,
+            "standing-hit": 3,
             "landing-lag": 2,
             "missed-z-cancel": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 3,
-            "standing-hit": 3,
+            "whiff-punish": 5,
+            "standing-hit": 1,
             "jump-punish": 1,
             "stuffed-startup": 2
           },
@@ -2024,15 +2026,15 @@
           "openingsWon": 9,
           "openingsLost": 19,
           "openingsWonByReason": {
-            "whiff-punish": 3,
-            "standing-hit": 3,
+            "whiff-punish": 5,
+            "standing-hit": 1,
             "jump-punish": 1,
             "stuffed-startup": 2
           },
           "openingsLostByReason": {
             "stuffed-startup": 5,
-            "whiff-punish": 7,
-            "standing-hit": 4,
+            "whiff-punish": 8,
+            "standing-hit": 3,
             "landing-lag": 2,
             "missed-z-cancel": 1
           },
@@ -2119,8 +2121,8 @@
           "openingsLostByReason": {
             "landing-lag": 1,
             "stuffed-startup": 3,
-            "standing-hit": 2,
-            "jump-punish": 1
+            "standing-hit": 1,
+            "whiff-punish": 2
           },
           "openingsWonByMove": {
             "dair": 4,
@@ -2161,8 +2163,8 @@
           "openingsWonByReason": {
             "landing-lag": 1,
             "stuffed-startup": 3,
-            "standing-hit": 2,
-            "jump-punish": 1
+            "standing-hit": 1,
+            "whiff-punish": 2
           },
           "openingsLostByReason": {
             "shield-pressure": 1,
@@ -2361,10 +2363,9 @@
           "openingsLost": 14,
           "openingsWonByReason": {
             "stuffed-startup": 4,
-            "whiff-punish": 2,
+            "whiff-punish": 3,
             "standing-hit": 5,
-            "shield-punish": 1,
-            "air-hit": 1
+            "shield-punish": 1
           },
           "openingsLostByReason": {
             "jump-punish": 3,
@@ -2427,10 +2428,9 @@
           },
           "openingsLostByReason": {
             "stuffed-startup": 4,
-            "whiff-punish": 2,
+            "whiff-punish": 3,
             "standing-hit": 5,
-            "shield-punish": 1,
-            "air-hit": 1
+            "shield-punish": 1
           },
           "openingsWonByMove": {
             "uair": 4,
@@ -2506,9 +2506,9 @@
           "openingsLost": 4,
           "openingsWonByReason": {
             "stuffed-startup": 2,
-            "standing-hit": 5,
-            "air-hit": 1,
-            "whiff-punish": 1
+            "shield-punish": 2,
+            "whiff-punish": 2,
+            "standing-hit": 3
           },
           "openingsLostByReason": {
             "stuffed-startup": 2,
@@ -2561,9 +2561,9 @@
           },
           "openingsLostByReason": {
             "stuffed-startup": 2,
-            "standing-hit": 5,
-            "air-hit": 1,
-            "whiff-punish": 1
+            "shield-punish": 2,
+            "whiff-punish": 2,
+            "standing-hit": 3
           },
           "openingsWonByMove": {
             "dair": 1,
@@ -2758,13 +2758,14 @@
             "missed-z-cancel": 2,
             "stuffed-startup": 3,
             "standing-hit": 3,
-            "air-hit": 3,
-            "whiff-punish": 4,
-            "jump-punish": 2
+            "whiff-punish": 6,
+            "jump-punish": 1,
+            "ledge-punish": 1,
+            "air-hit": 1
           },
           "openingsLostByReason": {
-            "standing-hit": 4,
-            "whiff-punish": 5,
+            "standing-hit": 3,
+            "whiff-punish": 6,
             "stuffed-startup": 2,
             "shield-pressure": 1,
             "air-hit": 1,
@@ -2815,8 +2816,8 @@
           "openingsWon": 15,
           "openingsLost": 17,
           "openingsWonByReason": {
-            "standing-hit": 4,
-            "whiff-punish": 5,
+            "standing-hit": 3,
+            "whiff-punish": 6,
             "stuffed-startup": 2,
             "shield-pressure": 1,
             "air-hit": 1,
@@ -2827,9 +2828,10 @@
             "missed-z-cancel": 2,
             "stuffed-startup": 3,
             "standing-hit": 3,
-            "air-hit": 3,
-            "whiff-punish": 4,
-            "jump-punish": 2
+            "whiff-punish": 6,
+            "jump-punish": 1,
+            "ledge-punish": 1,
+            "air-hit": 1
           },
           "openingsWonByMove": {
             "uair": 2,
@@ -3062,7 +3064,7 @@
             "trade": 2,
             "shield-pressure": 4,
             "stuffed-startup": 1,
-            "standing-hit": 1
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "bair": 3,
@@ -3107,7 +3109,7 @@
             "trade": 2,
             "shield-pressure": 4,
             "stuffed-startup": 1,
-            "standing-hit": 1
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
             "whiff-punish": 1,

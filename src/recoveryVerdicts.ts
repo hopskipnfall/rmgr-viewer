@@ -330,8 +330,8 @@ function computeRecoveryVerdictSpansUncached(replay: Replay): VerdictSpan[] {
 
       if (isFreshDoubleJump(state)) {
         // classify() for jumpsRemaining === 1 already evaluates "what if they jump right now" --
-        // the jump formula fully overrides the character's velocity for 6 of 7 characters (Yoshi
-        // is the exception, root-motion), so a dead verdict computed with the jump still
+        // the jump formula fully overrides the character's velocity (and Yoshi/Ness evaluate their
+        // decomp root-motion double-jump curves), so a dead verdict computed with the jump still
         // available already accounts for using it. Actually using that jump moments later can't
         // un-kill them, so re-running the full search again here would just be paying for the
         // same answer twice -- UNLESS they've taken damage since (a hit could reset their
