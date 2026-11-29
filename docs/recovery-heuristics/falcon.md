@@ -1,36 +1,33 @@
 # Captain Falcon
 
-Recovery move: **Falcon Dive** (grab special), with an optional aerial **Falcon Punch** used to
-reposition beforehand if a jump is still available.
+Recovery move: **Falcon Dive** (grab special), with an optional aerial **Falcon Punch** (0 deg or
++30 deg release angle, with or without a jump remaining) used to reposition beforehand.
 
 ## Rigor tier
 
-**Mixed.** Base physics (gravity, air speed, air control) and Falcon Punch's charge/travel physics
-are decomp physics — sourced directly from the game's code. Falcon Dive's own motion after it
-activates, though, is replay-calibrated: it's a hand-animated move rather than a physics formula,
-so that curve was extracted by measuring real recorded Dives rather than read from a formula. It
-hasn't yet been checked against a wide range of real Dive misses, so treat it as the least certain
-part of Falcon's model.
+**Decomp physics.** Base physics (gravity, air speed, air control), Falcon Punch's charge/release
+physics (`ftcaptainspecialn.c`), and Falcon Dive's 64-frame aerial root-motion curve
+(`1661_FTCaptainAnimFalconDiveEnd2.c` `joint1` TransN `TRAY`/`TRAZ` with `size = 1.05`, per
+`ftdata.c:4368` and `ftPhysicsApplyAirVelTransNAll`) all come directly from the SSB64 decomp and
+match real US and JP replays to within 0.0005 units per frame.
 
-Because that curve isn't fully verified, if the only reason Falcon looks unrecoverable is the Dive
-curve itself, the model says "not enough information" instead of calling him dead — so an
-unverified curve can't silently produce a false death prediction.
+Because Falcon's simulator does not yet model Dream Land's solid underside cliff walls (pending
+#105), positions where neither stage nor ledge is found still report "not enough information" rather
+than "dead" so cliff wall-riding recoveries cannot produce false death verdicts.
 
 ## JP region variant
 
-Falcon has real physics differences between US and JP versions (jump height and part of the Dive
-motion differ) — the two regions use separate models, not a shared one.
+Falcon has real physics differences between US and JP versions (terminal velocity, jump height, and
+Dive air-drift multipliers differ) — the two regions use separate attribute tables, not a shared
+one. The TransN animation curve and Falcon Punch constants are identical across regions.
 
 ## Caveats
 
-- Falcon Dive's curve being replay-calibrated (see above) is the single biggest open question for
-  this character. If a Falcon recovery is ever visibly misjudged, this is the first place to look.
-- Falcon Punch repositioning is only modeled when Falcon still has his jump available. Without a
-  jump, the model doesn't attempt to account for it — it also falls into "not enough information"
-  rather than a guess in that case.
+- "Dead" verdicts remain gated behind "not enough information" until Dream Land underside
+  cliff-wall collision is wired into Falcon's simulator.
 
 ## Corpus validation status
 
-0 wrong predictions across 289 US + 346 JP real situations checked so far — see the
-[top-level README](README.md#current-results). No known
-open contradictions for Falcon.
+Validated across 1,369 Dream Land replays (6,981 US + JP Falcon recovery spans, including 601
+`dead-if-ledge-occupied` and 6,380 `reaches-stage` spans): 0 clean counterexamples. See the
+[top-level README](README.md#current-results).
