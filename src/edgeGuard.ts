@@ -1,5 +1,10 @@
 import type { PortIndex, Replay } from "@rmg-k/rmgr";
-import { getSeatedPorts } from "@rmg-k/rmgr";
+import {
+  getSeatedPorts,
+  isCaptureState,
+  isDeadOrRespawningState,
+  isLedgeState,
+} from "@rmg-k/rmgr";
 import {
   DREAM_LAND_RIGHT_SLOPE,
   DREAM_LAND_STAGE_ID,
@@ -90,13 +95,6 @@ const LEDGE_STATES = new Set([
   0x059, // CliffSlow
 ]);
 
-// Full 0x054-0x063 ledge-action range (matches ledgeTrap.ts LEDGE_ACTION_STATES,
-// defined locally to avoid a circular import since ledgeTrap imports from here).
-const ALL_LEDGE_STATES = new Set([
-  0x054, 0x055, 0x056, 0x057, 0x058, 0x059, 0x05a, 0x05b, 0x05c, 0x05d, 0x05e,
-  0x05f, 0x060, 0x061, 0x062, 0x063,
-]);
-
 // Airborne forced-recovery / helpless / knockback states that unmistakably
 // indicate a player is recovering even without an observed preceding hitstun
 // frame (e.g. direct FallSpecial after an offstage up-B, or replay/fixture
@@ -108,60 +106,9 @@ const FORCED_RECOVERY_STATES = new Set([
   0x042, // CeilingBonk
 ]);
 
-// Action states that indicate a player is dead or going through the respawn
-// sequence. Don't open a new situation while either player is in one of these
-// — the dead player's position is frozen at their blast-zone KO point and
-// will almost always be outside the zone, producing false entries the frame
-// after a stock is lost.
-export const DEAD_OR_RESPAWNING_STATES = new Set([
-  0x000, // DeadD
-  0x001, // DeadS
-  0x002, // DeadU
-  0x003, // ScreenKO
-  0x004, // ScreenKOWait
-  0x005, // Entry (spawn platform descent)
-  0x007, // Revive1
-  0x008, // Revive2
-  0x009, // ReviveWait
-]);
-
 // Frames at 60 fps that a player must stay grounded and out of hitstun (or a
 // grab) to count as "recovered to stage."
 const RECOVERY_GROUNDED_FRAMES = 30; // 0.5 s × 60 fps
-
-// Grabbed/held/thrown states. Found via a real bug report: a player who lands
-// and is immediately grabbed, thrown, and killed was resolving as
-// "recovery-success" — grab/throw action states aren't hitstun
-// (isHitstunState doesn't cover them, they're a separate state family), so
-// the 0.5s grounded-and-safe clock kept running straight through the grab and
-// resolved success before the resulting stock loss ever registered. Treated
-// identically to hitstun below: resets the streak AND the "touched ground"
-// progress, same "require a fresh landing" reasoning that already applied to
-// hitstun. There isn't a single canonical export for this set in the
-// codebase yet (neutralHits.ts/ledgeTrap.ts/renderer.ts/combos.ts each have
-// their own copy) — this one can't import theirs without a circular
-// dependency (they import from edgeGuard.ts already), so it's defined here
-// too, same values.
-const CAPTURE_STATES = new Set([
-  0x0ab, // CapturePulled
-  0x0ac, // CaptureWait
-  0x0ad, // CaptureDamage
-  0x0ae,
-  0x0af,
-  0x0b0, // Yoshi egg lay capture
-  0x0b1,
-  0x0b2,
-  0x0b3, // CaptureFalconDive (Captain Falcon & J Falcon Up-B grab)
-  0x0b4,
-  0x0b5,
-  0x0b6, // CaptureCargo / CommandGrabHold
-  0x0b7,
-  0x0b8,
-  0x0b9, // CapturePulled / ThrowTransition
-  0x0ba, // DamageThrown / Thrown
-  0x0bb,
-  0x0bc,
-]);
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -287,12 +234,12 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
       postB.actionStateId,
       postB.hitstunCounter,
     );
-    const aInCapture = CAPTURE_STATES.has(postA.actionStateId);
-    const bInCapture = CAPTURE_STATES.has(postB.actionStateId);
-    const aDead = DEAD_OR_RESPAWNING_STATES.has(postA.actionStateId);
-    const bDead = DEAD_OR_RESPAWNING_STATES.has(postB.actionStateId);
-    const aOnLedge = ALL_LEDGE_STATES.has(postA.actionStateId);
-    const bOnLedge = ALL_LEDGE_STATES.has(postB.actionStateId);
+    const aInCapture = isCaptureState(postA.actionStateId);
+    const bInCapture = isCaptureState(postB.actionStateId);
+    const aDead = isDeadOrRespawningState(postA.actionStateId);
+    const bDead = isDeadOrRespawningState(postB.actionStateId);
+    const aOnLedge = isLedgeState(postA.actionStateId);
+    const bOnLedge = isLedgeState(postB.actionStateId);
 
     if (aInHitstun) lastHitstunFrame[portA] = i;
     if (bInHitstun) lastHitstunFrame[portB] = i;
@@ -329,10 +276,12 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
       const edgeGuardingPost = edgeGuardingPort === portA ? postA : postB;
       const recoveringInHitstun =
         recoveringPort === portA ? aInHitstun : bInHitstun;
-      // See CAPTURE_STATES' own comment above -- a grab/throw isn't hitstun but must be treated
-      // the same way for the grounded-safety-clock logic below.
+      // A grab/throw isn't hitstun, so isCaptureState must be treated the same
+      // way for the grounded-safety-clock logic below (otherwise a player
+      // grabbed right after landing can tick the 0.5s clock to recovery-success
+      // before being thrown and killed).
       const recoveringUnsafe =
-        recoveringInHitstun || CAPTURE_STATES.has(recoveringPost.actionStateId);
+        recoveringInHitstun || isCaptureState(recoveringPost.actionStateId);
 
       // Resolution: recovering player has entered a Dead*/respawn action
       // state → recovery failure (edge-guard success). Checked ahead of the
@@ -346,7 +295,7 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
       // entered DeadU at frame 4228 but stocksRemaining didn't drop until
       // frame 4409, rendering ~180 frames of a corpse coasting through its
       // death animation as if still attempting to recover.
-      if (DEAD_OR_RESPAWNING_STATES.has(recoveringPost.actionStateId)) {
+      if (isDeadOrRespawningState(recoveringPost.actionStateId)) {
         events.push({
           frame: frameNumber,
           frameIndex: i,
@@ -374,7 +323,7 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
       // Resolution: edge-guarder has entered a Dead*/respawn action state →
       // recovering player survived. Same death-animation-lag reasoning as
       // the recovering-player check above, applied symmetrically.
-      if (DEAD_OR_RESPAWNING_STATES.has(edgeGuardingPost.actionStateId)) {
+      if (isDeadOrRespawningState(edgeGuardingPost.actionStateId)) {
         events.push({
           frame: frameNumber,
           frameIndex: i,

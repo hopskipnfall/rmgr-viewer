@@ -433,11 +433,7 @@ describe("Ledge Trap & Getup analysis", () => {
     );
 
     const replay = makeMockReplay(frames);
-    const recoveryMap = buildRecoveryMap(
-      replay,
-      0 as PortIndex,
-      1 as PortIndex,
-    );
+    const recoveryMap = buildRecoveryMap(replay);
 
     // Should NEVER have been marked as in recovery since hitstun never ended
     for (let f = 0; f <= 21; f++) {
@@ -514,14 +510,103 @@ describe("Ledge Trap & Getup analysis", () => {
     ];
 
     const replay = makeMockReplay(frames);
-    const recoveryMap = buildRecoveryMap(
-      replay,
-      0 as PortIndex,
-      1 as PortIndex,
-    );
+    const recoveryMap = buildRecoveryMap(replay);
     expect(recoveryMap[1]).toBe(1);
     expect(recoveryMap[2]).toBe(1);
     // Because Port 1 is actively recovering underneath, Port 0 grabbing ledge is an edge-guard hog, not a ledge-trap
     expect(computeLedgeTrapEvents(replay)).toHaveLength(0);
+  });
+
+  it("ignores voluntary offstage chases in buildRecoveryMap so an edge-guarder hopping offstage does not suppress a ledge-trap", () => {
+    const frames: Frame[] = [
+      // F0: Both grounded on stage
+      makeFrame(
+        0,
+        { state: 0x0a, x: 1800, y: 0, grounded: true },
+        { state: 0x0a, x: 2000, y: 0, grounded: true },
+      ),
+      // F1: Port 1 voluntarily jumps offstage (no prior hitstun/capture) while Port 0 grabs the ledge
+      makeFrame(
+        1,
+        { state: 0x54, x: 2378, y: -330, grounded: false },
+        { state: 0xd3, x: 3300, y: 300, grounded: false },
+      ),
+      // F2: Port 1 still voluntarily offstage, Port 0 hangs on ledge
+      makeFrame(
+        2,
+        { state: 0x55, x: 2378, y: -330, grounded: false },
+        { state: 0x1a, x: 3200, y: 200, grounded: false },
+      ),
+    ];
+
+    const replay = makeMockReplay(frames);
+    const recoveryMap = buildRecoveryMap(replay);
+    expect(recoveryMap[1]).toBeNull();
+    expect(recoveryMap[2]).toBeNull();
+
+    const events = computeLedgeTrapEvents(replay);
+    expect(events[0]).toMatchObject({
+      kind: "ledge-getup-entered",
+      frame: 1,
+      ledgePort: 0,
+      trapPort: 1,
+    });
+  });
+
+  it("clears buildRecoveryMap immediately on Dead* states even before stocksRemaining decrements", () => {
+    const frames: Frame[] = [
+      // F0: Port 1 in hitstun offstage
+      makeFrame(
+        0,
+        { state: 0x0a, x: 1800, y: 0, grounded: true, stocks: 4 },
+        {
+          state: 0x33,
+          x: 3200,
+          y: 100,
+          hitstun: 5,
+          grounded: false,
+          stocks: 4,
+        },
+      ),
+      // F1: Port 1 exits hitstun offstage -> recovery active
+      makeFrame(
+        1,
+        { state: 0x0a, x: 1800, y: 0, grounded: true, stocks: 4 },
+        { state: 0x39, x: 3400, y: 0, hitstun: 0, grounded: false, stocks: 4 },
+      ),
+      // F2: Port 1 enters DeadU (0x002) while stocksRemaining is still 4 (Star KO animation lag)
+      makeFrame(
+        2,
+        { state: 0x0a, x: 1800, y: 0, grounded: true, stocks: 4 },
+        {
+          state: 0x02,
+          x: 3400,
+          y: 1000,
+          hitstun: 0,
+          grounded: false,
+          stocks: 4,
+        },
+      ),
+      // F3: Port 1 still in DeadU with stocksRemaining still 4
+      makeFrame(
+        3,
+        { state: 0x0a, x: 1800, y: 0, grounded: true, stocks: 4 },
+        {
+          state: 0x02,
+          x: 3400,
+          y: 1200,
+          hitstun: 0,
+          grounded: false,
+          stocks: 4,
+        },
+      ),
+    ];
+
+    const recoveryMap = buildRecoveryMap(makeMockReplay(frames));
+    expect(recoveryMap[0]).toBeNull();
+    expect(recoveryMap[1]).toBe(1);
+    // Resolution frame F2 is inclusive, matching buildLedgeMap; F3 onward is clear.
+    expect(recoveryMap[2]).toBe(1);
+    expect(recoveryMap[3]).toBeNull();
   });
 });
