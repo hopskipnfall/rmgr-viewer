@@ -383,7 +383,7 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
   if (seated.length !== 2) return events;
 
   const [portA, portB] = seated as [PortIndex, PortIndex];
-  const recoveryMap = buildRecoveryMap(replay, portA, portB);
+  const recoveryMap = buildRecoveryMap(replay);
   const ledgeMap = buildLedgeMap(replay);
   const angelMap = buildAngelMap(replay, portA, portB);
 

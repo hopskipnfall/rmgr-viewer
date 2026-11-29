@@ -894,12 +894,13 @@ describe("classifyNeutralOpening", () => {
       const isHit1 = f >= 233 && f < 255;
       const isHit2 = f >= 275 && f < 295;
       const inHit = isHit1 || isHit2;
+      const isFlyingOffstage = f >= 295 && f < 320;
       const isOffstage = f >= 320 && f < 370;
       const isOnLedge = f >= 370 && f < 410;
 
       let p1State = 0x00a;
       if (inHit) p1State = 0x028;
-      else if (isOffstage)
+      else if (isFlyingOffstage || isOffstage)
         p1State = 0x01a; // Fall
       else if (isOnLedge) p1State = 0x055; // CliffWait
 
@@ -949,14 +950,14 @@ describe("classifyNeutralOpening", () => {
               characterId: 1,
               actionStateId: p1State,
               actionFrameCounter: f,
-              positionX: isOffstage ? 3600 : 1200,
-              positionY: isOffstage ? 500 : 0,
+              positionX: isOffstage ? 3600 : isFlyingOffstage ? 2400 : 1200,
+              positionY: isOffstage || isFlyingOffstage ? 500 : 0,
               velocityX: 0,
               velocityY: 0,
               damagePercent: f >= 275 ? 34 : f >= 233 ? 18 : 0,
               stocksRemaining: 4,
               jumpsRemaining: 0,
-              grounded: !isOffstage,
+              grounded: !isOffstage && !isFlyingOffstage && !isOnLedge,
               hurtboxState: 0,
               hitstunCounter: inHit ? 15 : 0,
               comboHitCount: inHit ? 1 : 0,
@@ -1038,6 +1039,7 @@ describe("classifyNeutralOpening", () => {
       const isLedgeHit1 = f >= 340 && f < 345;
       const isLedgeHit2 = f >= 355 && f < 360;
       const inHit = isHit1 || isLedgeHit1 || isLedgeHit2;
+      const isFlyingOffstage = f >= 255 && f < 280;
       const isOffstage = f >= 280 && f < 330;
       const isOnLedge = f >= 330 && f < 400;
       const isDead = f >= 400;
@@ -1045,7 +1047,7 @@ describe("classifyNeutralOpening", () => {
       let p1State = 0x00a;
       if (inHit) p1State = 0x028;
       else if (isDead) p1State = 0x000;
-      else if (isOffstage)
+      else if (isFlyingOffstage || isOffstage)
         p1State = 0x01a; // Fall
       else if (isOnLedge) p1State = 0x055; // CliffWait
 
@@ -1088,14 +1090,15 @@ describe("classifyNeutralOpening", () => {
               characterId: 1,
               actionStateId: p1State,
               actionFrameCounter: f,
-              positionX: isOffstage ? 3600 : 1200,
-              positionY: isOffstage ? 500 : 0,
+              positionX: isOffstage ? 3600 : isFlyingOffstage ? 2400 : 1200,
+              positionY: isOffstage || isFlyingOffstage ? 500 : 0,
               velocityX: 0,
               velocityY: 0,
               damagePercent: damage,
               stocksRemaining: isDead ? 3 : 4,
               jumpsRemaining: 0,
-              grounded: !isOffstage && !isDead,
+              grounded:
+                !isOffstage && !isFlyingOffstage && !isOnLedge && !isDead,
               hurtboxState: 0,
               hitstunCounter: inHit ? 15 : 0,
               comboHitCount: inHit ? 1 : 0,
@@ -1291,7 +1294,8 @@ describe("classifyNeutralOpening", () => {
       const isHit1 = f >= 10 && f < 30;
       const isP1Offstage = f >= 30 && f < 60;
       const isP1Ledge = f >= 60 && f < 80;
-      const isP0ReversedOffstage = f >= 90;
+      const isP0HitByReversal = f >= 90 && f < 95;
+      const isP0ReversedOffstage = f >= 95;
 
       frames.push({
         frame: f,
@@ -1313,7 +1317,11 @@ describe("classifyNeutralOpening", () => {
             },
             state: {
               characterId: 0,
-              actionStateId: isP0ReversedOffstage ? 0x01a : 0x00a,
+              actionStateId: isP0HitByReversal
+                ? 0x028
+                : isP0ReversedOffstage
+                  ? 0x039
+                  : 0x00a,
               actionFrameCounter: f,
               positionX: isP0ReversedOffstage ? 3500 : 1000,
               positionY: isP0ReversedOffstage ? -200 : 0,
@@ -1321,10 +1329,11 @@ describe("classifyNeutralOpening", () => {
               velocityX: 0,
               velocityY: 0,
               velocityZ: 0,
-              damagePercent: isP0ReversedOffstage ? 20 : 0,
+              damagePercent: isP0HitByReversal || isP0ReversedOffstage ? 20 : 0,
               stocksRemaining: 4,
+              grounded: !isP0HitByReversal && !isP0ReversedOffstage,
               shieldSize: 50,
-              hitstunCounter: isP0ReversedOffstage ? 25 : 0,
+              hitstunCounter: isP0HitByReversal ? 25 : 0,
               comboHitCount: 0,
               facingDirection: 1,
             },
@@ -1360,8 +1369,13 @@ describe("classifyNeutralOpening", () => {
               velocityX: 0,
               velocityY: 0,
               velocityZ: 0,
-              damagePercent: isHit1 ? 15 : isP0ReversedOffstage ? 15 : 0,
+              damagePercent: isHit1
+                ? 15
+                : isP0HitByReversal || isP0ReversedOffstage
+                  ? 15
+                  : 0,
               stocksRemaining: 4,
+              grounded: !isHit1 && !isP1Offstage && !isP1Ledge,
               hitstunCounter: isHit1 ? 20 : 0,
               comboHitCount: isHit1 ? 1 : 0,
               facingDirection: -1,
@@ -1378,6 +1392,9 @@ describe("classifyNeutralOpening", () => {
         isTeams: false,
         itemSpawnRate: 0,
         randomSeed: 0,
+      },
+      matchSettings: {
+        stageId: DREAM_LAND_STAGE_ID,
       },
       gameStart: {
         stageId: DREAM_LAND_STAGE_ID,
@@ -1860,6 +1877,9 @@ describe("classifyNeutralOpening", () => {
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,
         recordedAtNanosOffset: 0,
+      },
+      matchSettings: {
+        stageId: DREAM_LAND_STAGE_ID,
       },
       gameStart: {
         stageId: DREAM_LAND_STAGE_ID,
