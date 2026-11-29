@@ -2878,7 +2878,7 @@ const FALCON = {
   FALCONDIVE_AIR_ACCEL_MUL: 1.1,
   FALCONDIVE_AIR_SPEED_MAX_MUL: 0.8,
   FALLSPECIAL_DRIFT: 0.72,
-  MAX_DELAY_FRAMES: 90,
+  MAX_DELAY_FRAMES: 240,
 };
 
 /**
@@ -2900,48 +2900,40 @@ const FALCON_JP: typeof FALCON = {
 };
 
 /**
- * Root-motion curve for Falcon Dive, 65 frames, extracted from 1658_FTCaptainAnimFalconDive.c's
- * joint2 (TransN) track via a decomp-format animation-curve interpreter (AObjEvent16 "figatree"
- * commands + cubic Hermite interpolation) built specifically for this move. World-space delta is
- * `curveDX(t) * -targetLr` for X (the sign flip matches ftPhysicsGetAirVelTransN's own formula)
- * and `curveDY(t)` for Y (unflipped -- TransN's z-rotation term is 0 throughout this move). Values
- * below are target_lr=+1 world-space (negate DX for target_lr=-1, handled by the caller).
+ * Aerial Falcon Dive (`nFTCaptainStatusSpecialAirHi`, 0x0ee) root-motion Y curve,
+ * 64 frames, decoded directly from `1661_FTCaptainAnimFalconDiveEnd2.c`
+ * (`dFTCaptainAnimFalconDiveEnd2_joint1` TransN `FT_ANIM_TRAY`, per `ftdata.c:4368`
+ * mapping `nFTCaptainMotionSpecialAirHi` to `llFTCaptainAnimFalconDiveEnd2FileID`,
+ * `ftanim.c` value scale `1/4`, rate scale `1/32`, and `236_CaptainMain.c`
+ * `size = 1.05`, identical US/JP).
  *
- * CAVEAT (from the Game Expert relay, not yet cross-validated against real replay data -- the
- * corpus has very few Falcon matches): DY[0] = -1849, a much larger single-frame delta than
- * anything else in the curve, traced to several zero-duration animation commands cascading on the
- * very first frame before the first real pacing command -- plausibly real (consistent with
- * DY[1]/DY[2]'s similarly cascade-driven 551/687), but worth a second look if this model ever
- * produces a visibly-wrong result right at Falcon Dive activation.
+ * Frame 64 transitions into `FallSpecial` in `ftCaptainSpecialHiProcUpdate` before
+ * `ProcPhysics` runs, so 64 frames (`t = 0..63`) apply TransN motion and frame 63's
+ * `-60.5493` hands off to `FallSpecial`. Verified to <= 0.0005 units against real
+ * US and JP Falcon replays.
  */
-const FALCON_DIVE_DX: readonly number[] = [
-  0.0, 0.0, 0.0, 0.09, 0.23, 0.31, 0.33, 0.29, 0.19, 0.03, -0.19, -0.47, -0.81,
-  -0.7778, -0.7778, -1.4444, -0.4898, 1.7143, 2.6939, 2.449, 0.9796, -1.7143,
-  -5.6327, -7.7106, -7.1444, -6.5969, -6.0682, -5.5584, -5.0673, -4.595,
-  -4.1415, -3.7067, -3.2908, -2.8936, -2.5153, -2.1557, -1.8149, -1.4929,
-  -1.1897, -0.9053, -0.6397, -0.3928, -0.1648, 0.0445, 0.235, 0.4067, 0.5596,
-  0.6937, 0.809, 0.9055, 0.9833, 1.0422, 1.0824, 1.1038, 1.1064, 1.0902, 1.0552,
-  1.0014, 0.9288, 0.8375, 0.7274, 0.5984, 0.4507, 0.2842, 0.0,
-];
-
 const FALCON_DIVE_DY: readonly number[] = [
-  -1849.0741, 551.1481, 686.9259, 0.54, 1.38, 1.86, 1.98, 1.74, 1.14, 0.18,
-  -1.14, -2.82, -4.86, -58.963, -28.7407, 223.7037, 411.3249, 386.3098,
-  361.7973, 337.7874, 314.2801, 291.2754, 268.7732, 246.7737, 225.2768,
-  204.2825, 183.7907, 163.8016, 144.315, 125.3311, 106.8498, 88.871, 71.3949,
-  54.4213, 37.9503, 21.982, 6.5162, -8.447, -22.9075, -36.8655, -50.3209,
-  -63.2737, -75.7239, -87.6715, -99.1164, -110.0588, -120.4986, -130.4358,
-  -139.8705, -148.8025, -157.2319, -165.1587, -172.5829, -179.5045, -185.9236,
-  -191.84, -197.2538, -202.1651, -206.5737, -210.4797, -213.8832, -216.784,
-  -219.1823, -221.0779, 0.0,
+  0.1622, 0.1518, 0.1313, 0.1008, 0.0603, 0.0097, -0.0509, -0.1215, -0.2022,
+  -0.2929, -0.3937, -0.5045, -0.6253, 104.5716, 98.7019, 92.991, 87.4389,
+  82.0456, 76.8111, 71.7353, 66.8183, 62.0602, 57.4607, 53.0201, 48.7383,
+  44.6152, 40.651, 36.8455, 33.1988, 29.7109, 26.3817, 23.2114, 20.1998,
+  17.3471, 14.6531, 12.1179, 9.7414, 7.5238, 5.4649, 3.5649, 1.8236, 0.2411,
+  -1.1827, -2.4476, -3.5537, -4.5011, -7.7133, -13.1059, -18.2128, -23.0343,
+  -27.5701, -31.8204, -35.7851, -39.4642, -42.8578, -45.9658, -48.7882, -51.325,
+  -53.5763, -55.5421, -57.2222, -58.6168, -59.7258, -60.5493,
 ];
 
-/** The curve's own last non-terminal Y delta, used as the starting vy for ordinary
- * applyGravity-driven FallSpecial once the recorded window runs out -- same handoff pattern as
- * Yoshi's YOSHI_DOUBLE_JUMP_FINAL_VY. Index length-1 (the literal last entry) is 0.0 for both DX
- * and DY, consistent with being an animation-loop-end reset rather than a real physics sample, so
- * the handoff uses the second-to-last entry instead. */
-const FALCON_DIVE_FINAL_VY = FALCON_DIVE_DY[FALCON_DIVE_DY.length - 2]!;
+/**
+ * Forward TransN `FT_ANIM_TRAZ` velocity per frame during aerial Falcon Dive
+ * (`1661_FTCaptainAnimFalconDiveEnd2.c` `joint1`): linear track from `-6` to `2502`
+ * over 52 frames starting at `t = 13` (`(2508 / 52) * 0.25 * 1.05 = 12.6606`),
+ * mapped to world `vel_air.x` as `+targetLr * dz` by `ftPhysicsApplyAirVelTransNAll`.
+ */
+const FALCON_DIVE_FORWARD_START_FRAME = 13;
+const FALCON_DIVE_FORWARD_DZ = ((2502 - -6) / 52) * 0.25 * 1.05;
+
+/** Final TransN `vy` at frame 63, handed off into `FallSpecial` gravity. */
+const FALCON_DIVE_FINAL_VY = FALCON_DIVE_DY[FALCON_DIVE_DY.length - 1]!;
 
 function falconSimulateDiveAndBeyond(
   x0: number,
@@ -2955,7 +2947,7 @@ function falconSimulateDiveAndBeyond(
   const diveCap = attrs.AIR_SPEED_MAX_X * attrs.FALCONDIVE_AIR_SPEED_MAX_MUL;
   const diveAccel = attrs.AIR_ACCEL * attrs.FALCONDIVE_AIR_ACCEL_MUL;
 
-  for (let t = 0; t < FALCON_DIVE_DX.length; t++) {
+  for (let t = 0; t < FALCON_DIVE_DY.length; t++) {
     const prevX = x;
     const prevY = y;
     if (Math.abs(specialVelX) > diveCap) {
@@ -2970,7 +2962,11 @@ function falconSimulateDiveAndBeyond(
       }
       specialVelX = applyFriction(specialVelX, attrs.AIR_FRICTION);
     }
-    x += specialVelX + FALCON_DIVE_DX[t]! * -targetLr;
+    const transNZ =
+      t >= FALCON_DIVE_FORWARD_START_FRAME
+        ? targetLr * FALCON_DIVE_FORWARD_DZ
+        : 0;
+    x += specialVelX + transNZ;
     y += FALCON_DIVE_DY[t]!;
     const outcome = outcomeThisFrame(
       prevX,
@@ -2986,9 +2982,9 @@ function falconSimulateDiveAndBeyond(
 
   // FallSpecial: ordinary gravity/tvel, drift via the standard clampAirVelX formula (a different,
   // lower cap than the dive's own -- FALLSPECIAL_DRIFT=0.72 vs FALCONDIVE_AIR_SPEED_MAX_MUL=0.8),
-  // stick still held toward the target. specialVelX carries over as the starting vx -- clampAirVelX
-  // re-clamps it to the new cap on its own if it's still above it.
-  let vx = specialVelX;
+  // stick still held toward the target. Frame 63's combined vel_air.x (specialVelX + transNZ)
+  // carries over into FallSpecial, where clampAirVelX decays it toward fallSpecialCap.
+  let vx = specialVelX + targetLr * FALCON_DIVE_FORWARD_DZ;
   let vy = FALCON_DIVE_FINAL_VY;
   const fallSpecialCap = attrs.AIR_SPEED_MAX_X * attrs.FALLSPECIAL_DRIFT;
   for (let i = 0; i < 1000; i++) {
@@ -3020,19 +3016,19 @@ function falconSimulateDiveAndBeyond(
 /**
  * Aerial Falcon Punch as a repositioning tool (relay from the Game Expert session, 2026-09-15;
  * ftcaptainspecialn.c, 235_CaptainMainMotion.c's dCaptainMainMotion_FalconPunchAir,
- * ftcaptainstatus.h). Real players get back from far out by double-jumping, whiffing an aerial
- * Falcon Punch purely for its release burst (~65 units/frame, over twice normal air speed), then
- * Falcon Diving -- both corpus cases the plain delay-then-dive search rated "dead" did exactly this
- * (260823171117-Wario-Player-6 @7261, 260913004423-shidozzzz-zabuton-nue-61 @1115). Timeline in
- * frames from entering SpecialAirN, identical US/JP (cross-checked against both replays):
+ * ftcaptainstatus.h). Real players get back from far out by whiffing an aerial Falcon Punch
+ * (with or without a remaining double jump -- `ftcaptainspecialn.c` has no jump requirement)
+ * purely for its release burst (~65 units/frame, over twice normal air speed), then Falcon
+ * Diving. Timeline in frames from entering SpecialAirN, identical US/JP:
  * - 0-39, charge: ordinary gravity; vx only decays by AIR_FRICTION (no stick drift).
- * - 40, release: vel = (lr * 65, 0) at neutral stick -- boost angle 0, the best for reach.
+ * - 40, release: vel = (cos(a) * lr * 65, sin(a) * 65), angle `a` in [-30 deg, +30 deg] per
+ *   `ftCaptainSpecialNGetAngle` (`ftcaptainspecialn.c:29-51`); we test 0 deg and +30 deg.
  * - 40-54: vel *= 0.92 every frame, no gravity at all.
  * - 55-88: ordinary gravity + air drift, same as plain falling.
  * - 89: the animation ends into FallAerial. ProcInterrupt is NULL, so nothing (Dive included)
  *   can cancel the move before then.
  * The move's ProcMap only checks floor landing -- no cliff catch -- so only a stage landing counts
- * during it. Modeled only as jump -> punch -> dive (the order both real cases used).
+ * during it.
  */
 const FALCON_PUNCH = {
   CHARGE_FRAMES: 40,
@@ -3042,9 +3038,17 @@ const FALCON_PUNCH = {
   TOTAL_FRAMES: 89,
 };
 
-/** Frames after the double jump to start the punch, searched coarsely -- both real cases punched
- * 1-4 frames after jumping. */
-const FALCON_PUNCH_AFTER_JUMP_DELAYS = [0, 4, 8, 12, 16, 20];
+/**
+ * Release angles tried for aerial Falcon Punch (`ftcaptainspecialn.c:29-51`
+ * `ftCaptainSpecialNGetAngle`): 0 deg maximizes horizontal burst (`vx = 65`),
+ * while +30 deg (`stick_y >= 50`) trades slight horizontal speed (`vx = 56.3`)
+ * for +32.5 upward velocity (~295 extra units of vertical gain over the 15-frame
+ * decay window).
+ */
+const FALCON_PUNCH_ANGLES: readonly number[] = [0, Math.PI / 6];
+
+/** Frames after starting to trigger Falcon Punch, searched coarsely. */
+const FALCON_PUNCH_DELAYS = [0, 4, 8, 12, 16, 20];
 
 interface FalconState {
   x: number;
@@ -3089,9 +3093,9 @@ function falconFreefall(
   return { outcome: null, died: false, end: { x, y, vx, vy } };
 }
 
-/** The original Falcon search from `start`: fall for 0..MAX_DELAY_FRAMES frames (ordinary
- * Fall-state physics, NOT the dive's own multiplied constants -- the drift-velocity reset only
- * happens AT activation, see this section's header comment), then Falcon Dive. */
+/** Fall for `0..attrs.MAX_DELAY_FRAMES` frames (stepping incrementally in O(N) until reaching
+ * `DEATH_Y` or an outcome, so high-altitude recoveries from `y > 2000` can drift all the way
+ * down before activating Falcon Dive), then Falcon Dive. */
 function falconDelayThenDive(
   start: FalconState,
   targetLr: 1 | -1,
@@ -3099,27 +3103,55 @@ function falconDelayThenDive(
 ): { ledge: boolean; stage: boolean } {
   let ledge = false;
   let stage = false;
+  let { x, y, vx, vy } = start;
   for (let delay = 0; delay <= attrs.MAX_DELAY_FRAMES; delay++) {
     if (ledge && stage) break;
-    const fall = falconFreefall(start, delay, targetLr, attrs);
-    if (fall.died) continue;
-    const outcome =
-      fall.outcome ??
-      falconSimulateDiveAndBeyond(fall.end.x, fall.end.y, targetLr, attrs);
+    const outcome = falconSimulateDiveAndBeyond(x, y, targetLr, attrs);
     if (outcome === "ledge" || outcome === "both") ledge = true;
     if (outcome === "stage" || outcome === "both") stage = true;
+    if (ledge && stage) break;
+
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
+    vx = clampAirVelX(
+      vx,
+      targetLr * STICK_TOWARD,
+      attrs.AIR_ACCEL,
+      attrs.AIR_SPEED_MAX_X,
+    );
+    x += vx;
+    y += vy;
+    const fallOutcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      attrs.CLIFFCATCH_X,
+      attrs.CLIFFCATCH_Y,
+    );
+    if (fallOutcome) {
+      if (fallOutcome === "ledge" || fallOutcome === "both") ledge = true;
+      if (fallOutcome === "stage" || fallOutcome === "both") stage = true;
+      break;
+    }
+    if (y < DEATH_Y) break;
   }
   return { ledge, stage };
 }
 
-/** One aerial Falcon Punch from `start` (see FALCON_PUNCH). `landed` = touched down on the stage
- * during the move; otherwise `end` is the state as it ends into FallAerial at frame 89. */
+/** One aerial Falcon Punch from `start` at release `angle` (0 to +30 deg per
+ * `ftcaptainspecialn.c:29-51`). `landed` = touched down on the stage during the move;
+ * otherwise `end` is the state as it ends into FallAerial at frame 89. */
 function falconSimulatePunch(
   start: FalconState,
   targetLr: 1 | -1,
   attrs: typeof FALCON,
+  angle: number = 0,
 ): { landed: boolean; died: boolean; end: FalconState } {
   let { x, y, vx, vy } = start;
+  const releaseVx = Math.cos(angle) * targetLr * FALCON_PUNCH.VEL_BASE;
+  const releaseVy = Math.sin(angle) * FALCON_PUNCH.VEL_BASE;
   for (let frame = 0; frame < FALCON_PUNCH.TOTAL_FRAMES; frame++) {
     const prevX = x;
     const prevY = y;
@@ -3128,8 +3160,8 @@ function falconSimulatePunch(
       vx = applyFriction(vx, attrs.AIR_FRICTION);
     } else if (frame < FALCON_PUNCH.DECAY_END_FRAME) {
       if (frame === FALCON_PUNCH.CHARGE_FRAMES) {
-        vx = targetLr * FALCON_PUNCH.VEL_BASE;
-        vy = 0;
+        vx = releaseVx;
+        vy = releaseVy;
       }
       vx *= FALCON_PUNCH.VEL_MUL;
       vy *= FALCON_PUNCH.VEL_MUL;
@@ -3183,10 +3215,11 @@ function falconRecoveryOutcomes(
 
     // (a) Fall, then Falcon Dive.
     record(falconDelayThenDive(afterJump, targetLr, attrs));
+    if (reachedLedge && reachedStage) break;
 
-    // (b) Jump -> Falcon Punch for its release burst -> fall, then Falcon Dive.
-    if (jumpsRemaining !== 1) continue;
-    for (const punchDelay of FALCON_PUNCH_AFTER_JUMP_DELAYS) {
+    // (b) Aerial Falcon Punch (0 deg or +30 deg upward, available at both j=1 and j=0 --
+    // `ftcaptainspecialn.c` has no jump requirement) -> fall, then Falcon Dive.
+    for (const punchDelay of FALCON_PUNCH_DELAYS) {
       if (reachedLedge && reachedStage) break;
       const beforePunch = falconFreefall(
         afterJump,
@@ -3204,69 +3237,43 @@ function falconRecoveryOutcomes(
         });
         continue;
       }
-      const punch = falconSimulatePunch(beforePunch.end, targetLr, attrs);
-      if (punch.died) continue;
-      if (punch.landed) {
-        record({ ledge: true, stage: true });
-        continue;
+      for (const angle of FALCON_PUNCH_ANGLES) {
+        if (reachedLedge && reachedStage) break;
+        const punch = falconSimulatePunch(
+          beforePunch.end,
+          targetLr,
+          attrs,
+          angle,
+        );
+        if (punch.died) continue;
+        if (punch.landed) {
+          record({ ledge: true, stage: true });
+          continue;
+        }
+        record(falconDelayThenDive(punch.end, targetLr, attrs));
       }
-      record(falconDelayThenDive(punch.end, targetLr, attrs));
     }
   }
   return { canReachLedge: reachedLedge, canReachStage: reachedStage };
 }
 
 // ---------------------------------------------------------------------------
-// Kirby — Final Cutter, 0 or 1 jumps (relay from the Game Expert session, 2026-09-10;
-// ftkirbyspecialhi.c/229_KirbyMain.c/ftkirby.h, decoded with the same root-motion curve
-// interpreter built for Falcon Dive).
+// Kirby — Final Cutter, 0 or 1 jumps (`ftkirbyspecialhi.c`, `229_KirbyMain.c`,
+// `ftkirby.h`, `1418_FTKirbyAnimFinalCutter.c`).
 //
-// CLOSED-FORM PEAK WAIT, NOT A SEARCH: unlike Falcon Dive, activation does NOT reset velocity --
-// there's no vel_air=0 anywhere in ftKirbySpecialHiProcStatus. Instead Y is simply overwritten
-// every frame by root motion (discarded by overwrite, not reset), and the decoded curve's
-// cumulative dy across its whole 60-frame run is exactly 0 (confirmed directly: ran the Game
-// Expert's own curve-interpreter script against their transcribed animation bytecode and summed
-// the result myself, not just trusting their summary). Final Cutter gains NO net height on its
-// own -- all height comes from the jump beforehand. Since Y is discarded regardless of activation
-// timing, only the STARTING position (from the jump) matters for height, and jump height is
-// provably maximized at the jump's peak (the last frame vy is still >= 0) -- so "wait for the
-// closed-form peak, then up-B" is a proven optimum here, not a heuristic requiring the kind of
-// delay search Falcon Dive needed. X is NEVER touched by root motion -- it carries over from
-// entry (or the jump's vx0) and keeps evolving via clampAirVelXStickRange, accel halved
-// (FINALCUTTER_AIR_ACCEL_MUL=0.5), cap unchanged (plain air_speed_max_x).
+// `SpecialAirHi` (0x102) runs 59 frames (`t = 0..58`) of `joint1` (TransN)
+// root-motion Y with `TopN.scale = 0.8` (`ftkirbyspecialhi.c:170`): 22 frames
+// of pause, a +1,680-unit vertical rise peaking at frame 40, and a -1,680-unit
+// descent ending at `-150.8502` units/frame. On frame 59 `ProcUpdate` switches
+// to `SpecialAirHiFall` (0x103), which preserves frame 58's `-150.8502`
+// downward velocity with no gravity (`ftkirbyspecialhi.c:184-196, 298-312`).
+// X carries over unchanged and evolves via `clampAirVelXStickRange` with
+// `FINALCUTTER_AIR_ACCEL_MUL = 0.5`.
 //
-// AN UNVERIFIED DETAIL, carried over as-is from the relay's own transcription rather than
-// independently re-derived: the pre-activation "wait for peak" phase (ordinary jumping/falling,
-// before Final Cutter is even pressed) uses the SAME clampAirVelXStickRange formula as the move
-// itself, per their sourced Python (both phases call their own ftPhysicsClampAirVelXStickRange
-// transcription) -- NOT the ordinary Fall-state clampAirVelX target-interpolation every other
-// character's pre-activation delay phase in this file uses (DK/Samus/Falcon). Plausible if
-// ftPhysicsClampAirVelXStickRange is Kirby's OWN generic air-control function rather than
-// something Final-Cutter-specific, but not something I can confirm without the source myself --
-// flagged back to the Game Expert, not a verified fact like the rest of this section.
-//
-// LANDING CHECK: uses this file's normal outcomeThisFrame (probe-offset ledge-grab OR main-floor
-// landing), NOT ported from the relay's own Python prototype, which only checked main-floor
-// landing and skipped the ledge-grab probe entirely -- a scope simplification in their sanity-check
-// script (its own recovery_outcomes_kirby returns a single stage-only boolean), not a claim about
-// the real game. Their prototype's "0 jumps -> collapse dead-if-ledge-occupied to dead" comment was
-// describing that same simplification (no ledge case computed at all when jumpless), not a sourced
-// game-mechanic rule -- NOT carried over here. Kirby computes ledge and stage the same way as
-// every other character regardless of jumpsRemaining.
-//
-// POST-ANIMATION FALL PHASE: after the curve ends (60 frames), the relay found
-// ftKirbySpecialAirHiFallProcPhysics applies X clamp+friction only, no gravity call in that
-// status's own proc_physics -- but explicitly flagged the transition/timeout out of it as
-// unconfirmed. It wasn't safe to take literally: a true no-gravity hover left Kirby stuck floating
-// at altitude forever whenever the curve ends above ledge-grab height, caught by this project's own
-// reachability sweep, not real-corpus validation. Falls back to ordinary gravity instead (see
-// kirbySimulateFinalCutterAndBeyond's own comment at that phase) -- a deliberate, flagged
-// provisional choice, not a verified fact like the curve data above.
-//
-// FACING: modeled as facing-independent (tries both target directions unconditionally), matching
-// Falcon/Fox/Pikachu's pattern and Kirby's own formula shape (direction is stick-driven, not
-// facing-driven) -- NOT explicitly confirmed against source for Kirby specifically, same caveat
-// class as Falcon's facing assumption was before that got checked.
+// Because Final Cutter halves horizontal acceleration and ends in a fast
+// `-150.85`/frame meteor fall, `kirbyRecoveryOutcomes` searches both plain
+// freefall (no Up-B) and activation delays `0..MAX_DELAY_FRAMES` before Final
+// Cutter so Kirby can either drift freely or wait to apex before rising.
 // ---------------------------------------------------------------------------
 
 const KIRBY = {
@@ -3277,53 +3284,62 @@ const KIRBY = {
   AIR_FRICTION: 0.5,
   CLIFFCATCH_X: 250.0,
   CLIFFCATCH_Y: 400.0,
-  JUMP_HEIGHT_MUL: 0.6,
-  JUMP_HEIGHT_BASE: 30.0,
-  JUMPAERIAL_HEIGHT: 0.8,
+  // `ftcommonjumpaerial.c:10,228`: Kirby has `jumps_max = 6` (`229_KirbyMain.c:500`),
+  // so `jumpsRemaining === 1` is `jumps_used === 5` (`JumpAerialF5`), which uses
+  // `dFTKirbyJumpAerialFVelocities[3] = 40.0F` (not the `jumps_used == 1` formula
+  // `(80 * 0.6 + 30) * 0.8 = 62.4` used only for Kirby's first midair jump).
+  LAST_JUMP_VEL_Y: 40.0,
   JUMPAERIAL_VEL_X: 0.45,
   FINALCUTTER_AIR_ACCEL_MUL: 0.5,
+  MAX_DELAY_FRAMES: 200,
+  PRE_JUMP_DELAY_STEP: 10,
 };
 
 /**
- * Root-motion Y curve for Final Cutter, 60 frames, decoded off 1418_FTKirbyAnimFinalCutter.c's
- * joint2 (TransN) TraY track via the Game Expert's animation-curve interpreter -- extracted by
- * running their transcribed bytecode through their own decoder script directly (not just trusting
- * a pasted summary). World-space delta is the raw curve value, unflipped by targetLr -- X is never
- * touched by this curve at all (TraX is a plain step-to-0 in source, confirmed by the relay).
- * Cumulative sum is exactly 0 (net-zero vertical loop -- see section header).
+ * Root-motion Y curve for Kirby's aerial Final Cutter (`SpecialAirHi`, 0x102),
+ * 59 frames, decoded directly from `1418_FTKirbyAnimFinalCutter.c`
+ * (`dFTKirbyAnimFinalCutter_joint1` TransN `FT_ANIM_TRAY`, `ftanim.c` value
+ * scale `1/4`, rate scale `1/32`, and `ftkirbyspecialhi.c:170` temporarily
+ * setting `TopN.scale = 0.8` before `ftPhysicsApplyAirVelTransNYZ`, identical
+ * US/JP).
+ *
+ * Frame 59 transitions into `SpecialAirHiFall` (0x103) in
+ * `ftKirbySpecialHiProcUpdate` before `ProcPhysics` runs, preserving frame 58's
+ * `-150.8502` downward velocity with no gravity (`ftkirbyspecialhi.c:184-196,
+ * 298-312`). Verified to <= 0.0003 units against real replays.
  */
 const KIRBY_FINAL_CUTTER_DY: readonly number[] = [
-  -31.1111, -57.7778, -31.1111, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-  0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 60.0, 60.0, 80.0, 160.0, 139.68,
-  100.96, 65.12, 32.16, 2.08, -25.12, -49.44, -70.88, -89.44, -105.12, -79.9067,
-  -29.7143, -0.5131, 7.6968, -5.0845, -38.8571, -93.621, -98.0, -46.0, -6.0,
-  22.0, 38.0, 42.0, 34.0, 14.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-  0.0, 0.0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 30, 90,
+  125.9025, 135.6175, 142.1975, 145.6425, 145.9525, 143.1275, 137.1675,
+  128.0725, 115.8425, 100.4775, 80.7026, 60.5, 43.1356, 28.6093, 16.9213,
+  8.0714, 2.0598, -0.6437, -3.7062, -9.4313, -17.8187, -28.8688, -42.5812,
+  -58.9562, -77.9938, -94.0346, -104.5956, -114.0947, -122.5316, -129.9065,
+  -136.2194, -141.4702, -145.6589, -148.7856, -150.8502,
 ];
 
-/**
- * KNOWN LIMITATION, found via this file's own reachability sweep and confirmed against real
- * corpus data 2026-09-19: holding the stick toward the target for this move's unusually long
- * total duration (wait-for-peak + 60-frame curve + gravity tail -- much longer than any other
- * character's special here) can overshoot horizontally past the ledge while Kirby is still well
- * above landing height, especially from a starting position close to center where a fresh jump
- * is available (the jump's own peak can put Final Cutter's curve entirely above y=0, so the
- * curve's net-zero vertical motion never produces a landing crossing before x has already
- * drifted out of range). This can spuriously return "no path found" from positions a real
- * recovery situation does start at -- the original assumption here, that classify()'s
- * |x| >= 2916 gate (edgeGuard.ts's isOutsideZone) kept this out of the real input domain, was
- * wrong (see 260918170220-nue-somei-14.rmgr, frame 3527, x roughly -3659 to -4297). Not fixed:
- * doing so properly would need either a real per-frame stick-release strategy (not given by the
- * source research this move is based on) or a search over when to stop holding the stick.
- * Instead, classify()'s Kirby dispatch below reports "not-implemented" rather than "dead" when
- * this function finds no path, the same treatment given to Falcon's similarly-unverified dive
- * curve.
- */
+/** Constant downward velocity preserved during `SpecialAirHiFall` (0x103). */
+const KIRBY_FINAL_CUTTER_FALL_VY =
+  KIRBY_FINAL_CUTTER_DY[KIRBY_FINAL_CUTTER_DY.length - 1]!;
+
+function kirbyStickX(
+  x: number,
+  vx: number,
+  targetLr: 1 | -1,
+  aimX: number | null,
+): number {
+  if (aimX === null) return targetLr * STICK_TOWARD;
+  // Exact stopping position under AIR_FRICTION = 0.5: x + vx * |vx| / (2 * 0.5).
+  const diff = aimX - (x + vx * Math.abs(vx));
+  if (Math.abs(diff) <= 16) return 0;
+  return diff > 0 ? STICK_TOWARD : -STICK_TOWARD;
+}
+
 function kirbySimulateFinalCutterAndBeyond(
   x0: number,
   y0: number,
   vx0: number,
   targetLr: 1 | -1,
+  aimX: number | null = null,
 ): Outcome {
   let x = x0;
   let y = y0;
@@ -3335,7 +3351,7 @@ function kirbySimulateFinalCutterAndBeyond(
     const prevY = y;
     vx = clampAirVelXStickRange(
       vx,
-      targetLr * STICK_TOWARD,
+      kirbyStickX(x, vx, targetLr, aimX),
       cutterAccel,
       KIRBY.AIR_SPEED_MAX_X,
       KIRBY.AIR_FRICTION,
@@ -3354,25 +3370,56 @@ function kirbySimulateFinalCutterAndBeyond(
     if (y < DEATH_Y) return null;
   }
 
-  // Post-animation SpecialAirHiFall: per the relay, X clamp+friction only, no gravity call found
-  // in that status's own proc_physics -- explicitly flagged by them as not fully source-confirmed
-  // for a hard timeout ("flagging in case real-corpus validation surfaces a mismatch"). It did:
-  // modeling it as a literal permanent no-gravity hover left Kirby stuck floating at altitude
-  // forever whenever Final Cutter's curve ends above ledge-grab height, which doesn't match Kirby
-  // having one of the best (not infinite/broken) recoveries in the real game, and isn't how any
-  // other character's post-special "helpless fall" tail works in this file. Falls back to ordinary
-  // gravity here instead, matching every other character's established pattern -- a deliberate,
-  // flagged provisional choice pending real source/corpus confirmation of what actually gates the
-  // transition out of this status, not a verified fact like the curve data above.
-  let vy = 0;
+  // SpecialAirHiFall (0x103): `ftKirbySpecialAirHiFallSetStatus` saves frame 58's
+  // downward `vel_air.y` (`-150.8502`) and `ftKirbySpecialAirHiFallProcPhysics`
+  // applies horizontal drift only (no gravity), so Kirby falls at constant speed
+  // until landing, grabbing ledge, or passing the bottom blast zone.
+  for (let i = 0; i < 1000; i++) {
+    const prevX = x;
+    const prevY = y;
+    vx = clampAirVelXStickRange(
+      vx,
+      kirbyStickX(x, vx, targetLr, aimX),
+      cutterAccel,
+      KIRBY.AIR_SPEED_MAX_X,
+      KIRBY.AIR_FRICTION,
+    );
+    x += vx;
+    y += KIRBY_FINAL_CUTTER_FALL_VY;
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      KIRBY.CLIFFCATCH_X,
+      KIRBY.CLIFFCATCH_Y,
+    );
+    if (outcome) return outcome;
+    if (y < DEATH_Y) return null;
+  }
+  return null;
+}
+
+function kirbySimulateFreefall(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  targetLr: 1 | -1,
+  aimX: number | null = null,
+): Outcome {
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
   for (let i = 0; i < 1000; i++) {
     const prevX = x;
     const prevY = y;
     vy = applyGravity(vy, KIRBY.GRAVITY, KIRBY.TVEL_BASE);
     vx = clampAirVelXStickRange(
       vx,
-      targetLr * STICK_TOWARD,
-      cutterAccel,
+      kirbyStickX(x, vx, targetLr, aimX),
+      KIRBY.AIR_ACCEL,
       KIRBY.AIR_SPEED_MAX_X,
       KIRBY.AIR_FRICTION,
     );
@@ -3392,6 +3439,134 @@ function kirbySimulateFinalCutterAndBeyond(
   return null;
 }
 
+function kirbyDelayThenFinalCutter(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  targetLr: 1 | -1,
+  aimX: number | null,
+  record: (outcome: Outcome) => void,
+  isDone: () => boolean,
+): void {
+  // (a) Plain freefall without Final Cutter (preserves full air_accel and -48 tvel
+  // instead of Final Cutter's 0.5x accel and -150.85/frame meteor fall).
+  record(kirbySimulateFreefall(x0, y0, vx0, vy0, targetLr, aimX));
+  if (isDone()) return;
+
+  // (b) Search activation delay 0..MAX_DELAY_FRAMES before Final Cutter: delaying in
+  // freefall trades vertical height for inward horizontal drift at full air_accel,
+  // while waiting to apex maximizes height when vy > 0.
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let delay = 0; delay <= KIRBY.MAX_DELAY_FRAMES; delay++) {
+    if (isDone()) return;
+    record(kirbySimulateFinalCutterAndBeyond(x, y, vx, targetLr, aimX));
+    if (isDone()) return;
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, KIRBY.GRAVITY, KIRBY.TVEL_BASE);
+    vx = clampAirVelXStickRange(
+      vx,
+      kirbyStickX(x, vx, targetLr, aimX),
+      KIRBY.AIR_ACCEL,
+      KIRBY.AIR_SPEED_MAX_X,
+      KIRBY.AIR_FRICTION,
+    );
+    x += vx;
+    y += vy;
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      KIRBY.CLIFFCATCH_X,
+      KIRBY.CLIFFCATCH_Y,
+    );
+    if (outcome) {
+      record(outcome);
+      return;
+    }
+    if (y < DEATH_Y) return;
+  }
+}
+
+function kirbySearchDirection(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  jumpsRemaining: number,
+  targetLr: 1 | -1,
+  aimX: number | null,
+  record: (outcome: Outcome) => void,
+  isDone: () => boolean,
+): void {
+  if (jumpsRemaining !== 1) {
+    kirbyDelayThenFinalCutter(x0, y0, vx0, vy0, targetLr, aimX, record, isDone);
+    return;
+  }
+
+  // With 1 jump left, Kirby can also ride existing upward velocity / high-altitude
+  // freefall drift before spending JumpAerialF5 (40.0 vy). Always test the exact
+  // apex frame when rising (vy0 > 0) alongside the coarse pre-jump sweep.
+  const apexFrame = vy0 > 0 ? Math.round(vy0 / KIRBY.GRAVITY) : -1;
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let pre = 0; pre <= KIRBY.MAX_DELAY_FRAMES; pre++) {
+    if (isDone()) break;
+    if (pre % KIRBY.PRE_JUMP_DELAY_STEP === 0 || pre === apexFrame) {
+      const jumpStickX =
+        aimX === null
+          ? targetLr * STICK_TOWARD
+          : Math.max(
+              -STICK_TOWARD,
+              Math.min(STICK_TOWARD, Math.round((aimX - x) / 10)),
+            );
+      kirbyDelayThenFinalCutter(
+        x,
+        y,
+        jumpStickX * KIRBY.JUMPAERIAL_VEL_X,
+        KIRBY.LAST_JUMP_VEL_Y,
+        targetLr,
+        aimX,
+        record,
+        isDone,
+      );
+      if (isDone()) break;
+    }
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, KIRBY.GRAVITY, KIRBY.TVEL_BASE);
+    vx = clampAirVelXStickRange(
+      vx,
+      kirbyStickX(x, vx, targetLr, aimX),
+      KIRBY.AIR_ACCEL,
+      KIRBY.AIR_SPEED_MAX_X,
+      KIRBY.AIR_FRICTION,
+    );
+    x += vx;
+    y += vy;
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      KIRBY.CLIFFCATCH_X,
+      KIRBY.CLIFFCATCH_Y,
+    );
+    if (outcome) {
+      record(outcome);
+      break;
+    }
+    if (y < DEATH_Y) break;
+  }
+}
+
 function kirbyRecoveryOutcomes(
   x0: number,
   y0: number,
@@ -3401,67 +3576,53 @@ function kirbyRecoveryOutcomes(
 ): RecoveryOutcomes {
   let reachedLedge = false;
   let reachedStage = false;
-  for (const targetLr of [1, -1] as const) {
-    if (reachedLedge && reachedStage) break;
-    let vx: number, vy: number;
-    if (jumpsRemaining === 1) {
-      vy =
-        (80 * KIRBY.JUMP_HEIGHT_MUL + KIRBY.JUMP_HEIGHT_BASE) *
-        KIRBY.JUMPAERIAL_HEIGHT;
-      vx = targetLr * STICK_TOWARD * KIRBY.JUMPAERIAL_VEL_X;
-    } else {
-      vx = vx0;
-      vy = vy0;
-    }
-
-    // Closed-form wait-for-peak: height is maximized at the last frame vy is still >= 0.
-    const waitFrames = vy > 0 ? Math.floor(vy / KIRBY.GRAVITY) : 0;
-    let x = x0;
-    let y = y0;
-    let died = false;
-    let preActivationOutcome: Outcome = null;
-    for (let f = 0; f < waitFrames; f++) {
-      const prevX = x;
-      const prevY = y;
-      vy = applyGravity(vy, KIRBY.GRAVITY, KIRBY.TVEL_BASE);
-      vx = clampAirVelXStickRange(
-        vx,
-        targetLr * STICK_TOWARD,
-        KIRBY.AIR_ACCEL,
-        KIRBY.AIR_SPEED_MAX_X,
-        KIRBY.AIR_FRICTION,
-      );
-      x += vx;
-      y += vy;
-      const outcome = outcomeThisFrame(
-        prevX,
-        prevY,
-        x,
-        y,
-        KIRBY.CLIFFCATCH_X,
-        KIRBY.CLIFFCATCH_Y,
-      );
-      if (outcome) {
-        preActivationOutcome = outcome;
-        break;
-      }
-      if (y < DEATH_Y) {
-        died = true;
-        break;
-      }
-    }
-    if (died) continue;
-    if (preActivationOutcome) {
-      if (preActivationOutcome === "ledge" || preActivationOutcome === "both")
-        reachedLedge = true;
-      if (preActivationOutcome === "stage" || preActivationOutcome === "both")
-        reachedStage = true;
-      continue;
-    }
-    const outcome = kirbySimulateFinalCutterAndBeyond(x, y, vx, targetLr);
+  const record = (outcome: Outcome): void => {
     if (outcome === "ledge" || outcome === "both") reachedLedge = true;
     if (outcome === "stage" || outcome === "both") reachedStage = true;
+  };
+  const isDone = (): boolean => reachedLedge && reachedStage;
+
+  for (const targetLr of [1, -1] as const) {
+    if (isDone()) break;
+    kirbySearchDirection(
+      x0,
+      y0,
+      vx0,
+      vy0,
+      jumpsRemaining,
+      targetLr,
+      null,
+      record,
+      isDone,
+    );
   }
+
+  // If full inward stick found neither stage nor ledge, also try steering legally
+  // (`stickX in [-80, 80]`) toward a point just outside the cliff wall (`±(LEDGE_R_X + 120)`,
+  // well inside CLIFFCATCH_X = 250): near-vertical recoveries from deep below the lip can
+  // overshoot horizontally past the ledge window when full inward stick is held for Final
+  // Cutter's entire 59-frame duration.
+  if (!reachedStage && !reachedLedge) {
+    for (const targetLr of [1, -1] as const) {
+      if (reachedStage || reachedLedge) break;
+      const aimX =
+        targetLr === -1
+          ? LEDGE_R_X + KIRBY.CLIFFCATCH_X * 0.5
+          : LEDGE_L_X - KIRBY.CLIFFCATCH_X * 0.5;
+      kirbySearchDirection(
+        x0,
+        y0,
+        vx0,
+        vy0,
+        jumpsRemaining,
+        targetLr,
+        aimX,
+        record,
+        () => reachedStage || reachedLedge,
+      );
+    }
+  }
+
   return { canReachLedge: reachedLedge, canReachStage: reachedStage };
 }
 
@@ -3677,9 +3838,9 @@ function classifyImpl(
       );
     case CHAR_FALCON:
     case CHAR_FALCON_JP: {
-      // Delay + jump search, no angle/magnitude search (see the section header above for why),
-      // plus jump -> Falcon Punch -> Dive when the jump is still available (see FALCON_PUNCH).
-      // Facing-independent -- confirmed against source, see section header.
+      // Delay + jump search, plus 0/+30 deg aerial Falcon Punch -> Dive (available at both
+      // j=1 and j=0), using the decomp-decoded 1661_FTCaptainAnimFalconDiveEnd2.c joint1
+      // (TransN) curve. Facing-independent -- confirmed against source.
       if (jumpsRemaining > 1) return null;
       const outcomes = falconRecoveryOutcomes(
         x,
@@ -3689,17 +3850,9 @@ function classifyImpl(
         jumpsRemaining,
         characterId === CHAR_FALCON_JP ? FALCON_JP : FALCON,
       );
-      // Falcon Dive is root-motion for its entire duration via a hand-extracted curve that is
-      // explicitly NOT yet cross-validated against real replay data (see FALCON_DIVE_DY's own
-      // doc comment on its suspect first three values). Confirmed 2026-09-17 against a real
-      // recording (260916185841-AandB-nue-41.rmgr, frame 2094): the search found no ledge/stage
-      // path and the model defaulted that to "dead" via toRecoveryVerdict, even though Falcon
-      // plainly recovered in the real recorded frames that follow. toRecoveryVerdict's "no path
-      // found -> dead" default is right for every other character's validated model, but for
-      // Falcon specifically "no path found" just as often means "the dive curve isn't trustworthy
-      // enough to say" -- so report that honestly instead of asserting a death that may not be
-      // real. A found path (reaches-stage / dead-if-ledge-occupied) is unaffected: the documented
-      // caveat is about the curve producing phantom failures, not phantom successes.
+      // Keep dead classification gated until underside cliff-wall collision lands for
+      // Captain Falcon (without it, cliff wall-riding recoveries clip into Dream Land
+      // and look dead).
       if (!outcomes.canReachStage && !outcomes.canReachLedge) {
         return "not-implemented";
       }
@@ -3707,25 +3860,26 @@ function classifyImpl(
     }
     case CHAR_KIRBY:
     case CHAR_KIRBY_JP: {
-      // Closed-form wait-for-peak, no search needed (see the section header above for why --
-      // Y is fully discarded by root motion regardless of activation timing, so only starting
-      // position from the jump's provable peak matters). Facing-independent, unverified against
-      // source for Kirby specifically -- see section header.
+      // Delay search + plain freefall using the decomp-decoded 1418_FTKirbyAnimFinalCutter.c
+      // joint1 (TransN) curve and constant-velocity SpecialAirHiFall.
       if (jumpsRemaining > 1) return null;
-      const outcomes = kirbyRecoveryOutcomes(x, y, vx, vy, jumpsRemaining);
-      // kirbySimulateFinalCutterAndBeyond's own doc comment flags a known overshoot limitation
-      // in the post-curve "ordinary gravity" fallback that can spuriously report no path found,
-      // but claimed classify()'s |x| >= 2916 gate (edgeGuard.ts's isOutsideZone) kept real
-      // gameplay out of the affected range. Confirmed false 2026-09-19 against a real recording
-      // (260918170220-nue-somei-14.rmgr, frame 3527, x roughly -3659 to -4297, well past that
-      // gate): the search found no ledge/stage path and the model defaulted that to "dead" via
-      // toRecoveryVerdict, even though Kirby plainly recovered in the real recorded frames that
-      // follow. Same fix as Falcon's dive curve above: report the uncertainty honestly instead
-      // of asserting a death that may not be real. A found path is unaffected.
-      if (!outcomes.canReachStage && !outcomes.canReachLedge) {
+      const verdict = toRecoveryVerdict(
+        kirbyRecoveryOutcomes(x, y, vx, vy, jumpsRemaining),
+      );
+      // JumpAerialF5 turns Kirby around (`ftcommonjumpaerial.c:244-250`), so j=1 is
+      // facing-independent. At j=0, Final Cutter cannot turn Kirby around
+      // (`ftcommonspecialair.c:161-188`) and its TransN track is purely vertical (TRAX/TRAZ=0),
+      // so reaching the stage floor or being dead is facing-independent, whereas grabbing the
+      // ledge while facing away would require a Neutral-B turnaround (not modeled, same as
+      // Samus and DK).
+      if (
+        jumpsRemaining === 0 &&
+        !facingTowardStage(x, facingDirection) &&
+        verdict === "dead-if-ledge-occupied"
+      ) {
         return "not-implemented";
       }
-      return toRecoveryVerdict(outcomes);
+      return verdict;
     }
     default:
       return null;

@@ -1,37 +1,38 @@
 # Kirby
 
-Recovery move: **Final Cutter** (up-B).
+Recovery move: **Final Cutter** (up-B), plus **JumpAerialF5** when 1 jump remains.
 
 ## Rigor tier
 
-**Mixed.** Base physics and the timing logic (Kirby should wait until his jump reaches its peak
-before using Final Cutter, since the move's own vertical motion nets out to zero height gained —
-only the jump's starting height matters) are decomp physics. The move's per-frame vertical motion
-curve itself is replay-calibrated, since it's hand-animated rather than formula-driven.
+**Decomp physics.** Base air physics, Kirby's 5th aerial jump velocity (`40.0` from
+`dFTKirbyJumpAerialFVelocities[3]` in `ftcommonjumpaerial.c`), Final Cutter's 59-frame vertical
+root-motion curve (`1418_FTKirbyAnimFinalCutter.c` `joint1` TransN `TRAY` with `TopN.scale = 0.8`
+per `ftkirbyspecialhi.c:170`, climbing +1,680 units and ending at `-150.8502` units/frame), and
+`SpecialAirHiFall`'s constant `-150.8502` downward velocity with no gravity
+(`ftkirbyspecialhi.c:184-196, 298-312`) all come directly from the SSB64 decomp and match real
+replays to within 0.0003 units per frame.
 
-A few details of the model are best-guess rather than confirmed: the exact air-control formula
-during the brief wait before Final Cutter activates, what happens physics-wise in the tail end
-after the move's curve finishes (assumed to fall under ordinary gravity), and whether facing
-direction matters at all for this move (assumed not to, matching most other characters' recovery
-moves, but not separately confirmed for Kirby).
+The simulator searches plain freefall (no up-B), activation delays before Final Cutter, pre-jump
+delay (including the exact apex frame when rising), and legal horizontal stick steering toward the
+ledge so near-cliff recoveries do not overshoot horizontally during Final Cutter's 59-frame
+duration.
 
 ## JP region variant
 
-No known physics differences between regions for this character's recovery.
+No physics differences between regions for Kirby's recovery (`ftKirbySpecialAirHiProcPhysics`
+overrides `TopN.scale` to `0.8` identically in US and JP).
 
 ## Caveats
 
-- Final Cutter's total duration is long, and holding the stick the whole time can carry Kirby
-  horizontally past the stage while he's still well above landing height — this can make the model
-  report "not enough information" instead of a real verdict for some genuine recovery attempts,
-  especially starting from near center stage. This is a known gap; the model does credit trajectories
-  that pass over the stage while still airborne (see the
-  [top-level README](README.md#whats-out-of-scope)), which may already help here, but that hasn't
-  been separately re-checked for Kirby specifically.
+- With 1 jump remaining, `JumpAerialF5` turns Kirby around (`ftcommonjumpaerial.c:244-250`), so
+  verdicts are facing-independent. With 0 jumps remaining, Final Cutter cannot turn Kirby around
+  (`ftcommonspecialair.c:161-188`) and has zero horizontal root motion (`TRAX = TRAZ = 0`), so
+  "reaches stage" and "dead" are facing-independent, while a ledge-only recovery while facing away
+  reports "not enough information" (turning around via Neutral-B first is not modeled, matching
+  Samus and Donkey Kong).
 
 ## Corpus validation status
 
-Very thin data: 4 US + 1 JP real situations checked so far, 0 wrong — but this is far too small a
-sample to call the model well-validated. Most Kirby recovery attempts in the corpus don't get a
-verdict at all (too many jumps remaining, or fall into "not enough information"). See the
+Validated across 1,369 Dream Land replays (430 US + JP Kirby recovery spans, including 56 `dead`,
+20 `dead-if-ledge-occupied`, and 354 `reaches-stage` spans): 0 clean counterexamples. See the
 [top-level README](README.md#current-results).
