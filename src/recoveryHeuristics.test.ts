@@ -763,22 +763,34 @@ describe("Captain Falcon: Falcon Dive", () => {
     );
   });
 
-  it("the Falcon Punch branch is modeled only after a double jump", () => {
-    // Same spot as the Wario-Player-6 case, jump already used: out of reach
-    // for the (validated) freefall+jump search, and the model has no other
-    // way to confirm death without the not-yet-validated Falcon Dive curve
-    // (see the CAVEAT on FALCON_DIVE_DY) - so "not-implemented", not a
-    // guessed "dead".
+  it("models aerial Falcon Punch at j=0 and +30 deg upward angle per ftcaptainspecialn.c", () => {
+    // JP Falcon (0x28) far offstage at j=0 with rising double-jump velocity (0x18) reaches
+    // stage via an angled (+30 deg) aerial Falcon Punch -> Falcon Dive:
+    expect(classify(0x28, 7284, 330, -31, 90, 0, 0x18, -1)).toBe(
+      "reaches-stage",
+    );
+    expect(classify(0x28, 6969, 41, -30, 96, 0, 0x18, -1)).toBe(
+      "reaches-stage",
+    );
+    // Out-of-reach Falcon positions still return "not-implemented" until underside
+    // cliff-wall collision lands for Captain Falcon:
     expect(classify(CHAR_FALCON, 6686.6, 58.2, -3.0, -66.0, 0, 0x39, 1)).toBe(
       "not-implemented",
     );
   });
 
+  it("models the decomp-decoded aerial Falcon Dive (1661_FTCaptainAnimFalconDiveEnd2.c) climb and forward drift", () => {
+    // Below-stage position at j=0: the old grounded joint2 curve had DY[0]=-1849 (instant death),
+    // whereas the real aerial TransN joint1 curve climbs ~1,300 units with +12.66/frame forward
+    // TRAZ drift and recovers onto stage.
+    expect(classify(CHAR_FALCON, 3200, -1000, 0, -40, 0, 0x39, -1)).toBe(
+      "reaches-stage",
+    );
+  });
+
   it("is monotonic and not trivially always-true/always-false along an x sweep", () => {
-    // "dead" and "not-implemented" are both "no confirmed path" for this
-    // check - Falcon's whole model routes through the not-yet-validated
-    // Falcon Dive curve, so far-enough positions report "not-implemented"
-    // rather than a guessed "dead" (see the classify() Falcon case).
+    // "dead" and "not-implemented" are both "no confirmed path" here while
+    // Falcon's dead verdict remains gated on underside cliff-wall collision.
     for (const y of [-1000, 0, 1000]) {
       let sawReachable = false;
       let sawUnreachable = false;
@@ -852,39 +864,56 @@ describe("Captain Falcon: Falcon Dive", () => {
 
 describe("Kirby: Final Cutter", () => {
   const CHAR_KIRBY = 0x08;
+  const CHAR_KIRBY_JP = 0x30;
 
-  // NOTE on x range: starts at 2900, not 0 -- realistic invocation range. classify() is only ever
-  // called from real recovery situations, which by construction (isOutsideZone in edgeGuard.ts)
-  // never start closer to center than roughly x=2916. Below that range this sweep isn't exercised
-  // at all here, but even within it, a KNOWN, DOCUMENTED limitation in
-  // kirbySimulateFinalCutterAndBeyond's own section-header comment applies (confirmed against real
-  // corpus data 2026-09-19, see that comment): holding the stick toward the target for this move's
-  // unusually long total duration can overshoot horizontally past the ledge while still well above
-  // landing height. classify()'s Kirby dispatch reports that as "not-implemented" rather than a
-  // guessed "dead" (same treatment as Falcon's dive curve) -- so this sweep treats "dead" and
-  // "not-implemented" as the same "no confirmed path" bucket, per the Falcon sweep test above.
+  it("models the decomp-decoded +1,680-unit Final Cutter climb, constant meteor fall, and real dead verdicts", () => {
+    // Deep below stage with 0 jumps: Final Cutter's joint1 (TransN) curve climbs +1,680
+    // units (`1418_FTKirbyAnimFinalCutter.c`, TopN.scale = 0.8), recovering to stage or ledge.
+    expect(classify(CHAR_KIRBY, 3000, -1400, 0, -48, 0, 0x39, -1)).toBe(
+      "reaches-stage",
+    );
+    expect(classify(CHAR_KIRBY, 3600, -1400, 0, -48, 0, 0x39, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    // Truly unsurvivable positions classify as "dead" (no longer "not-implemented").
+    expect(classify(CHAR_KIRBY, 8500, -2500, 0, -48, 0, 0x39, -1)).toBe("dead");
+    expect(classify(CHAR_KIRBY, 4800, -1400, 0, -48, 0, 0x39, -1)).toBe("dead");
+  });
 
-  it("is not trivially always-true/always-false along a realistic x sweep (jumpsRemaining=1)", () => {
-    // jumpsRemaining=1, not 0: Final Cutter's own root motion nets to exactly zero height (see
-    // KIRBY_FINAL_CUTTER_DY's doc comment) -- ALL height in a Kirby recovery comes from the jump.
-    // With jumpsRemaining=0 and no entry vy, "always dead regardless of x" is a real, expected
-    // result at a sufficiently negative y (there's no jump to provide the only source of lift),
-    // not something this sanity check should assume away.
-    for (const y of [-1000, 0, 1000]) {
-      let sawReachable = false;
-      let sawUnreachable = false;
-      for (let x = 2900; x <= 8000; x += 250) {
-        const verdict = classify(CHAR_KIRBY, x, y, 0, 0, 1, 0x39, 1);
-        if (verdict === "dead" || verdict === "not-implemented")
-          sawUnreachable = true;
-        else if (
-          verdict === "reaches-stage" ||
-          verdict === "dead-if-ledge-occupied"
-        )
-          sawReachable = true;
+  it("models pre-jump freefall delay before spending JumpAerialF5 (40.0 vy)", () => {
+    // High far-offstage Kirby (JP, 0x30) in JumpAerialF4 (0xe2) with j=1 riding upward
+    // momentum and horizontal drift before spending JumpAerialF5:
+    expect(classify(CHAR_KIRBY_JP, -7210, 1138, 32, 45, 1, 0xe2, 1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_KIRBY_JP, 6353, 981, -33, 45, 1, 0xe2, -1)).toBe(
+      "reaches-stage",
+    );
+    // Deep near-cliff Kirby (0x08) at (2994, -2395.5), v=(0, 44.6), j=1, JumpAerialF4 (0xe2):
+    // rides to apex, uses JumpAerialF5 (40.0 vy) -> Final Cutter without overshooting
+    // horizontally past the ledge window.
+    expect(classify(CHAR_KIRBY, 2994.0, -2395.5, 0.0, 44.6, 1, 0xe2, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+  });
+
+  it("is not trivially always-true/always-false along a realistic x sweep (jumpsRemaining=0 and 1)", () => {
+    for (const jumps of [0, 1] as const) {
+      for (const y of [-1000, 0, 1000]) {
+        let sawReachable = false;
+        let sawDead = false;
+        for (let x = 2900; x <= 9000; x += 250) {
+          const verdict = classify(CHAR_KIRBY, x, y, 0, 0, jumps, 0x39, -1);
+          if (verdict === "dead") sawDead = true;
+          else if (
+            verdict === "reaches-stage" ||
+            verdict === "dead-if-ledge-occupied"
+          )
+            sawReachable = true;
+        }
+        expect(sawReachable).toBe(true);
+        expect(sawDead).toBe(true);
       }
-      expect(sawReachable).toBe(true);
-      expect(sawUnreachable).toBe(true);
     }
   });
 
@@ -903,32 +932,49 @@ describe("Kirby: Final Cutter", () => {
     };
     for (const y of [-1500, -500, 500]) {
       for (let x = 2900; x <= 8000; x += 300) {
-        const noJump = classify(CHAR_KIRBY, x, y, 0, 0, 0, 0x39, 1);
-        const withJump = classify(CHAR_KIRBY, x, y, 0, 0, 1, 0x39, 1);
+        const noJump = classify(CHAR_KIRBY, x, y, 0, 0, 0, 0x39, -1);
+        const withJump = classify(CHAR_KIRBY, x, y, 0, 0, 1, 0x39, -1);
         expect(rank(withJump) >= rank(noJump)).toBe(true);
       }
     }
   });
 
-  it("facing direction never changes the verdict", () => {
-    for (const [x, y] of [
-      [3500, 0],
-      [-3500, 0],
-      [3000, -1200],
-    ] as const) {
-      const facingRight = classify(CHAR_KIRBY, x, y, 0, 0, 0, 0x39, 1);
-      const facingLeft = classify(CHAR_KIRBY, x, y, 0, 0, 0, 0x39, -1);
-      expect(facingRight).toBe(facingLeft);
-    }
+  it("gates facing-away ledge-only at j=0 (Final Cutter cannot turn around), while j=1 and reaches-stage/dead stay facing-independent", () => {
+    // At j=0, Final Cutter has TRAX=TRAZ=0 so reaches-stage and dead are facing-independent,
+    // but ledge-only while facing away requires an unmodeled Neutral-B turnaround.
+    expect(classify(CHAR_KIRBY, 3000, -1400, 0, -48, 0, 0x39, -1)).toBe(
+      "reaches-stage",
+    );
+    expect(classify(CHAR_KIRBY, 3000, -1400, 0, -48, 0, 0x39, 1)).toBe(
+      "reaches-stage",
+    );
+    expect(classify(CHAR_KIRBY, 3600, -1400, 0, -48, 0, 0x39, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_KIRBY, 3600, -1400, 0, -48, 0, 0x39, 1)).toBe(
+      "not-implemented",
+    );
+    expect(classify(CHAR_KIRBY, 4800, -1400, 0, -48, 0, 0x39, -1)).toBe("dead");
+    expect(classify(CHAR_KIRBY, 4800, -1400, 0, -48, 0, 0x39, 1)).toBe("dead");
+
+    // At j=1, JumpAerialF5 turns Kirby around (`ftcommonjumpaerial.c:244-250`), so even
+    // ledge-only is facing-independent.
+    expect(classify(CHAR_KIRBY, 4800, -1400, 0, -48, 1, 0x39, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_KIRBY, 4800, -1400, 0, -48, 1, 0x39, 1)).toBe(
+      "dead-if-ledge-occupied",
+    );
   });
 
   it("mirrors left/right symmetrically", () => {
     for (const [x, y] of [
       [3500, 0],
+      [3600, -1400],
       [5000, -1000],
       [3000, 1000],
     ] as const) {
-      const right = classify(CHAR_KIRBY, x, y, 0, 0, 0, 0x39, 1);
+      const right = classify(CHAR_KIRBY, x, y, 0, 0, 0, 0x39, -1);
       const left = classify(CHAR_KIRBY, -x, y, 0, 0, 0, 0x39, 1);
       expect(left).toBe(right);
     }

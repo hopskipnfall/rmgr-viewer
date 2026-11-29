@@ -9,7 +9,7 @@
  * until you do, and `npm run generate:demo-summaries` refuses to overwrite
  * changed output without a bump.
  */
-export const ANALYSIS_VERSION = 12;
+export const ANALYSIS_VERSION = 13;
 // History:
 // 1 - initial persistent library.
 // 2 - GameSummary.lobbyNames (whole lobby, for rotating 3-4 player sessions).
@@ -44,6 +44,11 @@ export const ANALYSIS_VERSION = 12;
 //     directly from computeEdgeGuardEvents instead of duplicating an outdated
 //     edge-guard state machine, inheriting voluntary-chase filtering, capture
 //     resets, forced-recovery states, and immediate Dead* resolution.
+// 13 - recovery classifier: replaced Captain Falcon Dive and Kirby Final Cutter
+//     curves with decomp-decoded TransN (joint1) motion, added +30 deg / j=0
+//     aerial Falcon Punch and 240-frame delay search, fixed Kirby JumpAerialF5
+//     velocity (40.0), SpecialAirHiFall constant meteor fall (-150.85), facing-away
+//     j=0 ledge gating, and enabled Kirby dead verdicts.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {
