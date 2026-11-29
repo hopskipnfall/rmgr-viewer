@@ -12,6 +12,7 @@ const CHAR_DK = 0x02;
 const CHAR_FALCON = 0x07;
 const CHAR_PIKACHU = 0x09;
 const CHAR_KIRBY = 0x08;
+const CHAR_NESS = 0x0b;
 
 const ACTION_STATE_STAND = 0x00e;
 const ACTION_STATE_HITSTUN = 0x037;
@@ -305,7 +306,7 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
     });
   });
 
-  it("excludes mid-Up-B SpecialAirHi states across Mario, Fox, DK, Samus, Luigi, Link, Falcon, and Kirby from emitting phantom verdicts", () => {
+  it("excludes mid-Up-B SpecialAirHi states across Mario, Fox, DK, Samus, Luigi, Link, Falcon, Kirby, and Ness from emitting phantom verdicts", () => {
     const cases: Array<readonly [charId: number, stateId: number]> = [
       [CHAR_MARIO, 0x0e1],
       [CHAR_MARIO, 0x0e2],
@@ -330,6 +331,13 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
       [CHAR_KIRBY, 0x102],
       [CHAR_KIRBY, 0x103],
       [0x30, 0x102], // Kirby (JP)
+      [CHAR_NESS, 0x0e8],
+      [CHAR_NESS, 0x0e9],
+      [CHAR_NESS, 0x0ea],
+      [CHAR_NESS, 0x0eb],
+      [CHAR_NESS, 0x0ec],
+      [0x25, 0x0e9], // Ness (JP)
+      [0x25, 0x0ec], // Ness (JP)
     ];
 
     for (const [charId, stateId] of cases) {
@@ -403,6 +411,44 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
     const spans = computeRecoveryVerdictSpans(makeReplay(CHAR_DK, frames));
     expect(spans).toHaveLength(1);
     expect(spans[0]).toMatchObject({
+      port: 1,
+      kind: "recovery-verdict",
+      verdictFrameIndex: 1,
+      verdict: "reaches-stage",
+    });
+
+    // Ness buffering SpecialAirHiStart (0x0e8, af = 0) on frame 0 out of hitstun also
+    // evaluates pre-input kinematics rather than dropping the span.
+    const nessFrames: Frame[] = [
+      makeFrame(0, ONSTAGE, {
+        characterId: CHAR_NESS,
+        state: ACTION_STATE_HITSTUN,
+        x: 4200,
+        y: -1200,
+        vx: 0,
+        vy: -20,
+        hitstun: 1,
+        jumpsRemaining: 0,
+        facingDirection: -1,
+      }),
+      makeFrame(1, ONSTAGE, {
+        characterId: CHAR_NESS,
+        state: 0x0e8, // SpecialAirHiStart (af = 0)
+        x: 4200,
+        y: -1200,
+        vx: 0,
+        vy: 0,
+        hitstun: 0,
+        jumpsRemaining: 0,
+        facingDirection: -1,
+        actionFrameCounter: 0,
+      }),
+    ];
+    const nessSpans = computeRecoveryVerdictSpans(
+      makeReplay(CHAR_NESS, nessFrames),
+    );
+    expect(nessSpans).toHaveLength(1);
+    expect(nessSpans[0]).toMatchObject({
       port: 1,
       kind: "recovery-verdict",
       verdictFrameIndex: 1,

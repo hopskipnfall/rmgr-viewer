@@ -1,5 +1,5 @@
 {
-  "analysisVersion": 16,
+  "analysisVersion": 17,
   "games": [
     {
       "id": "g_mt9qi5yw_4sx",
@@ -1259,8 +1259,8 @@
         "0": {
           "recoverySituations": 5,
           "recoverySuccesses": 2,
-          "edgeGuardEffectivenessSum": 230,
-          "edgeGuardEffectivenessCount": 5,
+          "edgeGuardEffectivenessSum": 130,
+          "edgeGuardEffectivenessCount": 4,
           "ledgeGetupSituations": 2,
           "ledgeGetupSuccesses": 1,
           "ledgeTrapSituations": 2,
@@ -1293,7 +1293,7 @@
           "microStats": {}
         },
         "1": {
-          "recoverySituations": 5,
+          "recoverySituations": 4,
           "recoverySuccesses": 3,
           "edgeGuardEffectivenessSum": 300,
           "edgeGuardEffectivenessCount": 5,
