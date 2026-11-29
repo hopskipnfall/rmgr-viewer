@@ -1176,8 +1176,10 @@ describe("Ness: root-motion JumpAerialF/B & PK Thunder 1/2", () => {
           return 0;
         case "dead-if-ledge-occupied":
           return 1;
-        case "reaches-stage":
+        case "not-implemented":
           return 2;
+        case "reaches-stage":
+          return 3;
         default:
           return -1;
       }
@@ -1262,6 +1264,16 @@ describe("Ness: root-motion JumpAerialF/B & PK Thunder 1/2", () => {
     expect(classify(CHAR_NESS_JP, -962, -2353, 2.6, -55, 0, TUMBLE, 1)).toBe(
       "not-implemented",
     );
+    // Sub-degree continuous-angle boundary cases where the kinematic gates and
+    // stage-reaching PKT2 angles overlap strictly between integer degrees
+    // (138.7..138.8 deg): interval branch-and-bound must never emit false
+    // "dead-if-ledge-occupied" or "dead".
+    expect(classify(CHAR_NESS, 7640, -3000, 0, 0, 1, FALL_STATE, -1)).toBe(
+      "not-implemented",
+    );
+    expect(
+      classify(CHAR_NESS_JP, 5618, -1500, -16.5, -55, 0, FALL_STATE, -1),
+    ).toBe("not-implemented");
   });
 });
 
@@ -1363,9 +1375,11 @@ describe("JP region variants", () => {
         ? 0
         : v === "dead-if-ledge-occupied"
           ? 1
-          : v === "reaches-stage"
+          : v === "not-implemented"
             ? 2
-            : -1;
+            : v === "reaches-stage"
+              ? 3
+              : -1;
     for (let i = 0; i < 100; i++) {
       const x = randRange(-6000, 6000);
       const y = randRange(-3000, 2000);

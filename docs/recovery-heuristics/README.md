@@ -74,7 +74,7 @@ As of 2026-09-25, checked against a 719-file corpus (Dream Land only):
 | Yoshi          | 173 US + 184 JP                           | 0           |
 | Pikachu        | 3,355 US + 639 JP                         | 0           |
 | Jigglypuff     | 0 US _(untested)_ + 1 JP                  | 0           |
-| Ness           | 882 US + JP spans _(1,369-file corpus)_   | 0           |
+| Ness           | 881 US + JP spans _(1,369-file corpus)_   | 0           |
 
 Only 2 wrong predictions total, both Donkey Kong (JP) — see [dk.md](dk.md#known-gap). A few
 characters (Link US, Jigglypuff) have too little data yet for "0 wrong" to mean much — see each
