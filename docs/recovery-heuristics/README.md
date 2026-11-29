@@ -63,8 +63,8 @@ As of 2026-09-25, checked against a 719-file corpus (Dream Land only):
 
 | Character      | Real situations checked                   | Wrong       |
 | -------------- | ----------------------------------------- | ----------- |
-| Mario          | 1,542 US + JP spans _(1,369-file corpus)_ | 0           |
-| Luigi          | 636 US + JP spans _(1,369-file corpus)_   | 0           |
+| Mario          | 1,537 US + JP spans _(1,369-file corpus)_ | 0           |
+| Luigi          | 634 US + JP spans _(1,369-file corpus)_   | 0           |
 | Captain Falcon | 6,981 US + JP spans _(1,369-file corpus)_ | 0           |
 | Kirby          | 430 US + JP spans _(1,369-file corpus)_   | 0           |
 | Fox            | 92 US + 175 JP                            | 0           |

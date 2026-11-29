@@ -307,7 +307,9 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
 
   it("excludes mid-Up-B SpecialAirHi states across Mario, Fox, DK, Samus, Luigi, Link, Falcon, and Kirby from emitting phantom verdicts", () => {
     const cases: Array<readonly [charId: number, stateId: number]> = [
+      [CHAR_MARIO, 0x0e1],
       [CHAR_MARIO, 0x0e2],
+      [0x2a, 0x0e1], // Mario (JP)
       [0x2a, 0x0e2], // Mario (JP)
       [CHAR_FOX, 0x0e8],
       [CHAR_FOX, 0x0ea],
@@ -317,7 +319,9 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
       [0x2c, 0x0e7], // DK (JP)
       [CHAR_SAMUS, 0x0e4],
       [0x24, 0x0e4], // Samus (JP)
+      [CHAR_LUIGI, 0x0e1],
       [CHAR_LUIGI, 0x0e2],
+      [0x2b, 0x0e1], // Luigi (JP)
       [0x2b, 0x0e2], // Luigi (JP)
       [CHAR_LINK, 0x0e4],
       [0x27, 0x0e4], // Link (JP)
@@ -397,6 +401,112 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
     ];
 
     const spans = computeRecoveryVerdictSpans(makeReplay(CHAR_DK, frames));
+    expect(spans).toHaveLength(1);
+    expect(spans[0]).toMatchObject({
+      port: 1,
+      kind: "recovery-verdict",
+      verdictFrameIndex: 1,
+      verdict: "reaches-stage",
+    });
+  });
+
+  it("skips mid-Tornado (0x0e4, afc > 0) until Fall and suppresses spans when dying mid-Tornado", () => {
+    // Mario drifts outside the danger zone at frame 60 of SpecialAirLw (0x0e4):
+    // immediate SJP from (3400, -1800) would reach the ledge, but Tornado cannot
+    // be interrupted for 22 more frames. The verdict must wait for post-Tornado
+    // Fall (frame 2) rather than classifying mid-Tornado (frame 1).
+    const framesWaitForFall: Frame[] = [
+      makeFrame(0, ONSTAGE, {
+        characterId: CHAR_MARIO,
+        state: 0x0e4,
+        x: 2000,
+        y: 200,
+        vx: 10,
+        vy: -44,
+        jumpsRemaining: 0,
+        facingDirection: -1,
+        actionFrameCounter: 59,
+      }),
+      makeFrame(1, ONSTAGE, {
+        characterId: CHAR_MARIO,
+        state: 0x0e4,
+        x: 3400,
+        y: -1800,
+        vx: 0,
+        vy: -44,
+        jumpsRemaining: 0,
+        facingDirection: -1,
+        actionFrameCounter: 60,
+      }),
+      makeFrame(2, ONSTAGE, {
+        characterId: CHAR_MARIO,
+        state: 0x01a, // Fall
+        x: 3400,
+        y: -3600,
+        vx: 0,
+        vy: -44,
+        jumpsRemaining: 0,
+        facingDirection: -1,
+        actionFrameCounter: 0,
+      }),
+    ];
+    const spans = computeRecoveryVerdictSpans(
+      makeReplay(CHAR_MARIO, framesWaitForFall),
+    );
+    expect(spans).toHaveLength(1);
+    expect(spans[0]).toMatchObject({
+      verdictFrameIndex: 2,
+      verdict: "dead",
+    });
+
+    // If Mario dies while still locked inside SpecialAirLw (0x0e4), no span is emitted.
+    const framesDieMidTornado: Frame[] = [
+      framesWaitForFall[0]!,
+      framesWaitForFall[1]!,
+      makeFrame(2, ONSTAGE, {
+        characterId: CHAR_MARIO,
+        state: 0x000, // DeadDown
+        x: 3400,
+        y: -5100,
+        vx: 0,
+        vy: -44,
+        jumpsRemaining: 0,
+        facingDirection: -1,
+      }),
+    ];
+    expect(
+      computeRecoveryVerdictSpans(makeReplay(CHAR_MARIO, framesDieMidTornado)),
+    ).toEqual([]);
+  });
+
+  it("classifies pre-input kinematics when Mario buffers aerial Tornado (0x0e4, afc = 0) on hitstun exit", () => {
+    const frames: Frame[] = [
+      makeFrame(0, ONSTAGE, {
+        characterId: CHAR_MARIO,
+        state: ACTION_STATE_HITSTUN,
+        x: 3800,
+        y: -900,
+        vx: -10,
+        vy: -20,
+        hitstun: 1,
+        jumpsRemaining: 1,
+        facingDirection: -1,
+      }),
+      makeFrame(1, ONSTAGE, {
+        characterId: CHAR_MARIO,
+        state: 0x0e4, // SpecialAirLw (af = 0)
+        x: 3790,
+        y: -907,
+        vx: -10,
+        vy: -7,
+        hitstun: 0,
+        jumpsRemaining: 1,
+        facingDirection: -1,
+        actionFrameCounter: 0,
+      }),
+    ];
+
+    const spans = computeRecoveryVerdictSpans(makeReplay(CHAR_MARIO, frames));
     expect(spans).toHaveLength(1);
     expect(spans[0]).toMatchObject({
       port: 1,

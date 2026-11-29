@@ -19,6 +19,7 @@ import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 import {
   classify,
   isCommittedSpecialAirHiState,
+  isCommittedSpecialAirLwState,
   SUPPORTED_CHARACTERS,
   ACTION_STATE_JUMP_AERIAL_F,
   ACTION_STATE_JUMP_AERIAL_B,
@@ -61,8 +62,8 @@ function isFreshDoubleJump(state: StateFrame): boolean {
   );
 }
 
-/** FallSpecial and committed aerial Up-B states: the character has already used their recovery
- * move and has no further jump or re-activation until landing or death. classify()'s search space
+/** FallSpecial and committed aerial Up-B / Down-B states: the character is locked into a
+ * non-interruptible recovery move until it completes, lands, or dies. classify()'s search space
  * assumes the character can still act from scratch starting on the given frame, so these must be
  * excluded the same way hitstun is. */
 function isNonActionableForRecovery(state: StateFrame): boolean {
@@ -70,6 +71,7 @@ function isNonActionableForRecovery(state: StateFrame): boolean {
     isHitstunState(state.actionStateId, state.hitstunCounter) ||
     state.actionStateId === ActionStateId.FallSpecial ||
     isCommittedSpecialAirHiState(state.characterId, state.actionStateId) ||
+    isCommittedSpecialAirLwState(state.characterId, state.actionStateId) ||
     isDeadOrRespawningState(state.actionStateId)
   );
 }
@@ -269,10 +271,11 @@ function computeRecoveryVerdictSpansUncached(replay: Replay): VerdictSpan[] {
           !isInHitstun &&
           (wasInHitstun || justCrossedOutsideWhileActionable)
         ) {
-          // If the player buffered Up-B on the exact tick hitstun ended
-          // (`ftmain.c` runs `proc_update` -> `proc_interrupt` -> `proc_physics`),
-          // no intermediate `Fall` frame is recorded and `state` has already
-          // committed into `SpecialAirHi` (overwriting `jumpsRemaining` and
+          // If the player buffered Up-B (or a committed recovery Down-B like
+          // Mario/Luigi Tornado) on the exact tick hitstun ended (`ftmain.c`
+          // runs `proc_update` -> `proc_interrupt` -> `proc_physics`), no
+          // intermediate `Fall` frame is recorded and `state` has already
+          // committed into the special (overwriting `jumpsRemaining` and/or
           // velocity). Classify `prevState` -- the exact pre-input kinematics
           // when hitstun expired -- anchored at frame `i`.
           let found: { frameIndex: number; verdict: RecoveryVerdict } | null =
@@ -280,10 +283,14 @@ function computeRecoveryVerdictSpansUncached(replay: Replay): VerdictSpan[] {
           if (
             wasInHitstun &&
             state.actionFrameCounter === 0 &&
-            isCommittedSpecialAirHiState(
+            (isCommittedSpecialAirHiState(
               state.characterId,
               state.actionStateId,
-            ) &&
+            ) ||
+              isCommittedSpecialAirLwState(
+                state.characterId,
+                state.actionStateId,
+              )) &&
             isOutsideZone(prevState.positionX, prevState.positionY)
           ) {
             const preInputVerdict = classifyState({

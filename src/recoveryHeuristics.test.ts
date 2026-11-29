@@ -1351,12 +1351,16 @@ describe("Pikachu: Dream Land underside hull collision", () => {
   });
 });
 
-describe("Committed SpecialAirHi gating across all characters", () => {
-  it("returns null during committed aerial Up-B states for both US and JP variants", () => {
+describe("Committed SpecialAirHi and SpecialAirLw gating across all characters", () => {
+  it("returns null during committed aerial Up-B and Mario/Luigi Tornado states for both US and JP variants", () => {
     const cases: Array<readonly [charId: number, stateId: number]> = [
-      // Mario (US/JP): SpecialAirHi (Super Jump Punch)
+      // Mario (US/JP): SpecialHi (grounded carried offstage), SpecialAirHi, SpecialAirLw (Tornado)
+      [0x00, 0x0e1],
       [0x00, 0x0e2],
+      [0x00, 0x0e4],
+      [0x2a, 0x0e1],
       [0x2a, 0x0e2],
+      [0x2a, 0x0e4],
       // Fox (US/JP): SpecialAirHi, SpecialAirHiEnd, SpecialAirHiBound
       [0x01, 0x0e8],
       [0x01, 0x0ea],
@@ -1370,9 +1374,13 @@ describe("Committed SpecialAirHi gating across all characters", () => {
       // Samus (US/JP): SpecialAirHi
       [0x03, 0x0e4],
       [0x24, 0x0e4],
-      // Luigi (US/JP): SpecialAirHi (Super Jump Punch)
+      // Luigi (US/JP): SpecialHi (grounded carried offstage), SpecialAirHi, SpecialAirLw (Tornado)
+      [0x04, 0x0e1],
       [0x04, 0x0e2],
+      [0x04, 0x0e4],
+      [0x2b, 0x0e1],
       [0x2b, 0x0e2],
+      [0x2b, 0x0e4],
       // Link (US/JP): SpecialAirHi
       [0x05, 0x0e4],
       [0x27, 0x0e4],
@@ -1398,6 +1406,25 @@ describe("Committed SpecialAirHi gating across all characters", () => {
     // Yoshi 0x0df (Egg Throw) and Jigglypuff 0x0e9 (Sing) are not recovery Up-Bs.
     expect(classify(0x06, 3200, 0, 0, 0, 1, 0x0df, -1)).not.toBeNull();
     expect(classify(0x0a, 3200, 0, 0, 0, 1, 0x0e9, -1)).not.toBeNull();
+  });
+
+  it("Mario: exact 61-angle SJP steering and 1-frame pre-Tornado refinement preserve reachability at boundaries", () => {
+    const CHAR_MARIO = 0x00;
+    const FALL = 0x1a;
+    // Intermediate 0.6 deg SJP angles between the 5 coarse samples rescue ledge/stage reach:
+    expect(classify(CHAR_MARIO, 4050, -3100, 0, -44, 0, FALL, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_MARIO, 3900, -2600, 0, -44, 0, FALL, -1)).toBe(
+      "reaches-stage",
+    );
+    // Non-multiple-of-10 pre-Tornado freefall delays rescue ledge/stage reach:
+    expect(classify(CHAR_MARIO, 4800, -2400, 0, -44, 0, FALL, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_MARIO, 4350, -2200, 0, -44, 0, FALL, -1)).toBe(
+      "reaches-stage",
+    );
   });
 });
 
