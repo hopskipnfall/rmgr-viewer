@@ -26,9 +26,10 @@ while using his own `FTAttributes` table and frame-timing script (`221_LuigiMain
   gated as committed Up-B states. Super Jump Punch turns Luigi around on launch
   (`ftParamSetStickLR`), so verdicts are facing-independent.
 - **Luigi Tornado (`SpecialAirLw`, `0x0e4`):** Identical 82-frame state machine and 30 Hz B-mash
-  rise logic to Mario Tornado, but Luigi's lower gravity (`2.1` vs `2.4`) yields `+1,105` net height
-  over the 82 frames. Floor-landing-only map collision (`mpCommonProcFighterLanding` — no cliff
-  catch during Tornado). Because `SpecialAirLw` has `ProcInterrupt = NULL` for all 82 frames,
+  rise logic to Mario Tornado, but Luigi's lower gravity (`2.1` vs `2.4`) yields `+1,281` net height
+  over the 82 frames (peaking at `+1,804`). Evaluated with toward, neutral, and under-lip outward
+  stick drift in Pass 2, with floor-landing-only map collision (`mpCommonProcFighterLanding` — no
+  cliff catch during Tornado). Because `SpecialAirLw` has `ProcInterrupt = NULL` for all 82 frames,
   `0x0e4` is gated as a committed aerial Down-B state (frames mid-Tornado wait for `Fall`, while a
   frame-0 Tornado buffered directly out of hitstun classifies the pre-input state).
 
@@ -46,10 +47,13 @@ Luigi has two recovery-relevant US vs JP differences in `221_LuigiMain.c`:
 - **Unobservable Tornado charge flag (`is_expend_tornado`):** In SSB64, Luigi automatically
   recharges his rising aerial Tornado on landing or spawn (`mpcommon.c`, `ftmanager.c`, unlike
   Melee's grounded down-B charge) and expends it at frame 42 of `SpecialAirLw`. Because `.rmgr`
-  `StateFrame` snapshots do not record `is_expend_tornado`, `classify()` soundly assumes Tornado is
-  still available on every evaluated frame.
-- **30 Hz B-mash assumption:** Tornado rise is evaluated at the physical hardware maximum (30 Hz B
-  taps), keeping `"dead"` and `"dead-if-ledge-occupied"` verdicts strictly sound.
+  `StateFrame` snapshots do not record `is_expend_tornado`, `classify()` assumes Tornado is still
+  available on every evaluated frame, erring on the safe side for `"dead"` and
+  `"dead-if-ledge-occupied"` verdicts.
+- **30 Hz B-mash & discrete stick model:** Tornado rise is evaluated at the physical hardware
+  maximum (30 Hz B taps), and Pass 2 searches all 61 discrete `0.6°` SJP angles, 1-frame delay
+  steps, and discrete toward/neutral/outward drift controls (rather than arbitrary partial-stick
+  time-varying profiles).
 
 ## Corpus validation status
 

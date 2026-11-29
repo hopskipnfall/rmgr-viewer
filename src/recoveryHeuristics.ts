@@ -4740,7 +4740,6 @@ const LUIGI_JP: MarioBrosAttr = {
 // `ftmariospecialhi.c`, `ftmariospeciallw.c`, `639_FTMarioAnimMarioTornadoAir.c`).
 const MARIO_SJP_AIR_DRIFT = 0.6;
 const MARIO_SJP_WINDUP_GRAVITY = 0.5;
-const MARIO_SJP_MAX_CLIMB_UNSCALED = 1560.0; // > hypot(sum_pos_dy=1392, sum_pos_dz=679) = 1549
 const MARIO_TORNADO_VEL_X_AIR = 0.03;
 const MARIO_TORNADO_VEL_X_CLAMP = 17.0;
 const MARIO_TORNADO_VEL_Y_BASE = 15.0;
@@ -4787,6 +4786,8 @@ interface MarioSjpAngleSpec {
   readonly peakDyNegLr: number;
   readonly maxAbsDxPosLr: number;
   readonly maxAbsDxNegLr: number;
+  readonly exitFallSpeedPosLr: number;
+  readonly exitFallSpeedNegLr: number;
 }
 
 function makeMarioSjpAngle(deg: number): MarioSjpAngleSpec {
@@ -4801,13 +4802,19 @@ function makeMarioSjpAngle(deg: number): MarioSjpAngleSpec {
   let peakDyNegLr = 0;
   let maxAbsDxPosLr = 0;
   let maxAbsDxNegLr = 0;
+  let lastVyPos = 0;
+  let lastVyNeg = 0;
   for (let t = 0; t < MARIO_SJP_DY_BASE.length; t++) {
     const dy = MARIO_SJP_DY_BASE[t]!;
     const dz = MARIO_SJP_DZ_BASE[t]!;
+    const vyPos = dz * sin + dy * cos;
+    const vyNeg = -dz * sin + dy * cos;
     xPos += dz * cos - dy * sin;
-    yPos += dz * sin + dy * cos;
+    yPos += vyPos;
     xNeg += -dz * cos - dy * sin;
-    yNeg += -dz * sin + dy * cos;
+    yNeg += vyNeg;
+    lastVyPos = vyPos;
+    lastVyNeg = vyNeg;
     if (yPos > peakDyPosLr) peakDyPosLr = yPos;
     if (yNeg > peakDyNegLr) peakDyNegLr = yNeg;
     if (Math.abs(xPos) > maxAbsDxPosLr) maxAbsDxPosLr = Math.abs(xPos);
@@ -4820,6 +4827,8 @@ function makeMarioSjpAngle(deg: number): MarioSjpAngleSpec {
     peakDyNegLr: peakDyNegLr + 1.0,
     maxAbsDxPosLr: maxAbsDxPosLr + 1.0,
     maxAbsDxNegLr: maxAbsDxNegLr + 1.0,
+    exitFallSpeedPosLr: -lastVyPos,
+    exitFallSpeedNegLr: -lastVyNeg,
   };
 }
 
@@ -4837,6 +4846,91 @@ const MARIO_SJP_ROT_Z_EXACT: readonly MarioSjpAngleSpec[] = Array.from(
   { length: 61 },
   (_, i) => makeMarioSjpAngle((i - 30) * 0.6),
 );
+
+// Exact unscaled SJP bounds derived directly from all 61 `MARIO_SJP_ROT_Z_EXACT`
+// entries (both facings), so no prune constant can ever under-bound the tables.
+const MARIO_SJP_MAX_CLIMB_UNSCALED = Math.max(
+  ...MARIO_SJP_ROT_Z_EXACT.map((s) => Math.max(s.peakDyPosLr, s.peakDyNegLr)),
+);
+const MARIO_SJP_MAX_ABS_DX_UNSCALED = Math.max(
+  ...MARIO_SJP_ROT_Z_EXACT.map((s) =>
+    Math.max(s.maxAbsDxPosLr, s.maxAbsDxNegLr),
+  ),
+);
+const MARIO_SJP_MIN_EXIT_FALL_SPEED_UNSCALED = Math.min(
+  ...MARIO_SJP_ROT_Z_EXACT.map((s) =>
+    Math.min(s.exitFallSpeedPosLr, s.exitFallSpeedNegLr),
+  ),
+);
+
+function marioComputeOpenAirTornadoRise(
+  gravity: number,
+  tvelBase: number,
+): { netRise: number; peakRise: number } {
+  let y = 0.0;
+  let peak = 0.0;
+  let vy = MARIO_TORNADO_VEL_Y_BASE - MARIO_TORNADO_VEL_Y_TAP; // -7.0
+  for (let k = 0; k < MARIO_TORNADO_TOTAL_FRAMES; k++) {
+    const tapB =
+      (k <= 38 && (k & 1) === 0) || k === MARIO_TORNADO_MASH_END_FRAME - 1;
+    if (tapB) {
+      vy = Math.min(MARIO_TORNADO_VEL_Y_CLAMP, vy + MARIO_TORNADO_VEL_Y_TAP);
+    }
+    vy = applyGravity(vy, gravity, tvelBase);
+    y += vy;
+    if (y > peak) peak = y;
+  }
+  return { netRise: y, peakRise: peak };
+}
+
+function marioComputeJumpPeakRise(attrs: MarioBrosAttr): number {
+  let y = 0.0;
+  let vy = marioJumpVy(attrs);
+  while (vy > 0.0) {
+    vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
+    if (vy > 0.0) y += vy;
+  }
+  return y + 1.0;
+}
+
+const MARIO_TORNADO_RISE = marioComputeOpenAirTornadoRise(
+  MARIO.GRAVITY,
+  MARIO.TVEL_BASE,
+);
+const LUIGI_TORNADO_RISE = marioComputeOpenAirTornadoRise(
+  LUIGI.GRAVITY,
+  LUIGI.TVEL_BASE,
+);
+const MARIO_JUMP_PEAK_RISE = marioComputeJumpPeakRise(MARIO);
+const LUIGI_JUMP_PEAK_RISE = marioComputeJumpPeakRise(LUIGI);
+
+/**
+ * Derived Mario/Luigi pruning upper bounds exported for unit-test invariant
+ * assertions against direct simulator sweeps.
+ */
+export const MARIO_LUIGI_PRUNE_BOUNDS = {
+  sjpMaxClimbUnscaled: MARIO_SJP_MAX_CLIMB_UNSCALED,
+  sjpMaxAbsDxUnscaled: MARIO_SJP_MAX_ABS_DX_UNSCALED,
+  sjpMinExitFallSpeedUnscaled: MARIO_SJP_MIN_EXIT_FALL_SPEED_UNSCALED,
+  marioTornadoNetRise: MARIO_TORNADO_RISE.netRise,
+  marioTornadoPeakRise: MARIO_TORNADO_RISE.peakRise + 1.0,
+  luigiTornadoNetRise: LUIGI_TORNADO_RISE.netRise,
+  luigiTornadoPeakRise: LUIGI_TORNADO_RISE.peakRise + 1.0,
+  marioJumpPeakRise: MARIO_JUMP_PEAK_RISE,
+  luigiJumpPeakRise: LUIGI_JUMP_PEAK_RISE,
+} as const;
+
+function marioTornadoMaxRise(attrs: MarioBrosAttr): number {
+  return attrs.GRAVITY === MARIO.GRAVITY
+    ? MARIO_LUIGI_PRUNE_BOUNDS.marioTornadoPeakRise
+    : MARIO_LUIGI_PRUNE_BOUNDS.luigiTornadoPeakRise;
+}
+
+function marioJumpMaxRise(attrs: MarioBrosAttr): number {
+  return attrs.GRAVITY === MARIO.GRAVITY
+    ? MARIO_LUIGI_PRUNE_BOUNDS.marioJumpPeakRise
+    : MARIO_LUIGI_PRUNE_BOUNDS.luigiJumpPeakRise;
+}
 
 function marioStepFreefallVx(
   vx: number,
@@ -4916,17 +5010,17 @@ function marioSimulateSjp(
     return;
   }
 
-  // Exact symmetric X-reach prune: across all 33 TransN frames, horizontal
-  // travel for any rotZ in [-18, +18] deg is bounded by 1500 * SIZE, and SJP
-  // exits at vy <= -38 * SIZE into FallSpecial (horizontal cap = fallSpecialCap),
-  // so remaining FallSpecial frames above `targetY` cannot exceed
-  // ceil((wy + maxClimb - targetY) / (38 * SIZE)).
+  // Exact symmetric X-reach prune derived from `MARIO_SJP_MAX_ABS_DX_UNSCALED`
+  // and `MARIO_SJP_MIN_EXIT_FALL_SPEED_UNSCALED` across all 61 angles.
   const fallSpecialCap = attrs.AIR_SPEED_MAX_X * MARIO_SJP_AIR_DRIFT;
+  const minExitFallSpeed = MARIO_SJP_MIN_EXIT_FALL_SPEED_UNSCALED * attrs.SIZE;
   const maxFallSpecialFrames = Math.ceil(
-    (wy + maxClimb - initialTargetY) / (38.0 * attrs.SIZE),
+    (wy + maxClimb - initialTargetY) / minExitFallSpeed,
   );
   const maxSjpDx =
-    1500.0 * attrs.SIZE + maxFallSpecialFrames * fallSpecialCap + 50.0;
+    MARIO_SJP_MAX_ABS_DX_UNSCALED * attrs.SIZE +
+    maxFallSpecialFrames * fallSpecialCap +
+    50.0;
   const initialTargetX = isLedgeReached()
     ? LEDGE_R_X
     : LEDGE_R_X + attrs.CLIFFCATCH_X;
@@ -4948,7 +5042,10 @@ function marioSimulateSjp(
     const maxY = wy + peakDy * size;
     if (maxY < targetY) continue;
     const maxDx = targetLr === 1 ? spec.maxAbsDxPosLr : spec.maxAbsDxNegLr;
-    const angleFallFrames = Math.ceil((maxY - targetY) / (38.0 * size));
+    const exitFall =
+      (targetLr === 1 ? spec.exitFallSpeedPosLr : spec.exitFallSpeedNegLr) *
+      size;
+    const angleFallFrames = Math.ceil((maxY - targetY) / exitFall);
     if (
       absWx - (maxDx * size + angleFallFrames * fallSpecialCap + 50.0) >
       targetX
@@ -5162,7 +5259,7 @@ function marioDelayThenSjp(
   record: (outcome: Outcome) => void,
   isDone: () => boolean,
   isLedgeReached: () => boolean,
-  driftLr: 1 | -1 = targetLr,
+  driftLr: 1 | 0 | -1 = targetLr,
 ): void {
   if (isDone()) return;
   if (driftLr === targetLr) {
@@ -5171,6 +5268,13 @@ function marioDelayThenSjp(
   }
 
   const maxSjpClimb = MARIO_SJP_MAX_CLIMB_UNSCALED * attrs.SIZE;
+  const fallSpecialCap = attrs.AIR_SPEED_MAX_X * MARIO_SJP_AIR_DRIFT;
+  const minExitFallSpeed = MARIO_SJP_MIN_EXIT_FALL_SPEED_UNSCALED * attrs.SIZE;
+  const maxSjpReachAtZeroY =
+    MARIO_SJP_MAX_ABS_DX_UNSCALED * attrs.SIZE +
+    Math.ceil((maxSjpClimb + attrs.CLIFFCATCH_Y) / minExitFallSpeed) *
+      fallSpecialCap +
+    50.0;
   let x = x0;
   let y = y0;
   let vx = vx0;
@@ -5249,8 +5353,7 @@ function marioDelayThenSjp(
       vx * driftLr >= 0 &&
       y <= 0 &&
       vy <= 0 &&
-      x * driftLr >
-        LEDGE_R_X + attrs.CLIFFCATCH_X + 1600.0 * attrs.SIZE + 1200.0
+      x * driftLr > LEDGE_R_X + attrs.CLIFFCATCH_X + maxSjpReachAtZeroY
     ) {
       return;
     }
@@ -5262,6 +5365,8 @@ function marioDelayThenSjp(
  * `ftmariospeciallw.c`, `639_FTMarioAnimMarioTornadoAir.c`) at SSB64's exact
  * hardware-maximum 30 Hz B-mash cadence (tapping B every 2 frames: `k = 0, 2,
  * ..., 38`, plus `k = 41` — the final `flag3 = 1` frame — for maximum exit `vy`).
+ * `driftLr` may be `+1`, `-1`, or `0` (neutral stick keeps `vx` clamped without
+ * horizontal acceleration, per `ftPhysicsClampAirVelXStickRange(fp, 0, ...)`).
  * `ftMarioSpecialAirLwProcMap` calls `mpCommonProcFighterLanding` (floor landing
  * only, no cliff catch during Tornado).
  */
@@ -5269,7 +5374,7 @@ function marioSimulateTornado(
   x0: number,
   y0: number,
   vx0: number,
-  driftLr: 1 | -1,
+  driftLr: 1 | 0 | -1,
   attrs: MarioBrosAttr,
 ): {
   landed: boolean;
@@ -5362,6 +5467,9 @@ function marioRecoveryOutcomes(
   const isDone = (): boolean => reachedLedge && reachedStage;
   const isLedgeReached = (): boolean => reachedLedge;
   const jumpVy = marioJumpVy(attrs);
+  const tornadoMaxRise = marioTornadoMaxRise(attrs);
+  const jumpMaxRise = marioJumpMaxRise(attrs);
+  const sjpMaxClimb = MARIO_SJP_MAX_CLIMB_UNSCALED * attrs.SIZE;
 
   const primaryLr: 1 | -1 = x0 <= 0 ? 1 : -1;
   const secondaryLr: 1 | -1 = primaryLr === 1 ? -1 : 1;
@@ -5376,7 +5484,9 @@ function marioRecoveryOutcomes(
     preJumpStep: number,
     preTornadoStep: number,
     postJumpTornadoStep: number,
+    exact: boolean,
   ): void => {
+    const postJumpMaxDelay = exact ? 120 : 60;
     for (const targetLr of targetLrs) {
       if (isDone()) break;
       const clearLr: 1 | -1 = targetLr === 1 ? -1 : 1;
@@ -5397,7 +5507,24 @@ function marioRecoveryOutcomes(
       );
       if (isDone()) break;
 
-      if (y0 <= attrs.HULL.ceilY) {
+      if (exact && y0 <= 0) {
+        marioDelayThenSjp(
+          x0,
+          y0,
+          vx0,
+          vy0,
+          targetLr,
+          attrs,
+          angles,
+          record,
+          isDone,
+          isLedgeReached,
+          0,
+        );
+        if (isDone()) break;
+      }
+
+      if (y0 <= attrs.HULL.ceilY || (exact && y0 <= 0)) {
         marioDelayThenSjp(
           x0,
           y0,
@@ -5415,7 +5542,7 @@ function marioRecoveryOutcomes(
       }
 
       // (2) Double-jump -> delay -> Super Jump Punch (with optional pre-jump delay
-      // to preserve rising vy0 / fast inward vx0, plus underside overhang-clear).
+      // to preserve rising vy0 / fast inward vx0, plus neutral and overhang-clear).
       if (jumpsRemaining === 1) {
         const apexFrame = vy0 > 0 ? Math.round(vy0 / attrs.GRAVITY) : -1;
         let x = x0;
@@ -5438,7 +5565,23 @@ function marioRecoveryOutcomes(
               isLedgeReached,
             );
             if (isDone()) break;
-            if (y <= attrs.HULL.ceilY) {
+            if (exact && y <= 0) {
+              marioDelayThenSjp(
+                x,
+                y,
+                0,
+                jumpVy,
+                targetLr,
+                attrs,
+                angles,
+                record,
+                isDone,
+                isLedgeReached,
+                0,
+              );
+              if (isDone()) break;
+            }
+            if (y <= attrs.HULL.ceilY || (exact && y <= 0)) {
               marioDelayThenSjp(
                 x,
                 y,
@@ -5500,13 +5643,13 @@ function marioRecoveryOutcomes(
             }
           }
           if (y < DEATH_Y) break;
-          // Once falling above the underside ceiling with inward vx not exceeding
+          // Once falling above stage floor with inward vx not exceeding
           // double-jump horizontal launch speed, delaying further before jumping
           // is dominated by jumping earlier and delaying afterward.
           if (
             vy <= 0 &&
             vx * targetLr <= STICK_TOWARD * attrs.JUMPAERIAL_VEL_X &&
-            y > attrs.HULL.ceilY
+            y > (exact ? 0 : attrs.HULL.ceilY)
           ) {
             break;
           }
@@ -5516,13 +5659,14 @@ function marioRecoveryOutcomes(
 
       // (3) Tornado -> (optional Jump if j=1) -> delay -> Super Jump Punch.
       // Searches pre-Tornado freefall delay (preserving rising vy0 / faster air drift
-      // before Tornado's 17 -> 0 horizontal clamp).
+      // before Tornado's 17 -> 0 horizontal clamp), including neutral-stick Tornado
+      // in Pass 2 so characters outside the lip can rise cleanly without clipping under.
       {
         const apexFrame = vy0 > 0 ? Math.round(vy0 / attrs.GRAVITY) : -1;
         const maxRemainingRise =
-          1200.0 +
-          (jumpsRemaining === 1 ? 1450.0 : 0.0) +
-          MARIO_SJP_MAX_CLIMB_UNSCALED * attrs.SIZE;
+          tornadoMaxRise +
+          (jumpsRemaining === 1 ? jumpMaxRise : 0.0) +
+          sjpMaxClimb;
         let x = x0;
         let y = y0;
         let vx = vx0;
@@ -5536,8 +5680,13 @@ function marioRecoveryOutcomes(
             break;
           }
           if (pre % preTornadoStep === 0 || pre === apexFrame) {
-            const driftDirs: readonly (1 | -1)[] =
-              y <= attrs.HULL.ceilY ? [targetLr, clearLr] : [targetLr];
+            const driftDirs: readonly (1 | 0 | -1)[] = exact
+              ? y <= 0
+                ? [targetLr, 0, clearLr]
+                : [targetLr, 0]
+              : y <= attrs.HULL.ceilY
+                ? [targetLr, clearLr]
+                : [targetLr];
             for (const dLr of driftDirs) {
               if (isDone()) break;
               const torn = marioSimulateTornado(x, y, vx, dLr, attrs);
@@ -5560,7 +5709,23 @@ function marioRecoveryOutcomes(
                   isLedgeReached,
                 );
                 if (isDone()) break;
-                if (torn.y <= attrs.HULL.ceilY) {
+                if (exact && torn.y <= 0) {
+                  marioDelayThenSjp(
+                    torn.x,
+                    torn.y,
+                    0,
+                    jumpVy,
+                    targetLr,
+                    attrs,
+                    angles,
+                    record,
+                    isDone,
+                    isLedgeReached,
+                    0,
+                  );
+                  if (isDone()) break;
+                }
+                if (torn.y <= attrs.HULL.ceilY || (exact && torn.y <= 0)) {
                   marioDelayThenSjp(
                     torn.x,
                     torn.y,
@@ -5589,6 +5754,41 @@ function marioRecoveryOutcomes(
                 isDone,
                 isLedgeReached,
               );
+              if (
+                exact &&
+                !isDone() &&
+                torn.y <= 0 &&
+                Math.abs(torn.x) <= LEDGE_R_X + 800
+              ) {
+                marioDelayThenSjp(
+                  torn.x,
+                  torn.y,
+                  torn.vx,
+                  torn.vy,
+                  targetLr,
+                  attrs,
+                  angles,
+                  record,
+                  isDone,
+                  isLedgeReached,
+                  0,
+                );
+                if (!isDone()) {
+                  marioDelayThenSjp(
+                    torn.x,
+                    torn.y,
+                    torn.vx,
+                    torn.vy,
+                    targetLr,
+                    attrs,
+                    angles,
+                    record,
+                    isDone,
+                    isLedgeReached,
+                    clearLr,
+                  );
+                }
+              }
             }
             if (isDone()) break;
           }
@@ -5647,17 +5847,21 @@ function marioRecoveryOutcomes(
       // under the stage ceiling.
       if (jumpsRemaining === 1) {
         const jumpApex = Math.round(jumpVy / attrs.GRAVITY);
-        const maxRemainingRiseAfterJump =
-          1200.0 + MARIO_SJP_MAX_CLIMB_UNSCALED * attrs.SIZE;
-        const startLrs: readonly (1 | -1)[] =
-          y0 <= attrs.HULL.ceilY ? [targetLr, clearLr] : [targetLr];
+        const maxRemainingRiseAfterJump = tornadoMaxRise + sjpMaxClimb;
+        const startLrs: readonly (1 | 0 | -1)[] = exact
+          ? y0 <= 0
+            ? [targetLr, 0, clearLr]
+            : [targetLr]
+          : y0 <= attrs.HULL.ceilY
+            ? [targetLr, clearLr]
+            : [targetLr];
         for (const jLr of startLrs) {
           if (isDone()) break;
           let x = x0;
           let y = y0;
           let vx = jLr * STICK_TOWARD * attrs.JUMPAERIAL_VEL_X;
           let vy = jumpVy;
-          for (let d = 0; d <= 60; d++) {
+          for (let d = 0; d <= postJumpMaxDelay; d++) {
             if (isDone()) break;
             if (
               vy <= 0 &&
@@ -5667,24 +5871,32 @@ function marioRecoveryOutcomes(
               break;
             }
             if (d % postJumpTornadoStep === 0 || d === jumpApex) {
-              const torn = marioSimulateTornado(x, y, vx, targetLr, attrs);
-              if (torn.landed) {
-                record("both");
-                break;
-              }
-              if (!torn.died) {
-                marioDelayThenSjp(
-                  torn.x,
-                  torn.y,
-                  torn.vx,
-                  torn.vy,
-                  targetLr,
-                  attrs,
-                  angles,
-                  record,
-                  isDone,
-                  isLedgeReached,
-                );
+              const tornDirs: readonly (1 | 0 | -1)[] = exact
+                ? y <= 0
+                  ? [targetLr, 0, clearLr]
+                  : [targetLr, 0]
+                : [targetLr];
+              for (const tLr of tornDirs) {
+                if (isDone()) break;
+                const torn = marioSimulateTornado(x, y, vx, tLr, attrs);
+                if (torn.landed) {
+                  record("both");
+                  break;
+                }
+                if (!torn.died) {
+                  marioDelayThenSjp(
+                    torn.x,
+                    torn.y,
+                    torn.vx,
+                    torn.vy,
+                    targetLr,
+                    attrs,
+                    angles,
+                    record,
+                    isDone,
+                    isLedgeReached,
+                  );
+                }
               }
               if (isDone()) break;
             }
@@ -5746,12 +5958,13 @@ function marioRecoveryOutcomes(
     MARIO_FAST_DELAY_STEP,
     MARIO_FAST_DELAY_STEP,
     MARIO_FAST_DELAY_STEP,
+    false,
   );
   // Pass 2 (exact): before emitting `dead` or `dead-if-ledge-occupied`, refine
-  // over all 61 discrete 0.6 deg SJP angles and 1-frame delay strides so no
-  // steering-angle or timing boundary is under-sampled.
+  // over all 61 discrete 0.6 deg SJP angles, 1-frame delay strides, and neutral /
+  // outward Tornado & under-lip drift branches.
   if (!reachedStage) {
-    runPass(MARIO_SJP_ROT_Z_EXACT, 1, 1, 1);
+    runPass(MARIO_SJP_ROT_Z_EXACT, 1, 1, 1, true);
   }
 
   return { canReachLedge: reachedLedge, canReachStage: reachedStage };

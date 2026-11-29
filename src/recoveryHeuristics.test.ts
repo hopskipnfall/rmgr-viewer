@@ -13,6 +13,7 @@ import {
   classify,
   dkRecoveryOutcomesFrameStepped,
   pikachuRecoveryOutcomes,
+  MARIO_LUIGI_PRUNE_BOUNDS,
   SUPPORTED_CHARACTERS,
   type RecoveryOutcomes,
 } from "./recoveryHeuristics.js";
@@ -1408,7 +1409,7 @@ describe("Committed SpecialAirHi and SpecialAirLw gating across all characters",
     expect(classify(0x0a, 3200, 0, 0, 0, 1, 0x0e9, -1)).not.toBeNull();
   });
 
-  it("Mario: exact 61-angle SJP steering and 1-frame pre-Tornado refinement preserve reachability at boundaries", () => {
+  it("Mario: exact 61-angle SJP steering, 1-frame pre-Tornado refinement, neutral Tornado drift, and derived prune bounds preserve reachability at boundaries", () => {
     const CHAR_MARIO = 0x00;
     const FALL = 0x1a;
     // Intermediate 0.6 deg SJP angles between the 5 coarse samples rescue ledge/stage reach:
@@ -1425,6 +1426,32 @@ describe("Committed SpecialAirHi and SpecialAirLw gating across all characters",
     expect(classify(CHAR_MARIO, 4350, -2200, 0, -44, 0, FALL, -1)).toBe(
       "reaches-stage",
     );
+    // Derived SJP climb upper bound (1,626.1 unscaled > old 1,560) preserves stage reach:
+    expect(classify(CHAR_MARIO, 3600, -2800, -20, 0, 0, FALL, -1)).toBe(
+      "reaches-stage",
+    );
+    // Neutral-stick Tornado rises straight up outside the lip without clipping under:
+    expect(classify(CHAR_MARIO, 2400, -2800, 0, -44, 0, FALL, -1)).toBe(
+      "reaches-stage",
+    );
+    // Derived prune bounds must strictly upper-bound the simulated SJP, Tornado, and jump rises:
+    expect(MARIO_LUIGI_PRUNE_BOUNDS.sjpMaxClimbUnscaled).toBeGreaterThan(
+      1626.1,
+    );
+    expect(MARIO_LUIGI_PRUNE_BOUNDS.sjpMaxAbsDxUnscaled).toBeGreaterThan(1140);
+    expect(
+      MARIO_LUIGI_PRUNE_BOUNDS.sjpMinExitFallSpeedUnscaled,
+    ).toBeGreaterThan(38.0);
+    expect(MARIO_LUIGI_PRUNE_BOUNDS.marioTornadoNetRise).toBeCloseTo(1047.2, 0);
+    expect(MARIO_LUIGI_PRUNE_BOUNDS.luigiTornadoNetRise).toBeCloseTo(1281.3, 0);
+    expect(MARIO_LUIGI_PRUNE_BOUNDS.marioTornadoPeakRise).toBeGreaterThan(
+      MARIO_LUIGI_PRUNE_BOUNDS.marioTornadoNetRise,
+    );
+    expect(MARIO_LUIGI_PRUNE_BOUNDS.luigiTornadoPeakRise).toBeGreaterThan(
+      MARIO_LUIGI_PRUNE_BOUNDS.luigiTornadoNetRise,
+    );
+    expect(MARIO_LUIGI_PRUNE_BOUNDS.marioJumpPeakRise).toBeGreaterThan(1090);
+    expect(MARIO_LUIGI_PRUNE_BOUNDS.luigiJumpPeakRise).toBeGreaterThan(1380);
   });
 });
 

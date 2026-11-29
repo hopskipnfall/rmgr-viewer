@@ -25,13 +25,14 @@ double jump when 1 jump remains.
   (`ftParamSetStickLR`), so verdicts are facing-independent.
 - **Mario Tornado (`SpecialAirLw`, `0x0e4`):** 82-frame aerial move (`vy = -7.0`, `|vx| <= 17.0` on
   entry), with `flag3 = 1` B-mash rise (`+22.0` clamped to `40.0`) on frames `0..41` simulated at
-  SSB64's hardware-maximum 30 Hz cadence (every 2 frames plus frame 41, yielding `+985` net height),
-  horizontal acceleration `stick_x * 0.03` clamped to `17.0` (dropping by `2.0`/frame from frame 42
-  onward), and floor-landing-only map collision (`mpCommonProcFighterLanding` — no cliff catch
-  during Tornado). Verified to `<= 0.0001` units/frame against real replays. Because `SpecialAirLw`
-  has `ProcInterrupt = NULL` for all 82 frames, `0x0e4` is gated as a committed aerial Down-B state
-  (frames mid-Tornado wait for `Fall`, while a frame-0 Tornado buffered directly out of hitstun
-  classifies the pre-input state).
+  SSB64's hardware-maximum 30 Hz cadence (every 2 frames plus frame 41, yielding `+1,047` net height
+  over the 82 frames, peaking at `+1,737`), horizontal acceleration `stick_x * 0.03` clamped to
+  `17.0` (dropping by `2.0`/frame from frame 42 onward, evaluated with toward, neutral, and
+  under-lip outward stick inputs in Pass 2), and floor-landing-only map collision
+  (`mpCommonProcFighterLanding` — no cliff catch during Tornado). Verified to `<= 0.0001`
+  units/frame against real replays. Because `SpecialAirLw` has `ProcInterrupt = NULL` for all 82
+  frames, `0x0e4` is gated as a committed aerial Down-B state (frames mid-Tornado wait for `Fall`,
+  while a frame-0 Tornado buffered directly out of hitstun classifies the pre-input state).
 
 ## JP region variant
 
@@ -45,12 +46,14 @@ physics constants are identical between US and JP.
 - **Unobservable Tornado charge flag (`is_expend_tornado`):** In SSB64, Mario gets one rising
   aerial Tornado per airtime (`is_expend_tornado` resets on landing or spawn and flips `TRUE` at
   frame 42 of `SpecialAirLw`). Because `.rmgr` `StateFrame` snapshots do not record this internal
-  flag, `classify()` always assumes Tornado is still available. This guarantees no false `"dead"` or
-  false `"dead-if-ledge-occupied"` verdicts, at the cost of occasionally crediting a Tornado-assisted
-  recovery on a frame where the player had already spent Tornado earlier in the same airtime.
-- **30 Hz B-mash assumption:** Tornado rise is evaluated at the physical hardware maximum (30 Hz B
-  taps). A player mashing slower will gain less height than the theoretical upper bound, which keeps
-  `"dead"` verdicts strictly sound.
+  flag, `classify()` always assumes Tornado is still available. This errs on the safe side for
+  `"dead"` and `"dead-if-ledge-occupied"` verdicts, at the cost of occasionally crediting a
+  Tornado-assisted recovery on a frame where the player had already spent Tornado earlier in the
+  same airtime.
+- **30 Hz B-mash & discrete stick model:** Tornado rise is evaluated at the physical hardware
+  maximum (30 Hz B taps), and Pass 2 searches all 61 discrete `0.6°` SJP angles, 1-frame delay
+  steps, and discrete toward/neutral/outward drift controls (rather than arbitrary partial-stick
+  time-varying profiles). A player mashing slower will gain less height than the 30 Hz upper bound.
 
 ## Corpus validation status
 
