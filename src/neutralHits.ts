@@ -21,11 +21,13 @@ import { computeRecoveryVerdictSpans } from "./recoveryVerdicts.js";
 import {
   attributeOpeningMove,
   classifyActionStateToMove,
+  findAllowedProjectileNearTarget,
+  getMoveFirstActiveAfc,
   isMissedZCancelState,
   missedZCancelAerialMove,
   type NeutralMoveId,
 } from "./neutralMoves.js";
-import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
+import { stageGeometry } from "./stageGeometry.js";
 
 const PORTS: readonly PortIndex[] = [0, 1, 2, 3];
 
@@ -36,14 +38,17 @@ const POST_DROP_INVULNERABILITY_FRAMES = 120;
 export const NEUTRAL_RESET_FRAMES = 60; // 1.0 s at 60 fps
 
 /**
- * Maximum consecutive mutual actionable frames on stage for a counter-hit
- * during an open interaction to count as a true reversal from disadvantage
- * (rather than a fresh neutral opening after neutral had already settled).
+ * Maximum consecutive mutual non-disadvantage frames (`isActionableState` for
+ * both players on stage) for a counter-hit during an open interaction to count
+ * as a true reversal rather than a fresh neutral opening after neutral settled.
  */
 export const REVERSAL_MAX_ACTIONABLE_FRAMES = 20; // 0.33 s at 60 fps
 
-/** Dream Land horizontal threshold (world units) beyond which a grounded/low player is in the corner. */
-const DREAM_LAND_CORNER_X = 1750;
+/** Distance inward from the main stage edge (derived from `stageGeometry`) defining the corner zone. */
+const CORNER_EDGE_MARGIN = 550;
+
+/** Maximum horizontal distance between players for a cornered victim to count as actively pressured in the corner. */
+const CORNER_PRESSURE_MAX_DX = 1800;
 
 export type NeutralOpeningReason =
   | "missed-z-cancel"
@@ -54,7 +59,9 @@ export type NeutralOpeningReason =
   | "stuffed-startup"
   | "landing-lag"
   | "jump-punish"
+  | "air-hit"
   | "standing-hit"
+  | "trade"
   | "reversal"
   | "unknown";
 
@@ -260,33 +267,60 @@ function isShieldRollActionState(actionStateId: number): boolean {
   );
 }
 
-function classifyDreamLandZone(
+function classifyStageZone(
   replay: Replay,
   victim: StateFrame,
   attacker: StateFrame | undefined,
 ): { victimZone: NeutralOpeningZone; victimCornered: boolean } {
-  if (replay.matchSettings?.stageId !== DREAM_LAND_STAGE_ID) {
+  const platforms = stageGeometry(replay.matchSettings?.stageId);
+  const ground = platforms?.find((p) => p.kind === "ground");
+  if (!platforms || !ground) {
     return { victimZone: "other", victimCornered: false };
   }
+
+  if (isPostAirborne(victim)) {
+    return { victimZone: "air", victimCornered: false };
+  }
+
+  const elevated = platforms.filter((p) => p.kind === "platform");
+  if (elevated.length > 0) {
+    let minPlatY = Infinity;
+    let maxPlatY = -Infinity;
+    for (const p of elevated) {
+      if (p.y < minPlatY) minPlatY = p.y;
+      if (p.y > maxPlatY) maxPlatY = p.y;
+    }
+    if (maxPlatY > minPlatY + 100 && victim.positionY >= maxPlatY - 100) {
+      return { victimZone: "top-platform", victimCornered: false };
+    }
+    if (victim.positionY >= minPlatY - 100) {
+      return { victimZone: "side-platform", victimCornered: false };
+    }
+  }
+
+  const inCorner =
+    victim.positionX <= ground.leftX + CORNER_EDGE_MARGIN ||
+    victim.positionX >= ground.rightX - CORNER_EDGE_MARGIN;
+  if (!inCorner) {
+    return { victimZone: "center", victimCornered: false };
+  }
+
   const victimCornered =
     attacker !== undefined &&
-    Math.abs(victim.positionX) > DREAM_LAND_CORNER_X &&
     Math.abs(attacker.positionX) < Math.abs(victim.positionX) &&
-    Math.sign(victim.positionX) * (victim.positionX - attacker.positionX) > 0;
+    Math.sign(victim.positionX) * (victim.positionX - attacker.positionX) > 0 &&
+    Math.abs(victim.positionX - attacker.positionX) <= CORNER_PRESSURE_MAX_DX;
 
-  if (!isPostAirborne(victim)) {
-    if (victim.positionY > 1400) {
-      return { victimZone: "top-platform", victimCornered };
-    }
-    if (victim.positionY > 500) {
-      return { victimZone: "side-platform", victimCornered };
-    }
-    if (Math.abs(victim.positionX) > DREAM_LAND_CORNER_X) {
-      return { victimZone: "corner", victimCornered };
-    }
-    return { victimZone: "center", victimCornered };
-  }
-  return { victimZone: "air", victimCornered };
+  return { victimZone: "corner", victimCornered };
+}
+
+function isForcedPostAttackLagState(actionStateId: number): boolean {
+  return (
+    actionStateId === ActionStateId.LandingLight ||
+    actionStateId === ActionStateId.LandingHeavy ||
+    actionStateId === ActionStateId.LandingSpecial ||
+    actionStateId === ActionStateId.FallSpecial
+  );
 }
 
 function countConsecutiveMoveFrames(
@@ -297,7 +331,7 @@ function countConsecutiveMoveFrames(
   goodName?: string,
 ): number {
   let count = 0;
-  for (let k = 0; k < 20; k++) {
+  for (let k = 0; k < 60; k++) {
     const f = fromIndex - k;
     if (f < 0) break;
     const post = replay.frames[f]?.ports[port]?.state;
@@ -314,6 +348,31 @@ function countConsecutiveMoveFrames(
     count++;
   }
   return count;
+}
+
+/**
+ * Estimates the victim's 0-indexed `actionFrameCounter` on `hitFrameIndex`
+ * had their move not been interrupted. Real replays increment `actionFrameCounter`
+ * each frame, so `victimPrevPost.actionFrameCounter + 1` is exact; synthetic
+ * test fixtures that leave `actionFrameCounter` constant at 0 across frames
+ * fall back to `framesInMove`.
+ */
+function resolveVictimMoveFrame(
+  replay: Replay,
+  hitFrameIndex: number,
+  victimPort: PortIndex,
+  victimPrevPost: StateFrame,
+  framesInMove: number,
+): number {
+  const prev2 = replay.frames[hitFrameIndex - 2]?.ports[victimPort]?.state;
+  if (
+    prev2 &&
+    prev2.actionStateId === victimPrevPost.actionStateId &&
+    prev2.actionFrameCounter === victimPrevPost.actionFrameCounter
+  ) {
+    return framesInMove;
+  }
+  return victimPrevPost.actionFrameCounter + 1;
 }
 
 function attackerWasHitOrShielded(
@@ -343,18 +402,102 @@ function attackerWasHitOrShielded(
 }
 
 /**
+ * Resolves which player came out ahead on a simultaneous neutral trade without
+ * favoring the lower port:
+ * 1. Higher immediate damage dealt on the trade frame.
+ * 2. Longer hitstun inflicted on the opponent on the trade frame.
+ * 3. Net follow-up damage dealt over the next 30 frames (or who becomes
+ *    actionable first while the opponent is still in hitstun).
+ * 4. Higher opponent total damage percent (closer to KO), breaking rare
+ *    identical-percent mirror trades by frame parity.
+ */
+function resolveTradeWinner(
+  replay: Replay,
+  frameIndex: number,
+  portA: PortIndex,
+  portB: PortIndex,
+  postA: StateFrame,
+  postB: StateFrame,
+): { winnerPort: PortIndex; loserPort: PortIndex } {
+  const prevA = replay.frames[frameIndex - 1]?.ports[portA]?.state;
+  const prevB = replay.frames[frameIndex - 1]?.ports[portB]?.state;
+  const dmgAToB = prevB
+    ? Math.max(0, postB.damagePercent - prevB.damagePercent)
+    : 0;
+  const dmgBToA = prevA
+    ? Math.max(0, postA.damagePercent - prevA.damagePercent)
+    : 0;
+  if (dmgAToB !== dmgBToA) {
+    return dmgAToB > dmgBToA
+      ? { winnerPort: portA, loserPort: portB }
+      : { winnerPort: portB, loserPort: portA };
+  }
+
+  const stunOnB = postB.hitstunCounter ?? 0;
+  const stunOnA = postA.hitstunCounter ?? 0;
+  if (stunOnB !== stunOnA) {
+    return stunOnB > stunOnA
+      ? { winnerPort: portA, loserPort: portB }
+      : { winnerPort: portB, loserPort: portA };
+  }
+
+  let firstActionable: PortIndex | null = null;
+  let lastA = postA;
+  let lastB = postB;
+  const endIdx = Math.min(replay.frames.length - 1, frameIndex + 30);
+  for (let f = frameIndex + 1; f <= endIdx; f++) {
+    const pA = replay.frames[f]?.ports[portA]?.state;
+    const pB = replay.frames[f]?.ports[portB]?.state;
+    if (!pA || !pB) break;
+    lastA = pA;
+    lastB = pB;
+    if (firstActionable === null) {
+      const aAct = isActionableState(pA.actionStateId, pA.hitstunCounter);
+      const bAct = isActionableState(pB.actionStateId, pB.hitstunCounter);
+      if (aAct !== bAct) {
+        firstActionable = aAct ? portA : portB;
+      }
+    }
+  }
+  const followAToB = Math.max(0, lastB.damagePercent - postB.damagePercent);
+  const followBToA = Math.max(0, lastA.damagePercent - postA.damagePercent);
+  if (followAToB !== followBToA) {
+    return followAToB > followBToA
+      ? { winnerPort: portA, loserPort: portB }
+      : { winnerPort: portB, loserPort: portA };
+  }
+  if (firstActionable !== null) {
+    return firstActionable === portA
+      ? { winnerPort: portA, loserPort: portB }
+      : { winnerPort: portB, loserPort: portA };
+  }
+
+  if (postB.damagePercent !== postA.damagePercent) {
+    return postB.damagePercent > postA.damagePercent
+      ? { winnerPort: portA, loserPort: portB }
+      : { winnerPort: portB, loserPort: portA };
+  }
+
+  return frameIndex % 2 === 0
+    ? { winnerPort: portA, loserPort: portB }
+    : { winnerPort: portB, loserPort: portA };
+}
+
+/**
  * Classifies why a neutral opening occurred on `victimPort` at `hitFrameIndex`.
  * Evaluated strictly in physical-cause priority order:
- * 1. Missed Z-Cancel (`LandingAirN..X` `0x0d6-0x0db`)
- * 2. Unsafe Shield Pressure (victim hit attacker's shield, punished OoS)
- * 3. Roll Punish (`RollF`/`RollB` punished during or right after roll)
- * 4. Shield Punish (shield-grabbed, caught dropping shield in `ShieldOff`, or shield-poked)
- * 5. Active Attack Interrupted (`stuffed-startup` within startup frames vs `whiff-punish` mid-swing)
- * 6. Whiff Punish (missed attack/grab within 30f, including Z-canceled whiffed aerials)
- * 7. Jump Squat Stuffed (`JumpSquat`/`ShieldJumpSquat` interrupted)
- * 8. Landing Lag (Up-B `LandingSpecial` lag or empty landing within 12f)
- * 9. Jump Punish (caught airborne without attacking, regardless of jump length)
- * 10. Standing Hit / Grab (grounded movement or idle in neutral)
+ * 1. Simultaneous Trade (attacker also took a fresh hit/damage on `hitFrameIndex`)
+ * 2. Missed Z-Cancel (`LandingAirN..X` `0x0d6-0x0db` on `hitFrameIndex - 1` or `hitFrameIndex`)
+ * 3. Unsafe Shield Pressure (victim's attack/projectile put attacker in `ShieldStun` within 45f)
+ * 4. Roll Punish (`RollF`/`RollB` on `hitFrameIndex - 1` or `hitFrameIndex`)
+ * 5. Shield Punish (grabbed while shielding, caught dropping shield in `ShieldOff`, or shield-poked)
+ * 6. Active Attack Interrupted (`stuffed-startup` before character move's first active frame vs `whiff-punish`)
+ * 7. Whiff Punish in Forced Post-Attack Lag (Z-canceled aerial landing lag or Up-B special fall/landing lag;
+ *    stops immediately if the victim entered any actionable neutral state after the move ended)
+ * 8. Jump Squat Stuffed (`JumpSquat`/`ShieldJumpSquat` interrupted)
+ * 9. Landing Lag (empty `LandingLight`/`LandingHeavy` or `LandingSpecial` on `hitFrameIndex - 1`)
+ * 10. Jump Punish (active jump state or jump initiated within 30f) vs Caught Airborne (`air-hit`)
+ * 11. Standing Hit / Grab (grounded movement or idle in neutral)
  */
 export function classifyNeutralOpening(
   replay: Replay,
@@ -368,9 +511,11 @@ export function classifyNeutralOpening(
   const attackerPrevPost =
     replay.frames[hitFrameIndex - 1]?.ports[attackerPort]?.state;
   const victimCurrPost = replay.frames[hitFrameIndex]?.ports[victimPort]?.state;
+  const attackerCurrPost =
+    replay.frames[hitFrameIndex]?.ports[attackerPort]?.state;
   if (!victimPrevPost) return { reason: "unknown" };
 
-  const { victimZone, victimCornered } = classifyDreamLandZone(
+  const { victimZone, victimCornered } = classifyStageZone(
     replay,
     victimPrevPost,
     attackerPrevPost,
@@ -378,54 +523,86 @@ export function classifyNeutralOpening(
   const spatial = { victimZone, victimCornered };
   const isVictimAirborneAtHit = isPostAirborne(victimPrevPost);
 
-  // Rule 1: Missed Z-Cancel (LandingAirN..X 0x0d6-0x0db at hit or within <= 4f before)
-  for (let k = 1; k <= 5; k++) {
-    const f = hitFrameIndex - k;
-    if (f < 0) break;
-    const post = replay.frames[f]?.ports[victimPort]?.state;
-    if (!post) break;
-    if (isMissedZCancelState(post.actionStateId)) {
-      let aerialMove = missedZCancelAerialMove(post.actionStateId) ?? undefined;
-      if (!aerialMove) {
-        for (let m = k + 1; m <= 35; m++) {
-          const prev =
-            replay.frames[hitFrameIndex - m]?.ports[victimPort]?.state;
-          if (!prev) break;
-          const mv = classifyActionStateToMove(
-            prev.actionStateId,
-            prev.characterId,
-            goodName,
-          );
-          if (
-            mv === "nair" ||
-            mv === "fair" ||
-            mv === "bair" ||
-            mv === "uair" ||
-            mv === "dair"
-          ) {
-            aerialMove = mv;
-            break;
-          }
-        }
-      }
-      return {
-        reason: "missed-z-cancel",
-        reasonDetail: "Punished during missed Z-cancel landing lag",
-        victimMove: aerialMove,
-        ...spatial,
-      };
-    }
-    if (
-      k > 1 &&
-      (isAttackActionState(post.actionStateId, post.characterId) ||
-        isShieldState(post.actionStateId) ||
-        isShieldRollActionState(post.actionStateId))
-    ) {
-      break;
-    }
+  // Rule 1: Simultaneous same-frame trade (attacker also took a fresh hit on hitFrameIndex)
+  if (
+    attackerPrevPost &&
+    attackerCurrPost &&
+    (attackerCurrPost.comboHitCount > attackerPrevPost.comboHitCount ||
+      attackerCurrPost.damagePercent > attackerPrevPost.damagePercent ||
+      (isCaptureState(attackerCurrPost.actionStateId) &&
+        !isCaptureState(attackerPrevPost.actionStateId)))
+  ) {
+    const tradedVictimMove =
+      attributeOpeningMove(
+        replay,
+        hitFrameIndex,
+        victimPort,
+        attackerPort,
+        isCaptureState(attackerCurrPost.actionStateId) ? "grab" : "attack",
+      )?.move ??
+      classifyActionStateToMove(
+        victimPrevPost.actionStateId,
+        victimPrevPost.characterId,
+        goodName,
+      ) ??
+      undefined;
+    return {
+      reason: "trade",
+      reasonDetail: "Simultaneous trade",
+      victimMove: tradedVictimMove,
+      ...spatial,
+    };
   }
 
-  // Rule 2: Unsafe Shield Pressure (victim's move/projectile caused ShieldStun within 45f)
+  // Rule 2: Missed Z-Cancel (LandingAirN..X 0x0d6-0x0db directly on hitFrameIndex - 1 or hitFrameIndex)
+  const missedZStateId = isMissedZCancelState(victimPrevPost.actionStateId)
+    ? victimPrevPost.actionStateId
+    : victimCurrPost && isMissedZCancelState(victimCurrPost.actionStateId)
+      ? victimCurrPost.actionStateId
+      : null;
+  if (missedZStateId !== null) {
+    let aerialMove = missedZCancelAerialMove(missedZStateId) ?? undefined;
+    if (!aerialMove) {
+      for (let m = 2; m <= 35; m++) {
+        const prev = replay.frames[hitFrameIndex - m]?.ports[victimPort]?.state;
+        if (!prev) break;
+        const mv = classifyActionStateToMove(
+          prev.actionStateId,
+          prev.characterId,
+          goodName,
+        );
+        if (
+          mv === "nair" ||
+          mv === "fair" ||
+          mv === "bair" ||
+          mv === "uair" ||
+          mv === "dair"
+        ) {
+          aerialMove = mv;
+          break;
+        }
+      }
+    }
+    let hitShieldBeforeMissedZ = false;
+    for (let m = 1; m <= 25; m++) {
+      const ap = replay.frames[hitFrameIndex - m]?.ports[attackerPort]?.state;
+      if (!ap) break;
+      if (isShieldStunState(ap.actionStateId)) {
+        hitShieldBeforeMissedZ = true;
+        break;
+      }
+    }
+    return {
+      reason: "missed-z-cancel",
+      reasonDetail: hitShieldBeforeMissedZ
+        ? "Missed Z-cancel on shield (punished out of shield)"
+        : "Punished during missed Z-cancel landing lag",
+      victimMove: aerialMove,
+      ...spatial,
+    };
+  }
+
+  // Rule 3: Unsafe Shield Pressure (victim's attack/projectile caused attacker ShieldStun within 45f)
   for (let k = 1; k <= 45; k++) {
     const f = hitFrameIndex - k;
     if (f < 0) break;
@@ -440,9 +617,15 @@ export function classifyNeutralOpening(
     }
     if (isShieldStunState(aPost.actionStateId)) {
       let victimMove: NeutralMoveId | undefined;
-      for (let m = 0; m <= 12; m++) {
+      for (let m = 0; m <= 15; m++) {
         const vp = replay.frames[f - m]?.ports[victimPort]?.state;
         if (!vp) break;
+        if (
+          isHitstunState(vp.actionStateId, vp.hitstunCounter ?? 0) ||
+          isCaptureState(vp.actionStateId)
+        ) {
+          break;
+        }
         const mv = classifyActionStateToMove(
           vp.actionStateId,
           vp.characterId,
@@ -453,44 +636,42 @@ export function classifyNeutralOpening(
           break;
         }
       }
-      return {
-        reason: "shield-pressure",
-        reasonDetail: "Attacked into shield (punished out of shield)",
-        victimMove,
-        ...spatial,
-      };
+      if (!victimMove) {
+        const projAttr = findAllowedProjectileNearTarget(
+          replay,
+          f,
+          vPost.characterId,
+          attackerPort,
+        );
+        if (projAttr) {
+          victimMove = projAttr.move;
+        }
+      }
+      if (victimMove) {
+        return {
+          reason: "shield-pressure",
+          reasonDetail: "Attacked into shield (punished out of shield)",
+          victimMove,
+          ...spatial,
+        };
+      }
     }
   }
 
-  // Rule 3: Roll Punish (caught during or within 10f after RollF/RollB)
-  if (isShieldRollActionState(victimPrevPost.actionStateId)) {
+  // Rule 4: Roll Punish (caught directly during RollF/RollB)
+  if (
+    isShieldRollActionState(victimPrevPost.actionStateId) ||
+    (victimCurrPost !== undefined &&
+      isShieldRollActionState(victimCurrPost.actionStateId))
+  ) {
     return {
       reason: "roll-punish",
       reasonDetail: "Caught during shield roll",
       ...spatial,
     };
   }
-  for (let k = 2; k <= 10; k++) {
-    const f = hitFrameIndex - k;
-    if (f < 0) break;
-    const post = replay.frames[f]?.ports[victimPort]?.state;
-    if (!post) break;
-    if (isShieldRollActionState(post.actionStateId)) {
-      return {
-        reason: "roll-punish",
-        reasonDetail: `Caught within ${((k - 1) / 60).toFixed(2)}s after shield roll`,
-        ...spatial,
-      };
-    }
-    if (
-      isAttackActionState(post.actionStateId, post.characterId) ||
-      isJumpActionState(post.actionStateId, post.characterId)
-    ) {
-      break;
-    }
-  }
 
-  // Rule 4: Shield Punish (shield-grabbed, caught dropping shield in ShieldOff, or shield-poked)
+  // Rule 5: Shield Punish (grabbed while shielding, caught dropping shield in ShieldOff, or shield-poked)
   if (
     isShieldState(victimPrevPost.actionStateId) ||
     isShieldStunState(victimPrevPost.actionStateId)
@@ -503,7 +684,7 @@ export function classifyNeutralOpening(
     const reasonDetail = wasGrabbed
       ? droppingShield
         ? "Grabbed while dropping shield"
-        : "Shield-grabbed"
+        : "Grabbed while shielding"
       : droppingShield
         ? "Caught dropping shield (ShieldOff lag)"
         : "Shield-poked";
@@ -514,7 +695,9 @@ export function classifyNeutralOpening(
     };
   }
 
-  // Rule 5: Victim actively inside an attack/grab on hitFrameIndex - 1
+  // Rule 6: Victim actively inside an attack/grab on hitFrameIndex - 1.
+  // Compare the victim's elapsed action frame against the decomp first-active
+  // frame for that character and move to separate stuffed startup from whiff-punish.
   const prevMove = classifyActionStateToMove(
     victimPrevPost.actionStateId,
     victimPrevPost.characterId,
@@ -533,10 +716,23 @@ export function classifyNeutralOpening(
       replay,
       attackerPort,
       moveStart,
-      hitFrameIndex - 1,
+      hitFrameIndex,
     );
     if (!moveConnected) {
-      if (framesInMove <= 6) {
+      const firstActiveAfc = getMoveFirstActiveAfc(
+        prevMove,
+        victimPrevPost.characterId,
+        victimPrevPost.actionStateId,
+        goodName,
+      );
+      const victimMoveFrame = resolveVictimMoveFrame(
+        replay,
+        hitFrameIndex,
+        victimPort,
+        victimPrevPost,
+        framesInMove,
+      );
+      if (victimMoveFrame < firstActiveAfc) {
         return {
           reason: "stuffed-startup",
           reasonDetail: "Interrupted during attack startup",
@@ -555,44 +751,65 @@ export function classifyNeutralOpening(
     }
   }
 
-  // Rule 6: Whiff Punish — victim finished an attack/grab without connecting within 30f
-  // Runs before empty landing-lag so a Z-canceled whiffed aerial or a grounded whiff shortly
-  // after landing is attributed to the whiff rather than to landing lag.
-  let foundAttackEnd = -1;
-  let foundAttackStart = -1;
-  let whiffMove: NeutralMoveId | undefined;
-  for (let k = 1; k <= 35; k++) {
-    const f = hitFrameIndex - k;
-    if (f < 0) break;
-    const post = replay.frames[f]?.ports[victimPort]?.state;
-    if (!post) continue;
-    if (
-      isHitstunState(post.actionStateId, post.hitstunCounter ?? 0) ||
-      isCaptureState(post.actionStateId)
-    ) {
-      break;
-    }
+  // Rule 7: Whiff Punish in forced post-attack lag (Z-canceled aerial LandingLight/Heavy
+  // or Up-B FallSpecial/LandingSpecial). Stops immediately on any actionable neutral state
+  // so attacks followed by idle/walk/dash/shield/jump aren't misattributed as whiff-punishes.
+  if (isForcedPostAttackLagState(victimPrevPost.actionStateId)) {
+    let foundAttackEnd = -1;
+    let foundAttackStart = -1;
+    let whiffMove: NeutralMoveId | undefined;
+    let bridgeFallFrames = 0;
 
-    const mv = classifyActionStateToMove(
-      post.actionStateId,
-      post.characterId,
-      goodName,
-    );
-    if (mv) {
-      if (foundAttackEnd === -1) {
-        foundAttackEnd = f;
-        whiffMove = mv;
+    for (let k = 1; k <= 35; k++) {
+      const f = hitFrameIndex - k;
+      if (f < 0) break;
+      const post = replay.frames[f]?.ports[victimPort]?.state;
+      if (!post) break;
+      if (
+        isHitstunState(post.actionStateId, post.hitstunCounter ?? 0) ||
+        isCaptureState(post.actionStateId)
+      ) {
+        break;
       }
-      foundAttackStart = f;
-    } else if (foundAttackEnd !== -1) {
+
+      const mv = classifyActionStateToMove(
+        post.actionStateId,
+        post.characterId,
+        goodName,
+      );
+      if (mv) {
+        if (foundAttackEnd === -1) {
+          foundAttackEnd = f;
+          whiffMove = mv;
+        }
+        foundAttackStart = f;
+        continue;
+      }
+
+      if (foundAttackEnd !== -1) {
+        break;
+      }
+
+      if (isForcedPostAttackLagState(post.actionStateId)) {
+        continue;
+      }
+
+      // Allow up to 2 frames of airborne Fall immediately bridging AttackAir -> LandingLight/Heavy.
+      if (
+        (post.actionStateId === ActionStateId.Fall ||
+          post.actionStateId === ActionStateId.FallAerial) &&
+        bridgeFallFrames < 2
+      ) {
+        bridgeFallFrames++;
+        continue;
+      }
+
+      // Victim entered an actionable neutral state — stop scanning.
       break;
     }
-  }
 
-  if (foundAttackEnd !== -1) {
-    const framesSinceAttack = hitFrameIndex - foundAttackEnd;
-    if (framesSinceAttack <= 30) {
-      const checkEnd = Math.min(hitFrameIndex - 1, foundAttackEnd + 2);
+    if (foundAttackEnd !== -1 && hitFrameIndex - foundAttackEnd <= 30) {
+      const checkEnd = Math.min(hitFrameIndex, foundAttackEnd + 2);
       if (
         !attackerWasHitOrShielded(
           replay,
@@ -601,9 +818,14 @@ export function classifyNeutralOpening(
           checkEnd,
         )
       ) {
+        const isUpBLag =
+          victimPrevPost.actionStateId === ActionStateId.LandingSpecial ||
+          victimPrevPost.actionStateId === ActionStateId.FallSpecial;
         return {
           reason: "whiff-punish",
-          reasonDetail: `Attacked within ${(framesSinceAttack / 60).toFixed(2)}s of missed attack`,
+          reasonDetail: isUpBLag
+            ? "Whiff-punished in Up-B recovery lag"
+            : "Whiff-punished during Z-cancel landing lag",
           victimMove: whiffMove,
           ...spatial,
         };
@@ -611,7 +833,7 @@ export function classifyNeutralOpening(
     }
   }
 
-  // Rule 7: Stuffed Jump Squat (0x014/0x015)
+  // Rule 8: Stuffed Jump Squat (0x014/0x015)
   if (isJumpSquatState(victimPrevPost.actionStateId)) {
     return {
       reason: "stuffed-startup",
@@ -620,67 +842,91 @@ export function classifyNeutralOpening(
     };
   }
 
-  // Rule 8: Landing Lag — Up-B LandingSpecial (0x03b) or empty landing within 12f
-  if (!isVictimAirborneAtHit) {
-    for (let k = 1; k <= 6; k++) {
-      const f = hitFrameIndex - k;
-      if (f < 0) break;
-      const post = replay.frames[f]?.ports[victimPort]?.state;
-      if (!post) break;
-      if (post.actionStateId === ActionStateId.LandingSpecial) {
-        return {
-          reason: "landing-lag",
-          reasonDetail: "Punished during Up-B landing lag",
-          victimMove: "special-hi",
-          ...spatial,
-        };
+  // Rule 9: Landing Lag — empty landing lag (LandingLight/Heavy) or Up-B LandingSpecial
+  // directly on hitFrameIndex - 1 (without a preceding whiffed attack caught by Rule 7).
+  if (victimPrevPost.actionStateId === ActionStateId.LandingSpecial) {
+    return {
+      reason: "landing-lag",
+      reasonDetail: "Punished during Up-B landing lag",
+      victimMove: "special-hi",
+      ...spatial,
+    };
+  }
+  if (isLandingLagActionState(victimPrevPost.actionStateId)) {
+    return {
+      reason: "landing-lag",
+      reasonDetail: "Punished during empty landing lag",
+      ...spatial,
+    };
+  }
+
+  // Rule 10: Airborne neutral hit — distinguish active/recent jump (<= 30f) from longer
+  // airborne drift/fall (`air-hit`).
+  if (isVictimAirborneAtHit) {
+    let recentJump = isJumpActionState(
+      victimPrevPost.actionStateId,
+      victimPrevPost.characterId,
+    );
+    if (!recentJump) {
+      for (let k = 2; k <= 30; k++) {
+        const f = hitFrameIndex - k;
+        if (f < 0) break;
+        const post = replay.frames[f]?.ports[victimPort]?.state;
+        if (!post) break;
+        if (
+          isHitstunState(post.actionStateId, post.hitstunCounter ?? 0) ||
+          isCaptureState(post.actionStateId)
+        ) {
+          break;
+        }
+        if (
+          isJumpActionState(post.actionStateId, post.characterId) ||
+          isJumpSquatState(post.actionStateId)
+        ) {
+          recentJump = true;
+          break;
+        }
+        if (!isPostAirborne(post)) {
+          break;
+        }
       }
-      if (isHitstunState(post.actionStateId, post.hitstunCounter ?? 0)) break;
     }
 
-    let framesSinceLanding = -1;
-    for (let k = 1; k <= 12; k++) {
-      const f = hitFrameIndex - k;
-      if (f < 0) break;
-      const post = replay.frames[f]?.ports[victimPort]?.state;
-      if (!post) continue;
-      if (isHitstunState(post.actionStateId, post.hitstunCounter ?? 0)) break;
-      if (isLandingLagActionState(post.actionStateId) || isPostAirborne(post)) {
-        framesSinceLanding = k;
-        break;
-      }
+    let towardOpp = 0;
+    if (attackerPrevPost) {
+      towardOpp =
+        Math.sign(attackerPrevPost.positionX - victimPrevPost.positionX) *
+        victimPrevPost.velocityX;
     }
 
-    if (framesSinceLanding !== -1) {
+    if (recentJump) {
+      const reasonDetail =
+        towardOpp > 5
+          ? "Advancing jump anti-aired"
+          : towardOpp < -5
+            ? "Retreating jump caught"
+            : "Jump intercepted without attacking";
       return {
-        reason: "landing-lag",
-        reasonDetail: `Attacked within ${(framesSinceLanding / 60).toFixed(2)}s of landing`,
+        reason: "jump-punish",
+        reasonDetail,
         ...spatial,
       };
     }
-  }
 
-  // Rule 9: Jump Punish — caught airborne (empty jump / fall / platform exit)
-  if (isVictimAirborneAtHit) {
-    let reasonDetail = "Caught airborne in neutral";
-    if (attackerPrevPost) {
-      const towardOpp =
-        Math.sign(attackerPrevPost.positionX - victimPrevPost.positionX) *
-        victimPrevPost.velocityX;
-      if (towardOpp > 5) {
-        reasonDetail = "Advancing jump anti-aired";
-      } else if (towardOpp < -5) {
-        reasonDetail = "Retreating jump caught";
-      }
-    }
+    const reasonDetail =
+      towardOpp > 5
+        ? "Caught advancing in the air"
+        : towardOpp < -5
+          ? "Caught retreating in the air"
+          : "Caught airborne in neutral";
     return {
-      reason: "jump-punish",
+      reason: "air-hit",
       reasonDetail,
       ...spatial,
     };
   }
 
-  // Rule 10: Grounded neutral hit / grab
+  // Rule 11: Grounded neutral hit / grab
   const s = victimPrevPost.actionStateId;
   const reasonDetail =
     s === ActionStateId.RunBrake || s === ActionStateId.TurnRun
@@ -810,6 +1056,7 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
     postA: StateFrame,
     postB: StateFrame,
     isReversal: boolean,
+    isTrade: boolean = false,
   ): ActiveInteraction {
     const prevPostA = replay.frames[frameIndex - 1]?.ports[portA]?.state;
     const prevPostB = replay.frames[frameIndex - 1]?.ports[portB]?.state;
@@ -840,8 +1087,10 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
       attackerPort,
       victimPort,
       hitType,
-      reason: classification.reason,
-      reasonDetail: classification.reasonDetail,
+      reason: isTrade ? "trade" : classification.reason,
+      reasonDetail: isTrade
+        ? "Simultaneous trade"
+        : classification.reasonDetail,
       attackerMove: moveAttr?.move,
       attackerProjectileKind: moveAttr?.projectileKind,
       victimMove: classification.victimMove,
@@ -850,8 +1099,8 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
       victimCornered: classification.victimCornered || undefined,
       firstContactPort: attackerPort,
       winnerPort: isReversal ? attackerPort : null,
-      totalHitsA: attackerPort === portA ? 1 : 0,
-      totalHitsB: attackerPort === portB ? 1 : 0,
+      totalHitsA: isTrade || attackerPort === portA ? 1 : 0,
+      totalHitsB: isTrade || attackerPort === portB ? 1 : 0,
       damageAtEntryA: damageBeforeHitA,
       damageAtEntryB: damageBeforeHitB,
       stocksAtEntryA: postA.stocksRemaining,
@@ -945,9 +1194,32 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
       isDeadOrRespawningState(postB.actionStateId);
 
     if (active === null) {
-      // We are in True Neutral — check for fresh opening hit/grab
+      // We are in True Neutral — check for fresh opening hit/grab (or simultaneous trade)
       if (!inDisadvantage) {
-        if (aHitB || aGrabbedB) {
+        const aOpened = aHitB || aGrabbedB;
+        const bOpened = bHitA || bGrabbedA;
+        if (aOpened && bOpened) {
+          const { winnerPort, loserPort } = resolveTradeWinner(
+            replay,
+            i,
+            portA,
+            portB,
+            postA,
+            postB,
+          );
+          const winnerGrabbed = winnerPort === portA ? aGrabbedB : bGrabbedA;
+          active = openInteraction(
+            i,
+            frameNumber,
+            winnerPort,
+            loserPort,
+            winnerGrabbed ? "grab" : "attack",
+            postA,
+            postB,
+            false,
+            true,
+          );
+        } else if (aOpened) {
           active = openInteraction(
             i,
             frameNumber,
@@ -958,7 +1230,7 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
             postB,
             false,
           );
-        } else if (bHitA || bGrabbedA) {
+        } else if (bOpened) {
           active = openInteraction(
             i,
             frameNumber,

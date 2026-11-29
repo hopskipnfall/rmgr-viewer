@@ -22,7 +22,9 @@ export const NEUTRAL_OPENING_REASONS: readonly NeutralOpeningReason[] = [
   "roll-punish",
   "landing-lag",
   "jump-punish",
+  "air-hit",
   "standing-hit",
+  "trade",
   "reversal",
   "unknown",
 ];
@@ -87,6 +89,12 @@ export interface DerivedRates {
   openingsLostByReason: OpeningReasonCounts;
   openingsWonByMove: OpeningMoveCounts;
   openingsLostByMove: OpeningMoveCounts;
+  openingsWonByReversal: number;
+  openingsLostByReversal: number;
+  /** % of openings won that were reversals (`openingsWonByReversal / openingsWon`). */
+  reversalWonPct: number | null;
+  /** % of openings conceded that were opponent reversals (`openingsLostByReversal / openingsLost`). */
+  reversalLostPct: number | null;
 
   /** Sum of damage dealt across openings won. */
   damageDealtOnOpenings: number;
@@ -247,6 +255,8 @@ export function aggregateFilteredGames(
   const openingsLostByReason: OpeningReasonCounts = {};
   const openingsWonByMove: OpeningMoveCounts = {};
   const openingsLostByMove: OpeningMoveCounts = {};
+  let openingsWonByReversal = 0;
+  let openingsLostByReversal = 0;
   let damageDealtOnOpenings = 0;
   let damageLeakOnOpenings = 0;
   let openingsConvertedToKill = 0;
@@ -299,6 +309,8 @@ export function aggregateFilteredGames(
 
     openingsWon += stats.openingsWon ?? 0;
     openingsLost += stats.openingsLost ?? 0;
+    openingsWonByReversal += stats.openingsWonByReversal ?? 0;
+    openingsLostByReversal += stats.openingsLostByReversal ?? 0;
     damageDealtOnOpenings += stats.damageDealtOnOpenings ?? 0;
     damageLeakOnOpenings += stats.damageLeakOnOpenings ?? 0;
     openingsConvertedToKill += stats.openingsConvertedToKill ?? 0;
@@ -381,6 +393,10 @@ export function aggregateFilteredGames(
     openingsLostByReason,
     openingsWonByMove,
     openingsLostByMove,
+    openingsWonByReversal,
+    openingsLostByReversal,
+    reversalWonPct: rate(openingsWonByReversal, openingsWon),
+    reversalLostPct: rate(openingsLostByReversal, openingsLost),
 
     damageDealtOnOpenings,
     damagePerOpening:

@@ -491,8 +491,10 @@ export interface Translations {
   neutralReasonWhiffPunish: string;
   neutralReasonStuffedStartup: string;
   neutralReasonJumpPunish: string;
+  neutralReasonAirHit: string;
   neutralReasonStandingHit: string;
   neutralReasonStandingGrab: string;
+  neutralReasonTrade: string;
   neutralReasonUnknown: string;
   neutralReasonReversal: string;
   neutralCornerBadge: string;
@@ -1234,8 +1236,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     neutralReasonWhiffPunish: "Whiff Punish",
     neutralReasonStuffedStartup: "Stuffed Startup",
     neutralReasonJumpPunish: "Jump Punish",
+    neutralReasonAirHit: "Caught Airborne",
     neutralReasonStandingHit: "Standing Hit",
     neutralReasonStandingGrab: "Standing Grab",
+    neutralReasonTrade: "Trade",
     neutralReasonUnknown: "Neutral Hit",
     neutralReasonReversal: "Reversal",
     neutralCornerBadge: "Corner",
@@ -1965,8 +1969,10 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     neutralReasonWhiffPunish: "後隙狩り (空振り)",
     neutralReasonStuffedStartup: "出掛かり潰し",
     neutralReasonJumpPunish: "ジャンプ狩り",
+    neutralReasonAirHit: "空中ヒット",
     neutralReasonStandingHit: "地上ヒット",
     neutralReasonStandingGrab: "地上掴み",
+    neutralReasonTrade: "相打ち",
     neutralReasonUnknown: "立ち回りヒット",
     neutralReasonReversal: "反撃",
     neutralCornerBadge: "崖端",

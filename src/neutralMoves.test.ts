@@ -14,6 +14,7 @@ import {
   attributeOpeningMove,
   classifyActionStateToMove,
   formatNeutralMove,
+  getMoveFirstActiveAfc,
   isMissedZCancelState,
   missedZCancelAerialMove,
 } from "./neutralMoves.js";
@@ -337,6 +338,117 @@ describe("attributeOpeningMove", () => {
     expect(
       attributeOpeningMove(replay, 2, 0 as PortIndex, 1 as PortIndex, "attack"),
     ).toEqual({ move: "special-lw", projectileKind: "Bomb" });
+  });
+
+  it("ignores opponent projectiles and unmapped items that the attacker's character cannot spawn", () => {
+    const samusBomb: ItemUpdate = {
+      frame: 1,
+      objectAddress: 0x80200200,
+      linkId: ItemLinkId.Weapon,
+      kind: WPKind.SamusBomb,
+      positionX: 120,
+      positionY: 80,
+      positionZ: 0,
+    };
+    const bumper: ItemUpdate = {
+      frame: 1,
+      objectAddress: 0x80200210,
+      linkId: ItemLinkId.Item,
+      kind: ITKind.Bumper,
+      positionX: 120,
+      positionY: 80,
+      positionZ: 0,
+    };
+    // Falcon cannot spawn Samus Bomb or Bumper -> should not credit either
+    const falconReplay = makeReplay([
+      {
+        p0Char: CharacterId.CaptainFalcon,
+        p0State: ActionStateId.Idle,
+        p0X: -400,
+        p1Char: CharacterId.Samus,
+        p1State: ActionStateId.Idle,
+        p1X: 120,
+      },
+      {
+        p0Char: CharacterId.CaptainFalcon,
+        p0State: ActionStateId.Idle,
+        p0X: -400,
+        p1Char: CharacterId.Samus,
+        p1State: ActionStateId.DamageMid1,
+        p1X: 120,
+        items: [samusBomb, bumper],
+      },
+    ]);
+    expect(
+      attributeOpeningMove(
+        falconReplay,
+        1,
+        0 as PortIndex,
+        1 as PortIndex,
+        "attack",
+      ),
+    ).toBeNull();
+
+    // Kirby CAN be credited with copied Fireball
+    const fireball: ItemUpdate = {
+      frame: 1,
+      objectAddress: 0x80200220,
+      linkId: ItemLinkId.Weapon,
+      kind: WPKind.Fireball,
+      positionX: 120,
+      positionY: 80,
+      positionZ: 0,
+    };
+    const kirbyReplay = makeReplay([
+      {
+        p0Char: CharacterId.Kirby,
+        p0State: ActionStateId.Idle,
+        p0X: -400,
+        p1Char: CharacterId.Mario,
+        p1State: ActionStateId.Idle,
+        p1X: 120,
+      },
+      {
+        p0Char: CharacterId.Kirby,
+        p0State: ActionStateId.Idle,
+        p0X: -400,
+        p1Char: CharacterId.Mario,
+        p1State: ActionStateId.DamageMid1,
+        p1X: 120,
+        items: [fireball],
+      },
+    ]);
+    expect(
+      attributeOpeningMove(
+        kirbyReplay,
+        1,
+        0 as PortIndex,
+        1 as PortIndex,
+        "attack",
+      ),
+    ).toEqual({ move: "special-n", projectileKind: "Fireball" });
+  });
+});
+
+describe("getMoveFirstActiveAfc", () => {
+  it("returns decomp-verified first-active actionFrameCounter values per character and move", () => {
+    expect(getMoveFirstActiveAfc("bair", CharacterId.Pikachu)).toBe(9);
+    expect(getMoveFirstActiveAfc("fsmash", CharacterId.Pikachu)).toBe(20);
+    expect(getMoveFirstActiveAfc("uair", CharacterId.Pikachu)).toBe(2);
+    expect(getMoveFirstActiveAfc("jab", CharacterId.Pikachu)).toBe(1);
+    expect(getMoveFirstActiveAfc("fair", CharacterId.Mario)).toBe(10);
+    expect(getMoveFirstActiveAfc("uair", CharacterId.Mario)).toBe(1);
+    expect(getMoveFirstActiveAfc("fsmash", CharacterId.CaptainFalcon)).toBe(15);
+    expect(getMoveFirstActiveAfc("grab", CharacterId.Samus)).toBe(19);
+    // JP character IDs map to the same family
+    expect(getMoveFirstActiveAfc("bair", CharacterId.PikachuJP)).toBe(9);
+    // Pre-launch Quick Attack startup vs SpecialAirHiEnd endlag
+    expect(
+      getMoveFirstActiveAfc("special-hi", CharacterId.Pikachu, 0x0eb),
+    ).toBe(13);
+    expect(
+      getMoveFirstActiveAfc("special-hi", CharacterId.Pikachu, 0x0ed),
+    ).toBe(0);
   });
 });
 

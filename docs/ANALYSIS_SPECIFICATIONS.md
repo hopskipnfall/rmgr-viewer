@@ -126,11 +126,11 @@ Gameplay flows through a 5-tier advantage state machine:
 [ Level 0: True Neutral (Equal Stage Positioning, Actionable) ]
 ```
 
-An **End-to-End Neutral Interaction** begins on the first hit or grab landed in Level 0 (True Neutral) and tracks the full conversion sequence across all advantage levels until:
+An **End-to-End Neutral Interaction** begins on the first hit, grab, or simultaneous trade in Level 0 (True Neutral) and tracks the conversion sequence across all advantage levels until:
 
 1. **Level 4 (KO)**: Defender loses a stock.
-2. **Neutral Reset**: Exactly 60 consecutive frames ($1.0\text{ s}$ at 60 fps) elapse where both players are fully actionable, undamaged, and on stage.
-3. **Reversal**: Defender lands a counter-hit or counter-grab while still in disadvantage (within a tracked recovery/ledge situation, or within 20 consecutive mutual actionable frames of the prior hit), closing the initial opening as `outcome: "reversal"` and opening a new advantage phase marked with `isReversal: true` (while still classifying the counter-hit's underlying opening cause and move). If more than 20 mutual actionable frames elapsed before the counter-hit, the prior phase closes cleanly as `outcome: "reset"` and the new hit opens a normal neutral interaction.
+2. **Neutral Reset**: 60 consecutive mutual non-disadvantage frames ($1.0\text{ s}$ at 60 fps) elapse on stage (see §4.2).
+3. **Reversal**: Defender lands a counter-hit or counter-grab while still in disadvantage — defined as either being inside (or within 30 frames of exiting) a tracked recovery/ledge situation, **or** having accumulated at most 20 consecutive mutual non-disadvantage frames (`consecutiveActionableFrames <= 20`, using the exact same `isActionableState` predicate as §4.2, which excludes hitstun, grab capture, knockdown, shield stun, and death/respawn, and resets whenever either player enters those states or a tracked situation). That closes the prior interaction as `outcome: "reversal"` (`winnerPort` = defender) and starts a new advantage phase marked with `isReversal: true` while still classifying the counter-hit's attacker move and underlying opening cause. If more than 20 consecutive mutual non-disadvantage frames elapsed before the counter-hit, neutral had already settled: the prior phase closes cleanly as `outcome: "reset"` (winner decided by tracked situation or damage dealt) and the new hit opens a normal non-reversal interaction.
 
 Total hits landed across the entire interaction sequence accumulate all individual hits across combo chains ($0 \rightarrow 1 \rightarrow 2 \rightarrow \dots$).
 
@@ -139,52 +139,62 @@ Total hits landed across the entire interaction sequence accumulate all individu
 Neutral officially resets when **60 consecutive frames** satisfy all of the following conditions:
 
 1. **Zero damage/hits/grabs** occur.
-2. **Both players are fully actionable** (neither player in hitstun, grab capture, tumble with hitstun, knockdown/prone `0x032`–`0x037`, shield stun `0x023`, or dead/respawning `0x000`–`0x009`).
+2. **Both players pass `isActionableState`** (neither player in hitstun, grab capture, tumble with hitstun, knockdown/prone `0x032`–`0x037`, shield stun `0x09b`, or dead/respawning `0x000`–`0x009`; attack and landing states on stage still count as non-disadvantage).
 3. **Neither player is in a tracked situation** (offstage recovery, ledge getup, or angel invincibility).
 
-Follow-up hits landed before 60 consecutive actionable frames elapse extend the existing interaction rather than opening a new neutral event.
+Follow-up hits landed before 60 consecutive non-disadvantage frames elapse extend the existing interaction rather than opening a new neutral event.
 
 ### 4.3 Disadvantage Exclusion
 
 A hit or grab is only classified as the opening of a **Neutral Interaction** if neither player is currently in an active disadvantage state:
 
-- Excludes frames where victim is in an active **Recovery Situation** (`buildRecoveryMap`).
-- Excludes frames where victim is in an active **Ledge Getup Situation** (`buildLedgeMap`).
-- Excludes active Respawn Angel Invincibility (`buildAngelMap`).
+- Excludes frames where either player is in an active **Recovery Situation** (`buildRecoveryMap`).
+- Excludes frames where either player is in an active **Ledge Getup Situation** (`buildLedgeMap`).
+- Excludes active Respawn Angel Invincibility (`buildAngelMap`) and dead/respawning states.
 
 ### 4.4 Attacker Move Attribution & Spatial Context
 
 Every neutral opening is attributed to a canonical move (`attackerMove`, e.g. `nair`, `fair`, `bair`, `uair`, `dair`, `utilt`, `grab`, `special-n`, `special-hi`, `special-lw`) via `attributeOpeningMove`:
 
-- **Command grabs vs. normal grabs**: Capture states (`0x0ab`–`0x0bc`) inspect the attacker's state to separate Falcon Dive (`SpecialHiCatch` → `special-hi`) and Yoshi Egg Lay (`SpecialAirNCatch` → `special-n`) from standard `grab`.
-- **Active melee & 1-frame trade fallback**: Inspects the attacker's action state on the hit frame `i` and `i - 1`, using `@rmg-k/rmgr`'s `getActionStateName` for character-specific specials and Kirby copy abilities (excluding spawn `Appear*` and multi-jump `JumpAerialF*` states).
-- **Projectiles & items**: When the attacker is distant (`> 900` units) or no melee attack is active, checks owned `ItemUpdate` projectiles/items near the victim (`<= 700` units, with a `<= 1200` unit 3-frame lookback for exploding projectiles such as Link bombs and Yoshi eggs) and records `attackerProjectileKind` for display labels.
+- **Command grabs vs. normal grabs**: Capture states (`0x0ab`–`0x0bc`) inspect the attacker's state first to separate Falcon Dive (`SpecialHiCatch` → `special-hi`), Yoshi Egg Lay (`SpecialAirNCatch` → `special-n`), and Kirby Inhale (`special-n`) from standard `grab`.
+- **Active melee & 1-frame trade fallback**: Inspects the attacker's action state on the hit frame `i` and `i - 1` (plus `i - 2` within melee range for late aerial landings), using `@rmg-k/rmgr`'s `getActionStateName` for character-specific specials and Kirby copy abilities (excluding spawn `Appear*` and multi-jump `JumpAerialF*` states).
+- **Character-filtered projectiles & items**: Because `ItemUpdate` has no owner port, candidate projectiles are restricted to recognized `WPKind`/`ITKind` projectile types that the attacker's character family can actually spawn (Kirby additionally allows copyable neutral-B projectiles), ignoring stage items and unmapped kinds. When the attacker is distant (`> 900` units) or no melee attack is active, checks matching projectiles within `700` units on `i`/`i - 1` (with a `1200`-unit `0..3` frame lookback for exploding bombs/eggs and Pikachu Thunder) and records `attackerProjectileKind` for display labels.
 
-Each opening also records `victimZone` (`center`, `corner`, `side-platform`, `top-platform`, `air`) and `victimCornered` (`|x|` within 550 units of the stage edge).
+Stage zones (`victimZone`) and corner pressure (`victimCornered`) are derived dynamically from [`src/stageGeometry.ts`](../src/stageGeometry.ts):
+
+- Airborne victims receive `victimZone: "air"` and `victimCornered: false`.
+- Grounded victims on platforms receive `"top-platform"` or `"side-platform"` (`victimCornered: false`).
+- Grounded victims on the main stage within **550 units** of `ground.leftX` or `ground.rightX` receive `victimZone: "corner"` (otherwise `"center"`). `victimCornered` is `true` only when `victimZone === "corner"`, the attacker is closer to stage center on the same side (`Math.sign(victim.x) * (victim.x - attacker.x) > 0`), and horizontal separation is `<= 1800` units.
 
 ### 4.5 Priority Classification Hierarchy
 
-When a fresh hit (`comboHitCount` increments from 0) or fresh grab (`0x0ab`–`0x0bc`) lands, the preceding frames are evaluated in physical-cause priority order, recording both `reason` and (when applicable) `victimMove`:
+When a fresh opening lands in True Neutral (or as a reversal), `classifyNeutralOpening` evaluates the preceding frames in strict physical-cause priority order, recording both `reason` and (when applicable) `victimMove`:
 
-1. **`missed-z-cancel` ("Missed Z-Cancel")**: Victim was directly in a missed Z-cancel aerial landing animation (`0x0d6`–`0x0db`) on the hit frame or immediately prior, with the specific aerial captured as `victimMove`.
-2. **`shield-pressure` ("Unsafe Shield Pressure")**: Victim initiated an attack within the preceding 45 frames (stopping across any prior hitstun) that made contact with the opponent's shield (`0x098`–`0x09b` or shield stun `0x023`), and was punished out of shield.
-3. **`roll-punish` ("Roll Punish")**: Victim was caught during a forward or backward roll (`RollF` / `RollB`) on the hit frame or `i - 1`.
-4. **`shield-punish` ("Shield Punish")**: Victim was grabbed out of shield (`ShieldOn`/`Shield`/`ShieldStun`), hit or grabbed during `ShieldOff` drop lag, or shield-poked while shielding.
-5. **`stuffed-startup` ("Stuffed Startup")**: Victim was interrupted mid-attack within the first 6 consecutive frames of starting a move (`<= 6f`), or hit during `JumpSquat` (`0x014`, `0x015`).
-6. **`whiff-punish` ("Whiff Punish")**: Victim was hit during the later active/recovery frames (`> 6f`) of an attack, or within 30 frames after an attack or grab ended without landing a hit. Checked _before_ generic empty landing lag so whiffed Z-canceled aerials are attributed to `whiff-punish` rather than `landing-lag`.
-7. **`landing-lag` ("Land Punish")**: Victim was in special-fall landing lag (`0x03b`) or empty grounded landing lag (`0x01f`, `0x020`) within 12 frames with no preceding attack.
-8. **`jump-punish` ("Jump Punish")**: Victim was airborne without an attack (regardless of jump duration), distinguishing advancing vs. retreating air movement.
-9. **`standing-hit` ("Standing Hit" / "Standing Grab")**: Victim was grounded in neutral idle, walk, dash, run, skid, turn, or crouch when hit or grabbed.
+1. **`trade` ("Trade")**: Both players take a fresh hit, damage, or grab on the exact same frame `i`. In `computeNeutralHitEvents`, the side that came out ahead is chosen without port-order bias (comparing immediate damage dealt on frame `i`, hitstun inflicted on frame `i`, 30-frame net follow-up damage / first actionable recovery, and opponent damage percent), both traded moves are recorded (`attackerMove` and `victimMove`), and both hit counters initialize to `1`.
+2. **`missed-z-cancel` ("Missed Z-Cancel")**: Victim was directly in a missed Z-cancel aerial landing state (`LandingAirN..X`, `0x0d6`–`0x0db`) on `i - 1` or `i`, with the specific aerial captured as `victimMove`. Outranks `shield-pressure` so an aerial that hits shield and misses its Z-cancel highlights the missed Z-cancel (noting `"Missed Z-cancel on shield"` in `reasonDetail`).
+3. **`shield-pressure` ("Unsafe Shield Pressure")**: Within the preceding 45 frames (stopping across victim hitstun/capture), the attacker was in `ShieldStun` **and** the victim either was in an attack state within 15 frames before that shield stun or had an allowed victim projectile near the attacker, and was then punished out of shield.
+4. **`roll-punish` ("Roll Punish")**: Victim was caught directly during `RollF` or `RollB` on `i - 1` or `i`.
+5. **`shield-punish` ("Shield Punish")**: Victim was shielding on `i - 1` — grabbed while shielding, grabbed or hit during `ShieldOff` drop lag, or shield-poked.
+6. **Active attack interrupted (`stuffed-startup` vs. `whiff-punish`)**: Victim was actively inside an attack or grab on `i - 1` that did not hit or shield-stun the attacker through frame `i` (inclusive). Compares the victim's elapsed action frame (`prev.actionFrameCounter + 1`) against a per-character, per-move first-active-frame table extracted from `ssb-decomp-re` motion scripts (`getMoveFirstActiveAfc`):
+   - **`stuffed-startup` ("Stuffed Startup")**: Interrupted strictly before the move's first active hitbox/projectile frame.
+   - **`whiff-punish` ("Whiff Punish")**: Hit on or after the move's first active frame (active/recovery frames, or any multi-phase `*End`/`*Landing`/`*Loop`/`*Hold` special state).
+7. **`whiff-punish` in forced post-attack lag**: Victim was on `i - 1` in forced post-attack lag (`LandingLight`/`LandingHeavy` Z-cancel landing lag, or `FallSpecial`/`LandingSpecial` Up-B lag) immediately preceded (up to 30 frames back, allowing at most 2 bridging `Fall` frames) by a victim attack that did not connect. Scanning stops immediately if the victim entered any actionable neutral state (`Wait`, `Walk`, `Dash`, `Run`, `Shield`, `JumpSquat`, etc.) after the move ended.
+8. **`stuffed-startup` during Jump Squat**: Victim was in `JumpSquat` or `ShieldJumpSquat` (`0x014`, `0x015`) on `i - 1`.
+9. **`landing-lag` ("Land Punish")**: Victim was directly in `LandingSpecial` (`0x03b`, attributed to `special-hi`) or empty-hop `LandingLight`/`LandingHeavy` (`0x01f`, `0x020`) on `i - 1` with no preceding whiffed attack.
+10. **Airborne neutral hits (`jump-punish` vs. `air-hit`)**:
+    - **`jump-punish` ("Jump Punish")**: Victim was airborne on `i - 1` and either actively in a jump state (`JumpF`/`JumpB`/`JumpAerial*`) or had initiated `JumpSquat`/jump within the preceding 30 frames without attacking or touching ground.
+    - **`air-hit` ("Caught Airborne")**: Victim was airborne on `i - 1` without a jump initiation in the preceding 30 frames (e.g., prolonged `Fall`, drifting off platforms, or long empty airtime). Keeps `jump-punish` specific to punished jumps while avoiding dumping airborne neutral hits into `unknown`.
+11. **`standing-hit` ("Standing Hit" / "Standing Grab")**: Victim was grounded in neutral idle, walk, dash, run, skid, turn, or crouch when hit or grabbed.
 
-`reversal` remains in the `NeutralOpeningReason` union for backward compatibility with cached v15 summaries, while live v16 events represent reversals orthogonally via `isReversal: true` so the underlying opening cause is preserved.
+`reversal` remains in the `NeutralOpeningReason` union only for backward compatibility with cached v15 summaries. Live v16 events represent reversals orthogonally via `isReversal: true` (preserving the underlying opening cause and move) and aggregate them in `openingsWonByReversal` / `openingsLostByReversal` so library and session stats continue to track reversal rates.
 
 ### 4.6 Lifecycle Resolution & Terminal Outcome
 
 Every neutral or advantage interaction lifecycle concludes with one of three terminal outcomes:
 
 - **`KO`**: The interaction converts to a stock loss for the victim (`convertedToKill: true`, `outcome: "ko"`).
-- **`Reset`**: Disadvantage ends and both players safely return to a mutual actionable on-stage neutral state for 60 consecutive frames ($1.0\text{ s}$) without hits (`convertedToKill: false`, `outcome: "reset"`), or the defender lands a new hit after more than 20 consecutive mutual actionable frames.
-- **`Reversal`**: The defender lands a counter-hit while still in disadvantage (within an active recovery/ledge situation or `<= 20` mutual actionable frames), closing the current attacker's advantage as a reversal (`outcome: "reversal"`) and starting a new advantage phase for the defender (`isReversal: true`).
+- **`Reset`**: Disadvantage ends and both players safely remain in mutual non-disadvantage on-stage play for 60 consecutive frames ($1.0\text{ s}$) without hits (`convertedToKill: false`, `outcome: "reset"`), or the defender lands a fresh opening after more than 20 consecutive mutual non-disadvantage frames.
+- **`Reversal`**: The defender lands a counter-hit while still in disadvantage (within a tracked recovery/ledge situation, within 30f of exiting one, or `<= 20` consecutive mutual non-disadvantage frames), closing the current attacker's advantage as a reversal (`outcome: "reversal"`) and starting a new advantage phase for the defender (`isReversal: true`).
 
 ---
 

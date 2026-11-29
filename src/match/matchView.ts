@@ -4076,11 +4076,17 @@ export class MatchViewController {
       case "jump-punish":
         base = tr.neutralReasonJumpPunish;
         break;
+      case "air-hit":
+        base = tr.neutralReasonAirHit;
+        break;
       case "standing-hit":
         base =
           e.hitType === "grab"
             ? tr.neutralReasonStandingGrab
             : tr.neutralReasonStandingHit;
+        break;
+      case "trade":
+        base = tr.neutralReasonTrade;
         break;
       case "reversal":
         base = tr.neutralReasonReversal;
@@ -4119,8 +4125,12 @@ export class MatchViewController {
         return "neutral-badge-stuffed";
       case "jump-punish":
         return "neutral-badge-jump";
+      case "air-hit":
+        return "neutral-badge-air";
       case "standing-hit":
         return "neutral-badge-standing";
+      case "trade":
+        return "neutral-badge-trade";
       case "reversal":
         return "neutral-badge-reversal";
       default:
@@ -4507,7 +4517,7 @@ export class MatchViewController {
 
     if (
       this.neutralMoveFilter !== null &&
-      !moveCounts.has(this.neutralMoveFilter)
+      (moveCounts.size < 2 || !moveCounts.has(this.neutralMoveFilter))
     ) {
       this.neutralMoveFilter = null;
     }

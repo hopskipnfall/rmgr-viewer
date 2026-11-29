@@ -63,6 +63,10 @@ export interface RawCounters {
   openingsWonByMove?: OpeningMoveCounts;
   /** Openings lost, broken out by the opponent move that opened this port up. */
   openingsLostByMove?: OpeningMoveCounts;
+  /** Openings won that reversed an active disadvantage or scramble (`isReversal`). */
+  openingsWonByReversal?: number;
+  /** Openings conceded that were reversals by the opponent (`isReversal`). */
+  openingsLostByReversal?: number;
   /** Total damage dealt across all openings this port won. */
   damageDealtOnOpenings?: number;
   /** Total damage taken *while holding advantage* on openings this port won (the "leak"). */
@@ -137,6 +141,8 @@ export function createEmptyCounters(): RawCounters {
     openingsLostByReason: {},
     openingsWonByMove: {},
     openingsLostByMove: {},
+    openingsWonByReversal: 0,
+    openingsLostByReversal: 0,
     damageDealtOnOpenings: 0,
     damageLeakOnOpenings: 0,
     openingsConvertedToKill: 0,
@@ -196,6 +202,8 @@ export function computeRawCountersForPort(
   const openingsLostByReason: OpeningReasonCounts = {};
   const openingsWonByMove: OpeningMoveCounts = {};
   const openingsLostByMove: OpeningMoveCounts = {};
+  let openingsWonByReversal = 0;
+  let openingsLostByReversal = 0;
   let damageDealtOnOpenings = 0;
   let damageLeakOnOpenings = 0;
   let openingsConvertedToKill = 0;
@@ -209,6 +217,7 @@ export function computeRawCountersForPort(
         openingsWonByMove[event.attackerMove] =
           (openingsWonByMove[event.attackerMove] ?? 0) + 1;
       }
+      if (event.isReversal) openingsWonByReversal++;
       damageDealtOnOpenings += event.totalDamageDealt ?? 0;
       damageLeakOnOpenings += event.damageTakenDuringAdvantage ?? 0;
       if (event.convertedToKill) openingsConvertedToKill++;
@@ -220,6 +229,7 @@ export function computeRawCountersForPort(
         openingsLostByMove[event.attackerMove] =
           (openingsLostByMove[event.attackerMove] ?? 0) + 1;
       }
+      if (event.isReversal) openingsLostByReversal++;
     }
   }
 
@@ -246,6 +256,8 @@ export function computeRawCountersForPort(
     openingsLostByReason,
     openingsWonByMove,
     openingsLostByMove,
+    openingsWonByReversal,
+    openingsLostByReversal,
     damageDealtOnOpenings,
     damageLeakOnOpenings,
     openingsConvertedToKill,

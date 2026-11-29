@@ -47,10 +47,10 @@
           "openingsWon": 8,
           "openingsLost": 6,
           "openingsWonByReason": {
-            "whiff-punish": 5,
-            "missed-z-cancel": 1,
-            "stuffed-startup": 1,
-            "jump-punish": 1
+            "standing-hit": 2,
+            "stuffed-startup": 2,
+            "whiff-punish": 2,
+            "jump-punish": 2
           },
           "openingsLostByReason": {
             "stuffed-startup": 1,
@@ -69,6 +69,8 @@
             "bair": 3,
             "special-lw": 1
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 411,
           "damageLeakOnOpenings": 0,
           "openingsConvertedToKill": 5,
@@ -99,10 +101,10 @@
             "whiff-punish": 3
           },
           "openingsLostByReason": {
-            "whiff-punish": 5,
-            "missed-z-cancel": 1,
-            "stuffed-startup": 1,
-            "jump-punish": 1
+            "standing-hit": 2,
+            "stuffed-startup": 2,
+            "whiff-punish": 2,
+            "jump-punish": 2
           },
           "openingsWonByMove": {
             "dair": 1,
@@ -116,6 +118,8 @@
             "uair": 4,
             "dair": 2
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 127,
           "damageLeakOnOpenings": 47,
           "openingsConvertedToKill": 1,
@@ -176,14 +180,17 @@
           "openingsWon": 13,
           "openingsLost": 15,
           "openingsWonByReason": {
-            "whiff-punish": 5,
-            "stuffed-startup": 7,
-            "shield-punish": 1
+            "standing-hit": 2,
+            "stuffed-startup": 5,
+            "whiff-punish": 4,
+            "shield-punish": 1,
+            "jump-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 6,
+            "whiff-punish": 4,
             "stuffed-startup": 3,
-            "jump-punish": 4,
+            "jump-punish": 5,
+            "air-hit": 1,
             "standing-hit": 2
           },
           "openingsWonByMove": {
@@ -203,6 +210,8 @@
             "dair": 3,
             "utilt": 1
           },
+          "openingsWonByReversal": 3,
+          "openingsLostByReversal": 3,
           "damageDealtOnOpenings": 289,
           "damageLeakOnOpenings": 70,
           "openingsConvertedToKill": 1,
@@ -229,15 +238,18 @@
           "openingsWon": 15,
           "openingsLost": 13,
           "openingsWonByReason": {
-            "whiff-punish": 6,
+            "whiff-punish": 4,
             "stuffed-startup": 3,
-            "jump-punish": 4,
+            "jump-punish": 5,
+            "air-hit": 1,
             "standing-hit": 2
           },
           "openingsLostByReason": {
-            "whiff-punish": 5,
-            "stuffed-startup": 7,
-            "shield-punish": 1
+            "standing-hit": 2,
+            "stuffed-startup": 5,
+            "whiff-punish": 4,
+            "shield-punish": 1,
+            "jump-punish": 1
           },
           "openingsWonByMove": {
             "bair": 3,
@@ -256,6 +268,8 @@
             "utilt": 3,
             "bair": 1
           },
+          "openingsWonByReversal": 3,
+          "openingsLostByReversal": 3,
           "damageDealtOnOpenings": 454,
           "damageLeakOnOpenings": 42,
           "openingsConvertedToKill": 4,
@@ -310,18 +324,19 @@
           "openingsWon": 12,
           "openingsLost": 14,
           "openingsWonByReason": {
-            "jump-punish": 2,
-            "stuffed-startup": 4,
+            "jump-punish": 1,
+            "stuffed-startup": 3,
             "whiff-punish": 3,
             "landing-lag": 1,
             "missed-z-cancel": 1,
-            "standing-hit": 1
+            "air-hit": 1,
+            "standing-hit": 2
           },
           "openingsLostByReason": {
             "jump-punish": 1,
-            "stuffed-startup": 2,
-            "whiff-punish": 9,
-            "landing-lag": 1,
+            "stuffed-startup": 3,
+            "whiff-punish": 3,
+            "standing-hit": 6,
             "shield-punish": 1
           },
           "openingsWonByMove": {
@@ -340,6 +355,8 @@
             "dair": 3,
             "special-n": 1
           },
+          "openingsWonByReversal": 6,
+          "openingsLostByReversal": 3,
           "damageDealtOnOpenings": 270,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 3,
@@ -379,18 +396,19 @@
           "openingsLost": 12,
           "openingsWonByReason": {
             "jump-punish": 1,
-            "stuffed-startup": 2,
-            "whiff-punish": 9,
-            "landing-lag": 1,
+            "stuffed-startup": 3,
+            "whiff-punish": 3,
+            "standing-hit": 6,
             "shield-punish": 1
           },
           "openingsLostByReason": {
-            "jump-punish": 2,
-            "stuffed-startup": 4,
+            "jump-punish": 1,
+            "stuffed-startup": 3,
             "whiff-punish": 3,
             "landing-lag": 1,
             "missed-z-cancel": 1,
-            "standing-hit": 1
+            "air-hit": 1,
+            "standing-hit": 2
           },
           "openingsWonByMove": {
             "fair": 2,
@@ -408,6 +426,8 @@
             "nair": 1,
             "grab": 1
           },
+          "openingsWonByReversal": 3,
+          "openingsLostByReversal": 6,
           "damageDealtOnOpenings": 426,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 4,
@@ -462,18 +482,19 @@
           "openingsWon": 8,
           "openingsLost": 12,
           "openingsWonByReason": {
+            "jump-punish": 2,
+            "stuffed-startup": 2,
             "whiff-punish": 3,
-            "stuffed-startup": 3,
-            "jump-punish": 2
+            "air-hit": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 4,
+            "standing-hit": 2,
             "stuffed-startup": 1,
             "missed-z-cancel": 1,
-            "jump-punish": 3,
-            "standing-hit": 1,
-            "shield-punish": 1,
-            "roll-punish": 1
+            "air-hit": 2,
+            "jump-punish": 2,
+            "whiff-punish": 3,
+            "shield-punish": 1
           },
           "openingsWonByMove": {
             "fair": 1,
@@ -492,6 +513,8 @@
             "bair": 1,
             "dair": 1
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 330,
           "damageLeakOnOpenings": 42,
           "openingsConvertedToKill": 2,
@@ -517,18 +540,19 @@
           "openingsWon": 12,
           "openingsLost": 8,
           "openingsWonByReason": {
-            "whiff-punish": 4,
+            "standing-hit": 2,
             "stuffed-startup": 1,
             "missed-z-cancel": 1,
-            "jump-punish": 3,
-            "standing-hit": 1,
-            "shield-punish": 1,
-            "roll-punish": 1
+            "air-hit": 2,
+            "jump-punish": 2,
+            "whiff-punish": 3,
+            "shield-punish": 1
           },
           "openingsLostByReason": {
+            "jump-punish": 2,
+            "stuffed-startup": 2,
             "whiff-punish": 3,
-            "stuffed-startup": 3,
-            "jump-punish": 2
+            "air-hit": 1
           },
           "openingsWonByMove": {
             "usmash": 1,
@@ -547,6 +571,8 @@
             "dair": 1,
             "grab": 1
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 322,
           "damageLeakOnOpenings": 44,
           "openingsConvertedToKill": 4,
@@ -601,14 +627,15 @@
           "openingsWon": 14,
           "openingsLost": 10,
           "openingsWonByReason": {
-            "whiff-punish": 8,
+            "whiff-punish": 6,
             "missed-z-cancel": 3,
-            "stuffed-startup": 1,
-            "standing-hit": 1,
-            "jump-punish": 1
+            "stuffed-startup": 2,
+            "standing-hit": 2,
+            "air-hit": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 6,
+            "whiff-punish": 3,
+            "standing-hit": 3,
             "stuffed-startup": 2,
             "missed-z-cancel": 1,
             "jump-punish": 1
@@ -630,6 +657,8 @@
             "special-hi": 2,
             "bair": 1
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 358,
           "damageLeakOnOpenings": 28,
           "openingsConvertedToKill": 4,
@@ -656,17 +685,18 @@
           "openingsWon": 10,
           "openingsLost": 14,
           "openingsWonByReason": {
-            "whiff-punish": 6,
+            "whiff-punish": 3,
+            "standing-hit": 3,
             "stuffed-startup": 2,
             "missed-z-cancel": 1,
             "jump-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 8,
+            "whiff-punish": 6,
             "missed-z-cancel": 3,
-            "stuffed-startup": 1,
-            "standing-hit": 1,
-            "jump-punish": 1
+            "stuffed-startup": 2,
+            "standing-hit": 2,
+            "air-hit": 1
           },
           "openingsWonByMove": {
             "utilt": 5,
@@ -685,6 +715,8 @@
             "utilt": 2,
             "nair": 1
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 260,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 3,
@@ -741,15 +773,14 @@
           "openingsWon": 9,
           "openingsLost": 5,
           "openingsWonByReason": {
-            "standing-hit": 1,
-            "whiff-punish": 5,
+            "standing-hit": 4,
+            "whiff-punish": 2,
+            "air-hit": 1,
             "stuffed-startup": 1,
-            "roll-punish": 1,
-            "landing-lag": 1
+            "roll-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 4,
-            "missed-z-cancel": 1
+            "standing-hit": 5
           },
           "openingsWonByMove": {
             "special-n": 2,
@@ -763,6 +794,8 @@
             "grab": 3,
             "special-hi": 2
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 187,
           "damageLeakOnOpenings": 10,
           "openingsConvertedToKill": 2,
@@ -789,15 +822,14 @@
           "openingsWon": 5,
           "openingsLost": 9,
           "openingsWonByReason": {
-            "whiff-punish": 4,
-            "missed-z-cancel": 1
+            "standing-hit": 5
           },
           "openingsLostByReason": {
-            "standing-hit": 1,
-            "whiff-punish": 5,
+            "standing-hit": 4,
+            "whiff-punish": 2,
+            "air-hit": 1,
             "stuffed-startup": 1,
-            "roll-punish": 1,
-            "landing-lag": 1
+            "roll-punish": 1
           },
           "openingsWonByMove": {
             "grab": 3,
@@ -811,6 +843,8 @@
             "fair": 1,
             "special-lw": 1
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 85,
           "damageLeakOnOpenings": 23,
           "openingsConvertedToKill": 1,
@@ -865,13 +899,13 @@
           "openingsWon": 4,
           "openingsLost": 3,
           "openingsWonByReason": {
-            "whiff-punish": 2,
-            "stuffed-startup": 2
+            "whiff-punish": 3,
+            "stuffed-startup": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 1,
-            "jump-punish": 1,
-            "stuffed-startup": 1
+            "stuffed-startup": 1,
+            "air-hit": 1,
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "fair": 1,
@@ -883,6 +917,8 @@
             "grab": 1,
             "special-hi": 2
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 140,
           "damageLeakOnOpenings": 14,
           "openingsConvertedToKill": 2,
@@ -906,13 +942,13 @@
           "openingsWon": 3,
           "openingsLost": 4,
           "openingsWonByReason": {
-            "whiff-punish": 1,
-            "jump-punish": 1,
-            "stuffed-startup": 1
+            "stuffed-startup": 1,
+            "air-hit": 1,
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 2,
-            "stuffed-startup": 2
+            "whiff-punish": 3,
+            "stuffed-startup": 1
           },
           "openingsWonByMove": {
             "grab": 1,
@@ -924,6 +960,8 @@
             "dair": 1,
             "nair": 1
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 32,
           "damageLeakOnOpenings": 32,
           "openingsConvertedToKill": 0,
@@ -973,26 +1011,29 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
-          "neutralHitsLanded": 24,
+          "neutralHitsLanded": 23,
           "stocksTaken": 3,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 24,
-          "openingsLost": 17,
+          "openingsWon": 23,
+          "openingsLost": 18,
           "openingsWonByReason": {
-            "stuffed-startup": 8,
-            "whiff-punish": 7,
-            "jump-punish": 4,
-            "shield-punish": 1,
+            "stuffed-startup": 7,
+            "air-hit": 5,
+            "shield-punish": 2,
             "roll-punish": 1,
-            "standing-hit": 2,
-            "landing-lag": 1
+            "whiff-punish": 3,
+            "standing-hit": 4,
+            "jump-punish": 1
           },
           "openingsLostByReason": {
-            "jump-punish": 3,
-            "whiff-punish": 10,
-            "standing-hit": 1,
-            "stuffed-startup": 2,
+            "jump-punish": 1,
+            "air-hit": 4,
+            "standing-hit": 2,
+            "whiff-punish": 6,
+            "landing-lag": 1,
+            "trade": 2,
+            "stuffed-startup": 1,
             "shield-punish": 1
           },
           "openingsWonByMove": {
@@ -1001,14 +1042,14 @@
             "special-hi": 3,
             "bair": 3,
             "uair": 8,
-            "grab": 2,
+            "grab": 3,
             "fair": 1,
-            "dair": 4
+            "dair": 2
           },
           "openingsLostByMove": {
             "fair": 3,
             "special-lw": 2,
-            "bair": 3,
+            "bair": 4,
             "grab": 3,
             "fsmash": 1,
             "dair": 1,
@@ -1016,8 +1057,10 @@
             "uair": 2,
             "nair": 1
           },
-          "damageDealtOnOpenings": 412,
-          "damageLeakOnOpenings": 105,
+          "openingsWonByReversal": 10,
+          "openingsLostByReversal": 5,
+          "damageDealtOnOpenings": 406,
+          "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 5,
           "microStats": {
             "smash-forward": 1,
@@ -1035,32 +1078,35 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 2,
-          "neutralHitsLanded": 17,
+          "neutralHitsLanded": 18,
           "stocksTaken": 3,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 17,
-          "openingsLost": 24,
+          "openingsWon": 18,
+          "openingsLost": 23,
           "openingsWonByReason": {
-            "jump-punish": 3,
-            "whiff-punish": 10,
-            "standing-hit": 1,
-            "stuffed-startup": 2,
+            "jump-punish": 1,
+            "air-hit": 4,
+            "standing-hit": 2,
+            "whiff-punish": 6,
+            "landing-lag": 1,
+            "trade": 2,
+            "stuffed-startup": 1,
             "shield-punish": 1
           },
           "openingsLostByReason": {
-            "stuffed-startup": 8,
-            "whiff-punish": 7,
-            "jump-punish": 4,
-            "shield-punish": 1,
+            "stuffed-startup": 7,
+            "air-hit": 5,
+            "shield-punish": 2,
             "roll-punish": 1,
-            "standing-hit": 2,
-            "landing-lag": 1
+            "whiff-punish": 3,
+            "standing-hit": 4,
+            "jump-punish": 1
           },
           "openingsWonByMove": {
             "fair": 3,
             "special-lw": 2,
-            "bair": 3,
+            "bair": 4,
             "grab": 3,
             "fsmash": 1,
             "dair": 1,
@@ -1074,12 +1120,14 @@
             "special-hi": 3,
             "bair": 3,
             "uair": 8,
-            "grab": 2,
+            "grab": 3,
             "fair": 1,
-            "dair": 4
+            "dair": 2
           },
-          "damageDealtOnOpenings": 260,
-          "damageLeakOnOpenings": 92,
+          "openingsWonByReversal": 5,
+          "openingsLostByReversal": 10,
+          "damageDealtOnOpenings": 292,
+          "damageLeakOnOpenings": 98,
           "openingsConvertedToKill": 2,
           "microStats": {
             "smash-up": 3,
@@ -1144,13 +1192,15 @@
             "jump-punish": 1,
             "standing-hit": 1,
             "missed-z-cancel": 1,
-            "whiff-punish": 4,
-            "shield-pressure": 2
+            "stuffed-startup": 3,
+            "shield-pressure": 2,
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 5,
-            "missed-z-cancel": 1,
-            "jump-punish": 2
+            "air-hit": 3,
+            "standing-hit": 2,
+            "whiff-punish": 2,
+            "stuffed-startup": 1
           },
           "openingsWonByMove": {
             "nair": 1,
@@ -1167,6 +1217,8 @@
             "fair": 2,
             "bair": 1
           },
+          "openingsWonByReversal": 6,
+          "openingsLostByReversal": 4,
           "damageDealtOnOpenings": 240,
           "damageLeakOnOpenings": 49,
           "openingsConvertedToKill": 2,
@@ -1190,16 +1242,18 @@
           "openingsWon": 8,
           "openingsLost": 9,
           "openingsWonByReason": {
-            "whiff-punish": 5,
-            "missed-z-cancel": 1,
-            "jump-punish": 2
+            "air-hit": 3,
+            "standing-hit": 2,
+            "whiff-punish": 2,
+            "stuffed-startup": 1
           },
           "openingsLostByReason": {
             "jump-punish": 1,
             "standing-hit": 1,
             "missed-z-cancel": 1,
-            "whiff-punish": 4,
-            "shield-pressure": 2
+            "stuffed-startup": 3,
+            "shield-pressure": 2,
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "utilt": 3,
@@ -1216,6 +1270,8 @@
             "special-n": 1,
             "jab": 1
           },
+          "openingsWonByReversal": 4,
+          "openingsLostByReversal": 6,
           "damageDealtOnOpenings": 131,
           "damageLeakOnOpenings": 46,
           "openingsConvertedToKill": 1,
@@ -1274,11 +1330,12 @@
           "openingsLost": 4,
           "openingsWonByReason": {
             "standing-hit": 1,
-            "whiff-punish": 3
+            "stuffed-startup": 2,
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 3,
-            "standing-hit": 1
+            "air-hit": 1,
+            "standing-hit": 3
           },
           "openingsWonByMove": {
             "fair": 1,
@@ -1292,6 +1349,8 @@
             "grab": 1,
             "ftilt": 1
           },
+          "openingsWonByReversal": 0,
+          "openingsLostByReversal": 0,
           "damageDealtOnOpenings": 174,
           "damageLeakOnOpenings": 11,
           "openingsConvertedToKill": 2,
@@ -1315,12 +1374,13 @@
           "openingsWon": 4,
           "openingsLost": 4,
           "openingsWonByReason": {
-            "whiff-punish": 3,
-            "standing-hit": 1
+            "air-hit": 1,
+            "standing-hit": 3
           },
           "openingsLostByReason": {
             "standing-hit": 1,
-            "whiff-punish": 3
+            "stuffed-startup": 2,
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "bair": 1,
@@ -1334,6 +1394,8 @@
             "uair": 1,
             "nair": 1
           },
+          "openingsWonByReversal": 0,
+          "openingsLostByReversal": 0,
           "damageDealtOnOpenings": 92,
           "damageLeakOnOpenings": 0,
           "openingsConvertedToKill": 1,
@@ -1388,19 +1450,19 @@
           "openingsWon": 11,
           "openingsLost": 12,
           "openingsWonByReason": {
-            "whiff-punish": 4,
+            "whiff-punish": 5,
             "shield-punish": 2,
             "jump-punish": 1,
-            "standing-hit": 1,
-            "stuffed-startup": 2,
-            "roll-punish": 1
+            "standing-hit": 2,
+            "stuffed-startup": 1
           },
           "openingsLostByReason": {
             "stuffed-startup": 3,
-            "whiff-punish": 2,
+            "air-hit": 1,
             "jump-punish": 4,
             "shield-punish": 1,
-            "standing-hit": 2
+            "standing-hit": 2,
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "dair": 6,
@@ -1415,6 +1477,8 @@
             "nair": 2,
             "grab": 3
           },
+          "openingsWonByReversal": 4,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 319,
           "damageLeakOnOpenings": 3,
           "openingsConvertedToKill": 3,
@@ -1439,18 +1503,18 @@
           "openingsLost": 11,
           "openingsWonByReason": {
             "stuffed-startup": 3,
-            "whiff-punish": 2,
+            "air-hit": 1,
             "jump-punish": 4,
             "shield-punish": 1,
-            "standing-hit": 2
+            "standing-hit": 2,
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 4,
+            "whiff-punish": 5,
             "shield-punish": 2,
             "jump-punish": 1,
-            "standing-hit": 1,
-            "stuffed-startup": 2,
-            "roll-punish": 1
+            "standing-hit": 2,
+            "stuffed-startup": 1
           },
           "openingsWonByMove": {
             "dair": 4,
@@ -1465,6 +1529,8 @@
             "grab": 1,
             "bair": 1
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 4,
           "damageDealtOnOpenings": 238,
           "damageLeakOnOpenings": 67,
           "openingsConvertedToKill": 2,
@@ -1519,7 +1585,8 @@
           "openingsWon": 5,
           "openingsLost": 3,
           "openingsWonByReason": {
-            "whiff-punish": 4,
+            "standing-hit": 2,
+            "whiff-punish": 2,
             "stuffed-startup": 1
           },
           "openingsLostByReason": {
@@ -1538,6 +1605,8 @@
             "bair": 1,
             "grab": 1
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 104,
           "damageLeakOnOpenings": 27,
           "openingsConvertedToKill": 1,
@@ -1566,7 +1635,8 @@
             "whiff-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 4,
+            "standing-hit": 2,
+            "whiff-punish": 2,
             "stuffed-startup": 1
           },
           "openingsWonByMove": {
@@ -1580,6 +1650,8 @@
             "dair": 2,
             "bair": 1
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 55,
           "damageLeakOnOpenings": 27,
           "openingsConvertedToKill": 0,
@@ -1635,15 +1707,18 @@
           "openingsLost": 10,
           "openingsWonByReason": {
             "shield-pressure": 2,
-            "whiff-punish": 7,
+            "air-hit": 2,
             "roll-punish": 1,
-            "jump-punish": 1,
-            "stuffed-startup": 4
+            "stuffed-startup": 4,
+            "whiff-punish": 3,
+            "standing-hit": 3
           },
           "openingsLostByReason": {
-            "jump-punish": 4,
+            "air-hit": 3,
             "stuffed-startup": 1,
-            "whiff-punish": 4,
+            "whiff-punish": 3,
+            "jump-punish": 1,
+            "standing-hit": 1,
             "shield-punish": 1
           },
           "openingsWonByMove": {
@@ -1662,6 +1737,8 @@
             "ftilt": 1,
             "grab": 2
           },
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 3,
           "damageDealtOnOpenings": 303,
           "damageLeakOnOpenings": 74,
           "openingsConvertedToKill": 3,
@@ -1685,17 +1762,20 @@
           "openingsWon": 10,
           "openingsLost": 15,
           "openingsWonByReason": {
-            "jump-punish": 4,
+            "air-hit": 3,
             "stuffed-startup": 1,
-            "whiff-punish": 4,
+            "whiff-punish": 3,
+            "jump-punish": 1,
+            "standing-hit": 1,
             "shield-punish": 1
           },
           "openingsLostByReason": {
             "shield-pressure": 2,
-            "whiff-punish": 7,
+            "air-hit": 2,
             "roll-punish": 1,
-            "jump-punish": 1,
-            "stuffed-startup": 4
+            "stuffed-startup": 4,
+            "whiff-punish": 3,
+            "standing-hit": 3
           },
           "openingsWonByMove": {
             "dair": 2,
@@ -1713,6 +1793,8 @@
             "special-lw": 1,
             "grab": 1
           },
+          "openingsWonByReversal": 3,
+          "openingsLostByReversal": 2,
           "damageDealtOnOpenings": 242,
           "damageLeakOnOpenings": 44,
           "openingsConvertedToKill": 4,
@@ -1769,8 +1851,8 @@
           "openingsWon": 2,
           "openingsLost": 1,
           "openingsWonByReason": {
-            "stuffed-startup": 1,
-            "whiff-punish": 1
+            "whiff-punish": 1,
+            "standing-hit": 1
           },
           "openingsLostByReason": {
             "stuffed-startup": 1
@@ -1782,6 +1864,8 @@
           "openingsLostByMove": {
             "dair": 1
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 0,
           "damageDealtOnOpenings": 99,
           "damageLeakOnOpenings": 0,
           "openingsConvertedToKill": 1,
@@ -1810,8 +1894,8 @@
             "stuffed-startup": 1
           },
           "openingsLostByReason": {
-            "stuffed-startup": 1,
-            "whiff-punish": 1
+            "whiff-punish": 1,
+            "standing-hit": 1
           },
           "openingsWonByMove": {
             "dair": 1
@@ -1820,6 +1904,8 @@
             "dair": 1,
             "nair": 1
           },
+          "openingsWonByReversal": 0,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 65,
           "damageLeakOnOpenings": 9,
           "openingsConvertedToKill": 0,
@@ -1880,17 +1966,17 @@
           "openingsWon": 19,
           "openingsLost": 9,
           "openingsWonByReason": {
-            "stuffed-startup": 4,
-            "whiff-punish": 10,
-            "standing-hit": 2,
+            "stuffed-startup": 5,
+            "whiff-punish": 7,
+            "standing-hit": 4,
             "landing-lag": 2,
             "missed-z-cancel": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 5,
-            "standing-hit": 2,
+            "whiff-punish": 3,
+            "standing-hit": 3,
             "jump-punish": 1,
-            "stuffed-startup": 1
+            "stuffed-startup": 2
           },
           "openingsWonByMove": {
             "dair": 4,
@@ -1909,6 +1995,8 @@
             "special-hi": 3,
             "fair": 2
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 5,
           "damageDealtOnOpenings": 501,
           "damageLeakOnOpenings": 28,
           "openingsConvertedToKill": 4,
@@ -1936,15 +2024,15 @@
           "openingsWon": 9,
           "openingsLost": 19,
           "openingsWonByReason": {
-            "whiff-punish": 5,
-            "standing-hit": 2,
+            "whiff-punish": 3,
+            "standing-hit": 3,
             "jump-punish": 1,
-            "stuffed-startup": 1
+            "stuffed-startup": 2
           },
           "openingsLostByReason": {
-            "stuffed-startup": 4,
-            "whiff-punish": 10,
-            "standing-hit": 2,
+            "stuffed-startup": 5,
+            "whiff-punish": 7,
+            "standing-hit": 4,
             "landing-lag": 2,
             "missed-z-cancel": 1
           },
@@ -1965,6 +2053,8 @@
             "usmash": 1,
             "special-lw": 1
           },
+          "openingsWonByReversal": 5,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 181,
           "damageLeakOnOpenings": 17,
           "openingsConvertedToKill": 1,
@@ -2022,14 +2112,14 @@
           "openingsLost": 7,
           "openingsWonByReason": {
             "shield-pressure": 1,
-            "whiff-punish": 7,
-            "stuffed-startup": 2,
-            "standing-hit": 1
+            "whiff-punish": 4,
+            "standing-hit": 5,
+            "stuffed-startup": 1
           },
           "openingsLostByReason": {
             "landing-lag": 1,
             "stuffed-startup": 3,
-            "whiff-punish": 2,
+            "standing-hit": 2,
             "jump-punish": 1
           },
           "openingsWonByMove": {
@@ -2042,6 +2132,8 @@
             "grab": 5,
             "fair": 2
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 4,
           "damageDealtOnOpenings": 411,
           "damageLeakOnOpenings": 18,
           "openingsConvertedToKill": 4,
@@ -2069,14 +2161,14 @@
           "openingsWonByReason": {
             "landing-lag": 1,
             "stuffed-startup": 3,
-            "whiff-punish": 2,
+            "standing-hit": 2,
             "jump-punish": 1
           },
           "openingsLostByReason": {
             "shield-pressure": 1,
-            "whiff-punish": 7,
-            "stuffed-startup": 2,
-            "standing-hit": 1
+            "whiff-punish": 4,
+            "standing-hit": 5,
+            "stuffed-startup": 1
           },
           "openingsWonByMove": {
             "grab": 5,
@@ -2088,6 +2180,8 @@
             "fsmash": 1,
             "nair": 3
           },
+          "openingsWonByReversal": 4,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 206,
           "damageLeakOnOpenings": 6,
           "openingsConvertedToKill": 2,
@@ -2158,6 +2252,8 @@
             "grab": 1,
             "fsmash": 1
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 105,
           "damageLeakOnOpenings": 21,
           "openingsConvertedToKill": 0,
@@ -2197,6 +2293,8 @@
             "dair": 1,
             "nair": 1
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 60,
           "damageLeakOnOpenings": 9,
           "openingsConvertedToKill": 1,
@@ -2263,16 +2361,18 @@
           "openingsLost": 14,
           "openingsWonByReason": {
             "stuffed-startup": 4,
-            "whiff-punish": 8,
-            "shield-punish": 1
+            "whiff-punish": 2,
+            "standing-hit": 5,
+            "shield-punish": 1,
+            "air-hit": 1
           },
           "openingsLostByReason": {
             "jump-punish": 3,
             "whiff-punish": 4,
+            "stuffed-startup": 2,
             "standing-hit": 1,
             "landing-lag": 1,
             "shield-punish": 1,
-            "stuffed-startup": 2,
             "shield-pressure": 2
           },
           "openingsWonByMove": {
@@ -2290,6 +2390,8 @@
             "bair": 1,
             "nair": 1
           },
+          "openingsWonByReversal": 6,
+          "openingsLostByReversal": 5,
           "damageDealtOnOpenings": 403,
           "damageLeakOnOpenings": 17,
           "openingsConvertedToKill": 4,
@@ -2317,16 +2419,18 @@
           "openingsWonByReason": {
             "jump-punish": 3,
             "whiff-punish": 4,
+            "stuffed-startup": 2,
             "standing-hit": 1,
             "landing-lag": 1,
             "shield-punish": 1,
-            "stuffed-startup": 2,
             "shield-pressure": 2
           },
           "openingsLostByReason": {
             "stuffed-startup": 4,
-            "whiff-punish": 8,
-            "shield-punish": 1
+            "whiff-punish": 2,
+            "standing-hit": 5,
+            "shield-punish": 1,
+            "air-hit": 1
           },
           "openingsWonByMove": {
             "uair": 4,
@@ -2343,6 +2447,8 @@
             "fair": 1,
             "nair": 1
           },
+          "openingsWonByReversal": 5,
+          "openingsLostByReversal": 6,
           "damageDealtOnOpenings": 279,
           "damageLeakOnOpenings": 69,
           "openingsConvertedToKill": 2,
@@ -2400,14 +2506,14 @@
           "openingsLost": 4,
           "openingsWonByReason": {
             "stuffed-startup": 2,
-            "standing-hit": 2,
-            "jump-punish": 1,
-            "whiff-punish": 4
+            "standing-hit": 5,
+            "air-hit": 1,
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 2,
+            "stuffed-startup": 2,
             "jump-punish": 1,
-            "stuffed-startup": 1
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "bair": 4,
@@ -2422,6 +2528,8 @@
             "special-n": 1,
             "grab": 1
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 375,
           "damageLeakOnOpenings": 25,
           "openingsConvertedToKill": 4,
@@ -2447,15 +2555,15 @@
           "openingsWon": 4,
           "openingsLost": 9,
           "openingsWonByReason": {
-            "whiff-punish": 2,
+            "stuffed-startup": 2,
             "jump-punish": 1,
-            "stuffed-startup": 1
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
             "stuffed-startup": 2,
-            "standing-hit": 2,
-            "jump-punish": 1,
-            "whiff-punish": 4
+            "standing-hit": 5,
+            "air-hit": 1,
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "dair": 1,
@@ -2470,6 +2578,8 @@
             "special-lw": 1,
             "fair": 2
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 84,
           "damageLeakOnOpenings": 48,
           "openingsConvertedToKill": 0,
@@ -2532,8 +2642,8 @@
           "openingsWon": 2,
           "openingsLost": 2,
           "openingsWonByReason": {
-            "whiff-punish": 1,
-            "stuffed-startup": 1
+            "standing-hit": 1,
+            "whiff-punish": 1
           },
           "openingsLostByReason": {
             "jump-punish": 1,
@@ -2547,6 +2657,8 @@
             "uair": 1,
             "grab": 1
           },
+          "openingsWonByReversal": 0,
+          "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 125,
           "damageLeakOnOpenings": 0,
           "openingsConvertedToKill": 1,
@@ -2576,8 +2688,8 @@
             "shield-pressure": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 1,
-            "stuffed-startup": 1
+            "standing-hit": 1,
+            "whiff-punish": 1
           },
           "openingsWonByMove": {
             "uair": 1,
@@ -2587,6 +2699,8 @@
             "nair": 1,
             "dair": 1
           },
+          "openingsWonByReversal": 1,
+          "openingsLostByReversal": 0,
           "damageDealtOnOpenings": 66,
           "damageLeakOnOpenings": 4,
           "openingsConvertedToKill": 1,
@@ -2642,18 +2756,19 @@
           "openingsLost": 15,
           "openingsWonByReason": {
             "missed-z-cancel": 2,
-            "stuffed-startup": 4,
-            "whiff-punish": 6,
-            "jump-punish": 4,
-            "standing-hit": 1
+            "stuffed-startup": 3,
+            "standing-hit": 3,
+            "air-hit": 3,
+            "whiff-punish": 4,
+            "jump-punish": 2
           },
           "openingsLostByReason": {
-            "standing-hit": 3,
-            "whiff-punish": 6,
+            "standing-hit": 4,
+            "whiff-punish": 5,
             "stuffed-startup": 2,
             "shield-pressure": 1,
+            "air-hit": 1,
             "landing-lag": 1,
-            "roll-punish": 1,
             "missed-z-cancel": 1
           },
           "openingsWonByMove": {
@@ -2673,6 +2788,8 @@
             "usmash": 3,
             "special-hi": 1
           },
+          "openingsWonByReversal": 11,
+          "openingsLostByReversal": 6,
           "damageDealtOnOpenings": 320,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 3,
@@ -2698,20 +2815,21 @@
           "openingsWon": 15,
           "openingsLost": 17,
           "openingsWonByReason": {
-            "standing-hit": 3,
-            "whiff-punish": 6,
+            "standing-hit": 4,
+            "whiff-punish": 5,
             "stuffed-startup": 2,
             "shield-pressure": 1,
+            "air-hit": 1,
             "landing-lag": 1,
-            "roll-punish": 1,
             "missed-z-cancel": 1
           },
           "openingsLostByReason": {
             "missed-z-cancel": 2,
-            "stuffed-startup": 4,
-            "whiff-punish": 6,
-            "jump-punish": 4,
-            "standing-hit": 1
+            "stuffed-startup": 3,
+            "standing-hit": 3,
+            "air-hit": 3,
+            "whiff-punish": 4,
+            "jump-punish": 2
           },
           "openingsWonByMove": {
             "uair": 2,
@@ -2730,6 +2848,8 @@
             "special-n": 1,
             "special-lw": 1
           },
+          "openingsWonByReversal": 6,
+          "openingsLostByReversal": 11,
           "damageDealtOnOpenings": 347,
           "damageLeakOnOpenings": 82,
           "openingsConvertedToKill": 2,
@@ -2785,14 +2905,18 @@
           "openingsLost": 11,
           "openingsWonByReason": {
             "stuffed-startup": 2,
-            "whiff-punish": 9,
+            "air-hit": 1,
+            "trade": 1,
+            "whiff-punish": 7,
             "jump-punish": 2
           },
           "openingsLostByReason": {
             "shield-punish": 2,
-            "whiff-punish": 6,
-            "jump-punish": 2,
-            "stuffed-startup": 1
+            "whiff-punish": 4,
+            "jump-punish": 1,
+            "stuffed-startup": 2,
+            "air-hit": 1,
+            "standing-hit": 1
           },
           "openingsWonByMove": {
             "dair": 4,
@@ -2812,6 +2936,8 @@
             "utilt": 1,
             "dash-attack": 1
           },
+          "openingsWonByReversal": 5,
+          "openingsLostByReversal": 4,
           "damageDealtOnOpenings": 279,
           "damageLeakOnOpenings": 45,
           "openingsConvertedToKill": 2,
@@ -2839,13 +2965,17 @@
           "openingsLost": 13,
           "openingsWonByReason": {
             "shield-punish": 2,
-            "whiff-punish": 6,
-            "jump-punish": 2,
-            "stuffed-startup": 1
+            "whiff-punish": 4,
+            "jump-punish": 1,
+            "stuffed-startup": 2,
+            "air-hit": 1,
+            "standing-hit": 1
           },
           "openingsLostByReason": {
             "stuffed-startup": 2,
-            "whiff-punish": 9,
+            "air-hit": 1,
+            "trade": 1,
+            "whiff-punish": 7,
             "jump-punish": 2
           },
           "openingsWonByMove": {
@@ -2866,6 +2996,8 @@
             "bair": 1,
             "special-n": 1
           },
+          "openingsWonByReversal": 4,
+          "openingsLostByReversal": 5,
           "damageDealtOnOpenings": 199,
           "damageLeakOnOpenings": 12,
           "openingsConvertedToKill": 2,
@@ -2913,38 +3045,43 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 1,
           "angelAvoidSuccesses": 1,
-          "neutralHitsLanded": 8,
+          "neutralHitsLanded": 7,
           "stocksTaken": 1,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 8,
-          "openingsLost": 8,
+          "openingsWon": 7,
+          "openingsLost": 9,
           "openingsWonByReason": {
-            "whiff-punish": 2,
-            "stuffed-startup": 3,
-            "jump-punish": 3
+            "whiff-punish": 1,
+            "standing-hit": 2,
+            "jump-punish": 3,
+            "stuffed-startup": 1
           },
           "openingsLostByReason": {
             "jump-punish": 1,
+            "trade": 2,
             "shield-pressure": 4,
-            "standing-hit": 2,
-            "stuffed-startup": 1
+            "stuffed-startup": 1,
+            "standing-hit": 1
           },
           "openingsWonByMove": {
-            "bair": 2,
-            "dair": 3,
+            "bair": 3,
+            "dair": 1,
             "grab": 1,
             "nair": 1,
             "fair": 1
           },
           "openingsLostByMove": {
             "dair": 3,
+            "utilt": 1,
             "grab": 2,
-            "fair": 1,
+            "bair": 1,
             "nair": 2
           },
-          "damageDealtOnOpenings": 154,
-          "damageLeakOnOpenings": 50,
+          "openingsWonByReversal": 2,
+          "openingsLostByReversal": 3,
+          "damageDealtOnOpenings": 131,
+          "damageLeakOnOpenings": 18,
           "openingsConvertedToKill": 2,
           "microStats": {}
         },
@@ -2959,38 +3096,43 @@
           "ledgeTrapSuccesses": 0,
           "angelAvoidSituations": 2,
           "angelAvoidSuccesses": 0,
-          "neutralHitsLanded": 8,
+          "neutralHitsLanded": 9,
           "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
-          "openingsWon": 8,
-          "openingsLost": 8,
+          "openingsWon": 9,
+          "openingsLost": 7,
           "openingsWonByReason": {
             "jump-punish": 1,
+            "trade": 2,
             "shield-pressure": 4,
-            "standing-hit": 2,
-            "stuffed-startup": 1
+            "stuffed-startup": 1,
+            "standing-hit": 1
           },
           "openingsLostByReason": {
-            "whiff-punish": 2,
-            "stuffed-startup": 3,
-            "jump-punish": 3
+            "whiff-punish": 1,
+            "standing-hit": 2,
+            "jump-punish": 3,
+            "stuffed-startup": 1
           },
           "openingsWonByMove": {
             "dair": 3,
+            "utilt": 1,
             "grab": 2,
-            "fair": 1,
+            "bair": 1,
             "nair": 2
           },
           "openingsLostByMove": {
-            "bair": 2,
-            "dair": 3,
+            "bair": 3,
+            "dair": 1,
             "grab": 1,
             "nair": 1,
             "fair": 1
           },
-          "damageDealtOnOpenings": 245,
-          "damageLeakOnOpenings": 34,
+          "openingsWonByReversal": 3,
+          "openingsLostByReversal": 2,
+          "damageDealtOnOpenings": 275,
+          "damageLeakOnOpenings": 71,
           "openingsConvertedToKill": 2,
           "microStats": {}
         }

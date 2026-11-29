@@ -59,11 +59,11 @@ export const ANALYSIS_VERSION = 16;
 //     Falcon underside overhang clear, and Yoshi's decomp-decoded 70-frame
 //     double-jump curve.
 // 16 - neutralHits & neutralMoves: attacker/victim move attribution (melee,
-//     trades, command grabs, projectiles), sharpened opening causes
-//     (missed-z-cancel, roll-punish, shield-punish, stuffed-startup, whiff
-//     checked before empty landing-lag, airborne jump-punish past 30f),
-//     orthogonal isReversal gating, Dream Land zone/corner tagging, and
-//     openingsWonByMove/openingsLostByMove counters in GameSummary.
+//     trades, command grabs, character-filtered projectiles), sharpened opening
+//     causes (trade, missed-z-cancel, roll-punish, shield-punish, decomp-table
+//     stuffed-startup vs whiff-punish with strict actionable stop, air-hit vs
+//     30f jump-punish), orthogonal isReversal gating + reversal counters,
+//     stageGeometry zone/corner tagging, and per-move opening counters.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {
