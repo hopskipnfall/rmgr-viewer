@@ -63,6 +63,8 @@ As of 2026-09-25, checked against a 719-file corpus (Dream Land only):
 
 | Character      | Real situations checked                   | Wrong       |
 | -------------- | ----------------------------------------- | ----------- |
+| Mario          | 1,537 US + JP spans _(1,369-file corpus)_ | 0           |
+| Luigi          | 634 US + JP spans _(1,369-file corpus)_   | 0           |
 | Captain Falcon | 6,981 US + JP spans _(1,369-file corpus)_ | 0           |
 | Kirby          | 430 US + JP spans _(1,369-file corpus)_   | 0           |
 | Fox            | 92 US + 175 JP                            | 0           |
@@ -104,6 +106,8 @@ page's own coverage note.
 
 | Character      | Recovery move                                    | Overall rigor                               | Obvious caveats                                 | Page                           |
 | -------------- | ------------------------------------------------ | ------------------------------------------- | ----------------------------------------------- | ------------------------------ |
+| Mario          | Super Jump Punch (+ optional Mario Tornado)      | Decomp physics                              | Assumes unexpended Tornado (unobservable flag)  | [mario.md](mario.md)           |
+| Luigi          | Super Jump Punch (+ optional Luigi Tornado)      | Decomp physics                              | Assumes unexpended Tornado (unobservable flag)  | [luigi.md](luigi.md)           |
 | Captain Falcon | Falcon Dive (+ optional Falcon Punch reposition) | Decomp physics                              | Dead verdicts gated on underside wall collision | [falcon.md](falcon.md)         |
 | Kirby          | Final Cutter                                     | Decomp physics                              | No ledge-only verdict at 0 jumps facing away    | [kirby.md](kirby.md)           |
 | Fox            | Firefox                                          | Decomp physics                              | None known                                      | [fox.md](fox.md)               |
@@ -114,8 +118,7 @@ page's own coverage note.
 | Pikachu        | Quick Attack                                     | Decomp physics                              | Only covers 0 jumps remaining                   | [pikachu.md](pikachu.md)       |
 | Jigglypuff     | Jump (no up-B)                                   | Decomp physics (very little data)           | None known                                      | [jigglypuff.md](jigglypuff.md) |
 
-**Not yet modeled: Mario, Luigi, and Ness.** No recovery prediction is produced for these
-characters at all.
+**Not yet modeled: Ness.** No recovery prediction is produced for Ness yet.
 
 Every character's base physics model was validated separately, before being built into this app,
 against real replay data at 1,733/1,733 correct. That covers the underlying physics model itself,

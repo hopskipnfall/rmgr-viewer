@@ -9,7 +9,7 @@
  * until you do, and `npm run generate:demo-summaries` refuses to overwrite
  * changed output without a bump.
  */
-export const ANALYSIS_VERSION = 16;
+export const ANALYSIS_VERSION = 17;
 // History:
 // 1 - initial persistent library.
 // 2 - GameSummary.lobbyNames (whole lobby, for rotating 3-4 player sessions).
@@ -58,7 +58,11 @@ export const ANALYSIS_VERSION = 16;
 //     below-diagonal not-implemented gate), Fox 20-deg wall/ceiling slide,
 //     Falcon underside overhang clear, and Yoshi's decomp-decoded 70-frame
 //     double-jump curve.
-// 16 - neutralHits & neutralMoves: attacker/victim move attribution (melee,
+// 16 - recovery classifier: added decomp-sourced Dream Land simulators for
+//     Mario (US/JP) and Luigi (US/JP) modeling Super Jump Punch TransN motion,
+//     30 Hz aerial Tornado, US/JP region physics, underside ECB collision, and
+//     committed SpecialAirHi (0x0e2) gating.
+// 17 - neutralHits & neutralMoves: attacker/victim move attribution (melee,
 //     trades, command grabs, character-filtered projectiles), sharpened opening
 //     causes (trade, missed-z-cancel, roll-punish, shield-punish, decomp-table
 //     stuffed-startup vs whiff-punish with strict actionable stop, air-hit vs

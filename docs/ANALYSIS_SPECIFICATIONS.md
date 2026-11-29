@@ -186,7 +186,7 @@ When a fresh opening lands in True Neutral (or as a reversal), `classifyNeutralO
     - **`air-hit` ("Caught Airborne")**: Victim was airborne on `i - 1` without a jump initiation in the preceding 30 frames (e.g., prolonged `Fall`, drifting off platforms, or long empty airtime). Keeps `jump-punish` specific to punished jumps while avoiding dumping airborne neutral hits into `unknown`.
 11. **`standing-hit` ("Standing Hit" / "Standing Grab")**: Victim was grounded in neutral idle, walk, dash, run, skid, turn, or crouch when hit or grabbed.
 
-`reversal` remains in the `NeutralOpeningReason` union only for backward compatibility with cached v15 summaries. Live v16 events represent reversals orthogonally via `isReversal: true` (preserving the underlying opening cause and move) and aggregate them in `openingsWonByReversal` / `openingsLostByReversal` so library and session stats continue to track reversal rates.
+`reversal` remains in the `NeutralOpeningReason` union only for backward compatibility with cached v16 summaries. Live v17 events represent reversals orthogonally via `isReversal: true` (preserving the underlying opening cause and move) and aggregate them in `openingsWonByReversal` / `openingsLostByReversal` so library and session stats continue to track reversal rates.
 
 ### 4.6 Lifecycle Resolution & Terminal Outcome
 
