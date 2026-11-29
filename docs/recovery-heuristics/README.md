@@ -74,6 +74,7 @@ As of 2026-09-25, checked against a 719-file corpus (Dream Land only):
 | Yoshi          | 173 US + 184 JP                           | 0           |
 | Pikachu        | 3,355 US + 639 JP                         | 0           |
 | Jigglypuff     | 0 US _(untested)_ + 1 JP                  | 0           |
+| Ness           | 881 US + JP spans _(1,369-file corpus)_   | 0           |
 
 Only 2 wrong predictions total, both Donkey Kong (JP) — see [dk.md](dk.md#known-gap). A few
 characters (Link US, Jigglypuff) have too little data yet for "0 wrong" to mean much — see each
@@ -104,21 +105,22 @@ page's own coverage note.
 
 ## Characters
 
-| Character      | Recovery move                                    | Overall rigor                               | Obvious caveats                                 | Page                           |
-| -------------- | ------------------------------------------------ | ------------------------------------------- | ----------------------------------------------- | ------------------------------ |
-| Mario          | Super Jump Punch (+ optional Mario Tornado)      | Decomp physics                              | Assumes unexpended Tornado (unobservable flag)  | [mario.md](mario.md)           |
-| Luigi          | Super Jump Punch (+ optional Luigi Tornado)      | Decomp physics                              | Assumes unexpended Tornado (unobservable flag)  | [luigi.md](luigi.md)           |
-| Captain Falcon | Falcon Dive (+ optional Falcon Punch reposition) | Decomp physics                              | Dead verdicts gated on underside wall collision | [falcon.md](falcon.md)         |
-| Kirby          | Final Cutter                                     | Decomp physics                              | No ledge-only verdict at 0 jumps facing away    | [kirby.md](kirby.md)           |
-| Fox            | Firefox                                          | Decomp physics                              | None known                                      | [fox.md](fox.md)               |
-| Donkey Kong    | Spinning Kong                                    | Decomp physics (known gap, JP)              | No verdict facing away from the stage           | [dk.md](dk.md)                 |
-| Samus          | Screw Attack                                     | Decomp physics                              | No verdict facing away from the stage           | [samus.md](samus.md)           |
-| Link           | Spin Attack                                      | Decomp physics (US untested)                | Facing away from the stage ⇒ treated as dead    | [link.md](link.md)             |
-| Yoshi          | Double jump (no up-B)                            | Mixed — the jump curve is replay-calibrated | None known                                      | [yoshi.md](yoshi.md)           |
-| Pikachu        | Quick Attack                                     | Decomp physics                              | Only covers 0 jumps remaining                   | [pikachu.md](pikachu.md)       |
-| Jigglypuff     | Jump (no up-B)                                   | Decomp physics (very little data)           | None known                                      | [jigglypuff.md](jigglypuff.md) |
+| Character      | Recovery move                                    | Overall rigor                               | Obvious caveats                                        | Page                           |
+| -------------- | ------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------ | ------------------------------ |
+| Mario          | Super Jump Punch (+ optional Mario Tornado)      | Decomp physics                              | Assumes unexpended Tornado (unobservable flag)         | [mario.md](mario.md)           |
+| Luigi          | Super Jump Punch (+ optional Luigi Tornado)      | Decomp physics                              | Assumes unexpended Tornado (unobservable flag)         | [luigi.md](luigi.md)           |
+| Captain Falcon | Falcon Dive (+ optional Falcon Punch reposition) | Decomp physics                              | Dead verdicts gated on underside wall collision        | [falcon.md](falcon.md)         |
+| Kirby          | Final Cutter                                     | Decomp physics                              | No ledge-only verdict at 0 jumps facing away           | [kirby.md](kirby.md)           |
+| Fox            | Firefox                                          | Decomp physics                              | None known                                             | [fox.md](fox.md)               |
+| Donkey Kong    | Spinning Kong                                    | Decomp physics (known gap, JP)              | No verdict facing away from the stage                  | [dk.md](dk.md)                 |
+| Samus          | Screw Attack                                     | Decomp physics                              | No verdict facing away from the stage                  | [samus.md](samus.md)           |
+| Link           | Spin Attack                                      | Decomp physics (US untested)                | Facing away from the stage ⇒ treated as dead           | [link.md](link.md)             |
+| Yoshi          | Double jump (no up-B)                            | Mixed — the jump curve is replay-calibrated | None known                                             | [yoshi.md](yoshi.md)           |
+| Pikachu        | Quick Attack                                     | Decomp physics                              | Only covers 0 jumps remaining                          | [pikachu.md](pikachu.md)       |
+| Jigglypuff     | Jump (no up-B)                                   | Decomp physics (very little data)           | None known                                             | [jigglypuff.md](jigglypuff.md) |
+| Ness           | PK Thunder 1/2 (+ root-motion double jump)       | Decomp physics + sound upper-bound search   | Ambiguous PKT1 overhang cases return `not-implemented` | [ness.md](ness.md)             |
 
-**Not yet modeled: Ness.** No recovery prediction is produced for Ness yet.
+All 12 original SSB64 characters (US and JP variants) are now modeled on Dream Land.
 
 Every character's base physics model was validated separately, before being built into this app,
 against real replay data at 1,733/1,733 correct. That covers the underlying physics model itself,
