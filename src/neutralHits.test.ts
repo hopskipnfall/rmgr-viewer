@@ -147,7 +147,7 @@ function makeMockReplayWithAction(options: {
 }
 
 describe("classifyNeutralOpening", () => {
-  it("classifies landing lag punish when victim is hit while in landing lag", () => {
+  it("classifies missed Z-cancel when victim is hit while in LandingAirX", () => {
     // 5 frames of Idle (0x00a), then 2 frames of LandingAirX (0x0db), then hit on frame 7
     const replay = makeMockReplayWithAction({
       victimActionsBeforeHit: [0x00a, 0x00a, 0x00a, 0x00a, 0x00a, 0x0db, 0x0db],
@@ -158,7 +158,7 @@ describe("classifyNeutralOpening", () => {
       1 as PortIndex,
       0 as PortIndex,
     );
-    expect(result.reason).toBe("landing-lag");
+    expect(result.reason).toBe("missed-z-cancel");
   });
 
   it("classifies whiff punish when victim missed an attack within 30 frames", () => {
@@ -177,6 +177,7 @@ describe("classifyNeutralOpening", () => {
       0 as PortIndex,
     );
     expect(result.reason).toBe("whiff-punish");
+    expect(result.victimMove).toBe("usmash");
   });
 
   it("classifies jump interception when victim jumped within 30 frames without attacking", () => {
@@ -213,7 +214,7 @@ describe("classifyNeutralOpening", () => {
     expect(result.reason).toBe("standing-hit");
   });
 
-  it("prioritizes landing lag over jump if both occurred", () => {
+  it("prioritizes landing lag over jump for empty landing", () => {
     // JumpF (0x016) x 5 frames, then LandingLight (0x01f) on frame 6, then hit on frame 7
     const actions = [0x016, 0x016, 0x016, 0x016, 0x016, 0x01f];
     const replay = makeMockReplayWithAction({
@@ -228,7 +229,7 @@ describe("classifyNeutralOpening", () => {
     expect(result.reason).toBe("landing-lag");
   });
 
-  it("classifies land punish when victim landed from air within 30 frames", () => {
+  it("attributes a Z-canceled whiffed aerial to whiff-punish (not landing-lag)", () => {
     // Airborne Bair (0x0d3) x 5, LandingLight (0x01f) x 4, Walk (0x00c) x 5, Idle (0x00a) x 3, then hit on frame 17
     const actions = [
       0x0d3, 0x0d3, 0x0d3, 0x0d3, 0x0d3, 0x01f, 0x01f, 0x01f, 0x01f, 0x00c,
@@ -243,7 +244,8 @@ describe("classifyNeutralOpening", () => {
       1 as PortIndex,
       0 as PortIndex,
     );
-    expect(result.reason).toBe("landing-lag");
+    expect(result.reason).toBe("whiff-punish");
+    expect(result.victimMove).toBe("bair");
   });
 
   it("classifies unsafe shield pressure when victim attacked into attacker's shield", () => {
@@ -2018,14 +2020,17 @@ describe("classifyNeutralOpening", () => {
     // Event 2: P1 reversal on P0, ended in Reversal at F70
     expect(events[1]!.attackerPort).toBe(p1);
     expect(events[1]!.victimPort).toBe(p0);
-    expect(events[1]!.reason).toBe("reversal");
+    expect(events[1]!.isReversal).toBe(true);
+    expect(events[1]!.reason).toBe("standing-hit");
+    expect(events[1]!.totalHitsLanded).toBe(1);
     expect(events[1]!.outcome).toBe("reversal");
     expect(events[1]!.endFrameIndex).toBe(70);
 
     // Event 3: P0 second reversal on P1, ended in KO at F90
     expect(events[2]!.attackerPort).toBe(p0);
     expect(events[2]!.victimPort).toBe(p1);
-    expect(events[2]!.reason).toBe("reversal");
+    expect(events[2]!.isReversal).toBe(true);
+    expect(events[2]!.reason).toBe("standing-hit");
     expect(events[2]!.outcome).toBe("ko");
     expect(events[2]!.convertedToKill).toBe(true);
   });
@@ -2104,14 +2109,15 @@ describe("classifyNeutralOpening", () => {
     expect(result.reason).toBe("standing-hit");
   });
 
-  it("classifies LandingAirF through LandingAirLw (0x0d7-0x0da) as landing-lag", () => {
-    for (const landingState of [
-      ActionStateId.LandingAirN,
-      ActionStateId.LandingAirF,
-      ActionStateId.LandingAirB,
-      ActionStateId.LandingAirHi,
-      ActionStateId.LandingAirLw,
-    ]) {
+  it("classifies LandingAirN through LandingAirLw (0x0d6-0x0da) as missed-z-cancel with aerial move", () => {
+    const cases: Array<[number, string]> = [
+      [ActionStateId.LandingAirN, "nair"],
+      [ActionStateId.LandingAirF, "fair"],
+      [ActionStateId.LandingAirB, "bair"],
+      [ActionStateId.LandingAirHi, "uair"],
+      [ActionStateId.LandingAirLw, "dair"],
+    ];
+    for (const [landingState, expectedMove] of cases) {
       const replay = makeMockReplayWithAction({
         victimActionsBeforeHit: [
           ActionStateId.Idle,
@@ -2126,7 +2132,8 @@ describe("classifyNeutralOpening", () => {
         1 as PortIndex,
         0 as PortIndex,
       );
-      expect(result.reason).toBe("landing-lag");
+      expect(result.reason).toBe("missed-z-cancel");
+      expect(result.victimMove).toBe(expectedMove);
     }
   });
 
@@ -2313,5 +2320,251 @@ describe("classifyNeutralOpening", () => {
     expect(classifyNeutralOpening(whiffed, 14, port1, port0).reason).toBe(
       "whiff-punish",
     );
+  });
+
+  it("classifies roll-punish, shield-punish (grabbed vs ShieldOff), and stuffed-startup cleanly", () => {
+    const rollReplay = makeMockReplayWithAction({
+      victimActionsBeforeHit: [
+        ActionStateId.Idle,
+        ActionStateId.RollB,
+        ActionStateId.RollB,
+        ActionStateId.RollB,
+      ],
+    });
+    expect(
+      classifyNeutralOpening(rollReplay, 4, 1 as PortIndex, 0 as PortIndex)
+        .reason,
+    ).toBe("roll-punish");
+
+    const shieldGrabReplay = makeMockReplayWithAction({
+      victimActionsBeforeHit: [
+        ActionStateId.Idle,
+        ActionStateId.Shield,
+        ActionStateId.Shield,
+      ],
+      hitType: "grab",
+    });
+    const sg = classifyNeutralOpening(
+      shieldGrabReplay,
+      3,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+    expect(sg.reason).toBe("shield-punish");
+    expect(sg.reasonDetail).toBe("Shield-grabbed");
+
+    const shieldOffReplay = makeMockReplayWithAction({
+      victimActionsBeforeHit: [
+        ActionStateId.Shield,
+        ActionStateId.ShieldOff,
+        ActionStateId.ShieldOff,
+      ],
+      hitType: "attack",
+    });
+    const so = classifyNeutralOpening(
+      shieldOffReplay,
+      3,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+    expect(so.reason).toBe("shield-punish");
+    expect(so.reasonDetail).toContain("ShieldOff");
+
+    const stuffedAttackReplay = makeMockReplayWithAction({
+      victimActionsBeforeHit: [
+        ActionStateId.Idle,
+        ActionStateId.UTilt,
+        ActionStateId.UTilt,
+        ActionStateId.UTilt,
+      ],
+    });
+    const sa = classifyNeutralOpening(
+      stuffedAttackReplay,
+      4,
+      1 as PortIndex,
+      0 as PortIndex,
+    );
+    expect(sa.reason).toBe("stuffed-startup");
+    expect(sa.victimMove).toBe("utilt");
+
+    const stuffedJumpSquatReplay = makeMockReplayWithAction({
+      victimActionsBeforeHit: [
+        ActionStateId.Idle,
+        ActionStateId.JumpSquat,
+        ActionStateId.JumpSquat,
+      ],
+    });
+    expect(
+      classifyNeutralOpening(
+        stuffedJumpSquatReplay,
+        3,
+        1 as PortIndex,
+        0 as PortIndex,
+      ).reason,
+    ).toBe("stuffed-startup");
+  });
+
+  it("classifies long airborne jumps (>30f) as jump-punish instead of unknown", () => {
+    const actions = [
+      ActionStateId.JumpSquat,
+      ...new Array(42).fill(ActionStateId.Fall),
+    ];
+    const replay = makeMockReplayWithAction({
+      victimActionsBeforeHit: actions,
+      victimAirborne: true,
+    });
+    expect(
+      classifyNeutralOpening(
+        replay,
+        actions.length,
+        1 as PortIndex,
+        0 as PortIndex,
+      ).reason,
+    ).toBe("jump-punish");
+  });
+
+  it("tags Dream Land cornered openings and treats settled counter-hits (>20f mutual actionable) as fresh neutral openings", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+    const frames: Frame[] = [];
+    const pushF = (
+      f: number,
+      p0Act: number,
+      p0Hs: number,
+      p0Combo: number,
+      p1Act: number,
+      p1Hs: number,
+      p1Combo: number,
+      p0X = 1200,
+      p1X = 1950,
+    ) => {
+      frames.push({
+        frame: f,
+        ports: {
+          [p0]: {
+            input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p0,
+              characterId: CharacterId.Pikachu,
+              actionStateId: p0Act,
+              positionX: p0X,
+              positionY: 0,
+              facingDirection: 1,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: p0Combo > 0 ? 12 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: true,
+              hurtboxState: 1,
+              hitstunCounter: p0Hs,
+              actionFrameCounter: 0,
+              comboHitCount: p0Combo,
+              comboDamage: 0,
+            },
+          },
+          [p1]: {
+            input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p1,
+              characterId: CharacterId.CaptainFalcon,
+              actionStateId: p1Act,
+              positionX: p1X,
+              positionY: 0,
+              facingDirection: -1,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: p1Combo > 0 ? 10 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: true,
+              hurtboxState: 1,
+              hitstunCounter: p1Hs,
+              actionFrameCounter: 0,
+              comboHitCount: p1Combo,
+              comboDamage: 0,
+            },
+          },
+        },
+      });
+    };
+
+    for (let f = 0; f < 10; f++) {
+      pushF(f, ActionStateId.Idle, 0, 0, ActionStateId.Idle, 0, 0);
+    }
+    // F10: P0 hits cornered P1 with Bair
+    pushF(10, ActionStateId.Bair, 0, 0, ActionStateId.DamageMid1, 10, 1);
+    for (let f = 11; f < 20; f++) {
+      pushF(f, ActionStateId.Idle, 0, 0, ActionStateId.DamageMid1, 20 - f, 1);
+    }
+    // F20..F54: 35 mutual actionable frames (> 20f reversal threshold, < 60f reset)
+    for (let f = 20; f < 55; f++) {
+      pushF(f, ActionStateId.Idle, 0, 0, ActionStateId.Idle, 0, 0, 0, 150);
+    }
+    // F55: P1 hits P0 with Fair after neutral already settled
+    pushF(
+      55,
+      ActionStateId.DamageMid1,
+      15,
+      1,
+      ActionStateId.Fair,
+      0,
+      0,
+      0,
+      150,
+    );
+    for (let f = 56; f < 130; f++) {
+      pushF(f, ActionStateId.Idle, 0, 0, ActionStateId.Idle, 0, 0, 0, 150);
+    }
+
+    const replay = {
+      header: {
+        version: 5,
+        gameFamily: "smash64",
+        goodName: "SmashRemix2.0.1",
+        recorderSchemaVersion: 2,
+        recordedAtEpochMillis: 1724300000000,
+        uncompressedLength: 0,
+        compressedLength: 0,
+      },
+      matchStart: {
+        playerNames: ["P1", "P2", "", ""],
+        slotType: ["human", "human", "empty", "empty"],
+      },
+      matchSettings: {
+        stageId: DREAM_LAND_STAGE_ID,
+        gameType: 2,
+        stockCountSetting: 3,
+        timeLimitMinutes: 100,
+        damageRatio: 100,
+        itemFrequency: 0,
+        teamsEnabled: false,
+        handicapMode: "off",
+        characterId: [CharacterId.Pikachu, CharacterId.CaptainFalcon, 0, 0],
+        costumeId: [0, 0, 0, 0],
+        teamColor: [0, 0, 0, 0],
+        portTeam: [0, 1, 0, 0],
+        portHandicap: [0, 0, 0, 0],
+        portCpuLevel: [0, 0, 0, 0],
+      },
+      frames,
+    } as unknown as Replay;
+
+    const events = computeNeutralHitEvents(replay);
+    expect(events).toHaveLength(2);
+
+    // Event 0: P0 opened cornered P1 with Bair; closed cleanly as reset (not reversal)
+    expect(events[0]!.attackerMove).toBe("bair");
+    expect(events[0]!.victimZone).toBe("corner");
+    expect(events[0]!.victimCornered).toBe(true);
+    expect(events[0]!.outcome).toBe("reset");
+
+    // Event 1: P1 opened P0 with Fair after 35 mutual actionable frames -> NOT a reversal
+    expect(events[1]!.attackerMove).toBe("fair");
+    expect(events[1]!.isReversal).toBeUndefined();
+    expect(events[1]!.victimZone).toBe("center");
+    expect(events[1]!.victimCornered).toBeUndefined();
   });
 });

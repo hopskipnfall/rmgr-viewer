@@ -443,6 +443,8 @@ describe("aggregate module", () => {
         openingsLost: 2,
         openingsWonByReason: { "whiff-punish": 5, "standing-hit": 3 },
         openingsLostByReason: { reversal: 2 },
+        openingsWonByMove: { bair: 5, utilt: 3 },
+        openingsLostByMove: { grab: 2 },
         damageDealtOnOpenings: 80,
         damageLeakOnOpenings: 20,
         openingsConvertedToKill: 2,
@@ -455,6 +457,8 @@ describe("aggregate module", () => {
         openingsLost: 8,
         openingsWonByReason: { "whiff-punish": 2 },
         openingsLostByReason: { "standing-hit": 8 },
+        openingsWonByMove: { bair: 2 },
+        openingsLostByMove: { bair: 5, grab: 3 },
       },
     });
 
@@ -464,6 +468,8 @@ describe("aggregate module", () => {
     expect(agg.openingsWon).toBe(10);
     expect(agg.openingsLost).toBe(10);
     expect(agg.openingShare).toBe(50);
+    expect(agg.openingsWonByMove).toEqual({ bair: 7, utilt: 3 });
+    expect(agg.openingsLostByMove).toEqual({ grab: 5, bair: 5 });
     expect(agg.damagePerOpening).toBe(8); // 80 / 10
     expect(agg.leakPerOpening).toBe(2); // 20 / 10
     expect(agg.conversionToKillPct).toBe(20); // 2 / 10

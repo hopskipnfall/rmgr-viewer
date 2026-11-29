@@ -9,7 +9,7 @@
  * until you do, and `npm run generate:demo-summaries` refuses to overwrite
  * changed output without a bump.
  */
-export const ANALYSIS_VERSION = 15;
+export const ANALYSIS_VERSION = 16;
 // History:
 // 1 - initial persistent library.
 // 2 - GameSummary.lobbyNames (whole lobby, for rotating 3-4 player sessions).
@@ -58,6 +58,12 @@ export const ANALYSIS_VERSION = 15;
 //     below-diagonal not-implemented gate), Fox 20-deg wall/ceiling slide,
 //     Falcon underside overhang clear, and Yoshi's decomp-decoded 70-frame
 //     double-jump curve.
+// 16 - neutralHits & neutralMoves: attacker/victim move attribution (melee,
+//     trades, command grabs, projectiles), sharpened opening causes
+//     (missed-z-cancel, roll-punish, shield-punish, stuffed-startup, whiff
+//     checked before empty landing-lag, airborne jump-punish past 30f),
+//     orthogonal isReversal gating, Dream Land zone/corner tagging, and
+//     openingsWonByMove/openingsLostByMove counters in GameSummary.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {

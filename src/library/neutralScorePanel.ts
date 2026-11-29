@@ -10,12 +10,20 @@ import {
 function reasonLabel(reason: NeutralOpeningReason): string {
   const tr = t();
   switch (reason) {
+    case "missed-z-cancel":
+      return tr.neutralReasonMissedZCancel;
     case "shield-pressure":
       return tr.neutralReasonShieldPressure;
+    case "shield-punish":
+      return tr.neutralReasonShieldPunish;
+    case "roll-punish":
+      return tr.neutralReasonRollPunish;
     case "landing-lag":
       return tr.neutralReasonLandingLag;
     case "whiff-punish":
       return tr.neutralReasonWhiffPunish;
+    case "stuffed-startup":
+      return tr.neutralReasonStuffedStartup;
     case "jump-punish":
       return tr.neutralReasonJumpPunish;
     case "standing-hit":

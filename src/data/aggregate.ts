@@ -1,5 +1,9 @@
 import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
-import type { GameSummary, OpeningReasonCounts } from "./gameSummary.js";
+import type {
+  GameSummary,
+  OpeningMoveCounts,
+  OpeningReasonCounts,
+} from "./gameSummary.js";
 import {
   resolvePerspectivePort,
   resolveOpponentPort,
@@ -11,11 +15,15 @@ import type { MicroStatCounts } from "../microStats.js";
 
 export const NEUTRAL_OPENING_REASONS: readonly NeutralOpeningReason[] = [
   "whiff-punish",
-  "reversal",
+  "stuffed-startup",
+  "missed-z-cancel",
+  "shield-pressure",
+  "shield-punish",
+  "roll-punish",
   "landing-lag",
   "jump-punish",
   "standing-hit",
-  "shield-pressure",
+  "reversal",
   "unknown",
 ];
 
@@ -77,6 +85,8 @@ export interface DerivedRates {
   openingShare: number | null;
   openingsWonByReason: OpeningReasonCounts;
   openingsLostByReason: OpeningReasonCounts;
+  openingsWonByMove: OpeningMoveCounts;
+  openingsLostByMove: OpeningMoveCounts;
 
   /** Sum of damage dealt across openings won. */
   damageDealtOnOpenings: number;
@@ -235,6 +245,8 @@ export function aggregateFilteredGames(
   let openingsLost = 0;
   const openingsWonByReason: OpeningReasonCounts = {};
   const openingsLostByReason: OpeningReasonCounts = {};
+  const openingsWonByMove: OpeningMoveCounts = {};
+  const openingsLostByMove: OpeningMoveCounts = {};
   let damageDealtOnOpenings = 0;
   let damageLeakOnOpenings = 0;
   let openingsConvertedToKill = 0;
@@ -298,6 +310,16 @@ export function aggregateFilteredGames(
         (openingsLostByReason[reason] ?? 0) +
         (stats.openingsLostByReason?.[reason] ?? 0);
     }
+    for (const [move, count] of Object.entries(stats.openingsWonByMove ?? {})) {
+      const k = move as keyof OpeningMoveCounts;
+      openingsWonByMove[k] = (openingsWonByMove[k] ?? 0) + (count ?? 0);
+    }
+    for (const [move, count] of Object.entries(
+      stats.openingsLostByMove ?? {},
+    )) {
+      const k = move as keyof OpeningMoveCounts;
+      openingsLostByMove[k] = (openingsLostByMove[k] ?? 0) + (count ?? 0);
+    }
     for (const [id, count] of Object.entries(stats.microStats ?? {})) {
       microStats[id] = (microStats[id] ?? 0) + count;
     }
@@ -357,6 +379,8 @@ export function aggregateFilteredGames(
     openingShare: rate(openingsWon, openingsWon + openingsLost),
     openingsWonByReason,
     openingsLostByReason,
+    openingsWonByMove,
+    openingsLostByMove,
 
     damageDealtOnOpenings,
     damagePerOpening:

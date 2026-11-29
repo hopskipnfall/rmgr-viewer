@@ -58,6 +58,7 @@ import {
   computeNeutralHitsStats,
   type NeutralHitEvent,
 } from "../neutralHits.js";
+import { formatNeutralMove, type NeutralMoveId } from "../neutralMoves.js";
 import {
   computeEdgeGuardEvents,
   computeEdgeGuardStats,
@@ -293,6 +294,7 @@ export class MatchViewController {
   private neutralShowWin = false;
   private neutralShowLoss = true;
   private neutralShowComments = true;
+  private neutralMoveFilter: NeutralMoveId | null = null;
   private matchNotes: MatchNote[] = [];
   private pendingAnchoredNoteFrameIndex: number | null = null;
   private pendingFreeformNoteFrameIndex: number | null = null;
@@ -2518,41 +2520,22 @@ export class MatchViewController {
       replay.matchStart.playerNames[port] || PORT_LABELS[port];
 
     if (ev.kind === "neutral-hit") {
-      let reasonLabel: string;
-      switch (ev.reason) {
-        case "landing-lag":
-          reasonLabel = tr.neutralReasonLandingLag;
-          break;
-        case "whiff-punish":
-          reasonLabel = tr.neutralReasonWhiffPunish;
-          break;
-        case "jump-punish":
-          reasonLabel = tr.neutralReasonJumpPunish;
-          break;
-        case "standing-hit":
-          reasonLabel =
-            ev.hitType === "grab"
-              ? tr.neutralReasonStandingGrab
-              : tr.neutralReasonStandingHit;
-          break;
-        default:
-          reasonLabel =
-            ev.hitType === "grab" ? tr.neutralHitGrab : tr.neutralHitAttack;
-          break;
-      }
+      const reasonLabel = this.formatNeutralReasonText(ev, replay);
+      const moveLabel = this.formatNeutralAttackerMove(ev, replay);
+      const detail = moveLabel ? `${moveLabel} · ${reasonLabel}` : reasonLabel;
 
       if (perspective !== null) {
         const isOpening = ev.attackerPort === perspective;
         const prefix = isOpening ? tr.logOpeningPrefix : tr.logPunishPrefix;
         return {
-          text: `${ev.frame} — ${prefix}: ${reasonLabel}`,
+          text: `${ev.frame} — ${prefix}: ${detail}`,
           kind: isOpening ? "success" : "failure",
         };
       }
 
       const attackerName = name(ev.attackerPort);
       return {
-        text: `${ev.frame} — ${attackerName} ${tr.logOpeningPrefix}: ${reasonLabel}`,
+        text: `${ev.frame} — ${attackerName} ${tr.logOpeningPrefix}: ${detail}`,
         kind: "neutral-hit",
       };
     }
@@ -4049,30 +4032,106 @@ export class MatchViewController {
       : tr.openInVodAnnotatorTitle;
   }
 
+  private formatNeutralAttackerMove(
+    e: NeutralHitEvent,
+    replay: Replay | null,
+  ): string | null {
+    if (!e.attackerMove) return null;
+    const charId = replay?.matchSettings?.characterId[e.attackerPort];
+    return formatNeutralMove(e.attackerMove, {
+      characterId: charId,
+      projectileKind: e.attackerProjectileKind,
+      goodName: replay?.header?.goodName,
+    });
+  }
+
+  private formatNeutralReasonText(
+    e: NeutralHitEvent,
+    replay: Replay | null,
+  ): string {
+    const tr = t();
+    let base: string;
+    switch (e.reason) {
+      case "missed-z-cancel":
+        base = tr.neutralReasonMissedZCancel;
+        break;
+      case "shield-pressure":
+        base = tr.neutralReasonShieldPressure;
+        break;
+      case "shield-punish":
+        base = tr.neutralReasonShieldPunish;
+        break;
+      case "roll-punish":
+        base = tr.neutralReasonRollPunish;
+        break;
+      case "landing-lag":
+        base = tr.neutralReasonLandingLag;
+        break;
+      case "whiff-punish":
+        base = tr.neutralReasonWhiffPunish;
+        break;
+      case "stuffed-startup":
+        base = tr.neutralReasonStuffedStartup;
+        break;
+      case "jump-punish":
+        base = tr.neutralReasonJumpPunish;
+        break;
+      case "standing-hit":
+        base =
+          e.hitType === "grab"
+            ? tr.neutralReasonStandingGrab
+            : tr.neutralReasonStandingHit;
+        break;
+      case "reversal":
+        base = tr.neutralReasonReversal;
+        break;
+      default:
+        base = tr.neutralReasonUnknown;
+        break;
+    }
+
+    if (e.victimMove) {
+      const victimCharId = replay?.matchSettings?.characterId[e.victimPort];
+      const victimMoveLabel = formatNeutralMove(e.victimMove, {
+        characterId: victimCharId,
+        goodName: replay?.header?.goodName,
+      });
+      return `${base} (${victimMoveLabel})`;
+    }
+    return base;
+  }
+
+  private neutralReasonBadgeClass(reason: NeutralHitEvent["reason"]): string {
+    switch (reason) {
+      case "missed-z-cancel":
+        return "neutral-badge-missed-zc";
+      case "shield-pressure":
+        return "neutral-badge-shield";
+      case "shield-punish":
+        return "neutral-badge-shield-punish";
+      case "roll-punish":
+        return "neutral-badge-roll";
+      case "landing-lag":
+        return "neutral-badge-landing";
+      case "whiff-punish":
+        return "neutral-badge-whiff";
+      case "stuffed-startup":
+        return "neutral-badge-stuffed";
+      case "jump-punish":
+        return "neutral-badge-jump";
+      case "standing-hit":
+        return "neutral-badge-standing";
+      case "reversal":
+        return "neutral-badge-reversal";
+      default:
+        return "neutral-badge-unknown";
+    }
+  }
+
   /** Exports every neutral win/loss (from the current perspective) and note, ignoring the panel's filter toggles. */
   private openInVodAnnotator(videoId: string, offsetSeconds: number): void {
     if (this.perspectivePort === null) return;
     const tr = t();
-    const reasonLabel = (e: NeutralHitEvent): string => {
-      switch (e.reason) {
-        case "shield-pressure":
-          return tr.neutralReasonShieldPressure;
-        case "landing-lag":
-          return tr.neutralReasonLandingLag;
-        case "whiff-punish":
-          return tr.neutralReasonWhiffPunish;
-        case "jump-punish":
-          return tr.neutralReasonJumpPunish;
-        case "standing-hit":
-          return e.hitType === "grab"
-            ? tr.neutralReasonStandingGrab
-            : tr.neutralReasonStandingHit;
-        case "reversal":
-          return tr.neutralReasonReversal;
-        default:
-          return tr.neutralReasonUnknown;
-      }
-    };
     const memos = buildVodMemos({
       videoId,
       offsetSeconds,
@@ -4080,10 +4139,14 @@ export class MatchViewController {
       events: this.neutralHitEvents,
       notes: this.matchNotes,
       describeEvent: (e) => {
+        const move = this.formatNeutralAttackerMove(e, this.currentReplay);
+        const reason = this.formatNeutralReasonText(e, this.currentReplay);
+        const core = move ? `${move} — ${reason}` : reason;
+        const prefix = e.isReversal ? `${tr.neutralReasonReversal}: ` : "";
         const hits = e.preSituationHits ?? e.totalHitsLanded;
         return hits
-          ? `${reasonLabel(e)} (${tr.neutralHitsBadge(hits)})`
-          : reasonLabel(e);
+          ? `${prefix}${core} (${tr.neutralHitsBadge(hits)})`
+          : `${prefix}${core}`;
       },
     });
     window.open(buildVodAnnotatorUrl(videoId, memos), "_blank", "noopener");
@@ -4146,49 +4209,51 @@ export class MatchViewController {
       const chipsWrap = document.createElement("div");
       chipsWrap.className = "neutral-chips-wrap";
 
+      const attackerMoveLabel = this.formatNeutralAttackerMove(e, replay);
+      if (attackerMoveLabel) {
+        const moveBadge = document.createElement("span");
+        moveBadge.className = "neutral-badge-move";
+        moveBadge.dataset.chip = "move";
+        moveBadge.dataset.startFrame = String(e.frameIndex);
+        moveBadge.dataset.endFrame = String(
+          e.openingEndFrameIndex ?? e.frameIndex + 30,
+        );
+        moveBadge.textContent = attackerMoveLabel;
+        chipsWrap.appendChild(moveBadge);
+      }
+
+      if (e.isReversal) {
+        const revBadge = document.createElement("span");
+        revBadge.className = "neutral-badge-reversal";
+        revBadge.dataset.chip = "is-reversal";
+        revBadge.dataset.startFrame = String(e.frameIndex);
+        revBadge.dataset.endFrame = String(
+          e.openingEndFrameIndex ?? e.frameIndex + 30,
+        );
+        revBadge.textContent = tr.neutralReasonReversal;
+        chipsWrap.appendChild(revBadge);
+      }
+
       const badgeEl = document.createElement("span");
       badgeEl.dataset.chip = "reason";
       badgeEl.dataset.startFrame = String(e.frameIndex);
       badgeEl.dataset.endFrame = String(
         e.openingEndFrameIndex ?? e.frameIndex + 30,
       );
-      switch (e.reason) {
-        case "shield-pressure":
-          badgeEl.className = "neutral-badge-shield";
-          badgeEl.textContent = tr.neutralReasonShieldPressure;
-          break;
-        case "landing-lag":
-          badgeEl.className = "neutral-badge-landing";
-          badgeEl.textContent = tr.neutralReasonLandingLag;
-          break;
-        case "whiff-punish":
-          badgeEl.className = "neutral-badge-whiff";
-          badgeEl.textContent = tr.neutralReasonWhiffPunish;
-          break;
-        case "jump-punish":
-          badgeEl.className = "neutral-badge-jump";
-          badgeEl.textContent = tr.neutralReasonJumpPunish;
-          break;
-        case "standing-hit":
-          badgeEl.className = "neutral-badge-standing";
-          badgeEl.textContent =
-            e.hitType === "grab"
-              ? tr.neutralReasonStandingGrab
-              : tr.neutralReasonStandingHit;
-          break;
-        case "reversal":
-          badgeEl.className = "neutral-badge-reversal";
-          badgeEl.textContent = tr.neutralReasonReversal;
-          break;
-        default:
-          badgeEl.className = "neutral-badge-unknown";
-          badgeEl.textContent = tr.neutralReasonUnknown;
-          break;
-      }
+      badgeEl.className = this.neutralReasonBadgeClass(e.reason);
+      badgeEl.textContent = this.formatNeutralReasonText(e, replay);
       if (e.reasonDetail) {
         badgeEl.title = e.reasonDetail;
       }
       chipsWrap.appendChild(badgeEl);
+
+      if (e.victimCornered) {
+        const cornerBadge = document.createElement("span");
+        cornerBadge.className = "neutral-badge-corner";
+        cornerBadge.dataset.chip = "corner";
+        cornerBadge.textContent = tr.neutralCornerBadge;
+        chipsWrap.appendChild(cornerBadge);
+      }
 
       // Hits are split into "before any situation conversion" (the original opening) and "during
       // one" (edge-guard/ledge-trap), per the user (2026-09-11): a single combined "3 hits" badge
@@ -4418,6 +4483,78 @@ export class MatchViewController {
         if (isLoss && !this.neutralShowLoss) return false;
         return true;
       });
+    }
+
+    // Move breakdown filter bar: lets the player isolate every opening landed by
+    // a single move (e.g. "Bair ×4") to review one habit/threat at a time.
+    const moveCounts = new Map<
+      NeutralMoveId,
+      { count: number; labels: Set<string> }
+    >();
+    for (const e of eventsToRender) {
+      if (!e.attackerMove) continue;
+      const label =
+        this.formatNeutralAttackerMove(e, replay) ??
+        formatNeutralMove(e.attackerMove);
+      const entry = moveCounts.get(e.attackerMove);
+      if (entry) {
+        entry.count++;
+        entry.labels.add(label);
+      } else {
+        moveCounts.set(e.attackerMove, { count: 1, labels: new Set([label]) });
+      }
+    }
+
+    if (
+      this.neutralMoveFilter !== null &&
+      !moveCounts.has(this.neutralMoveFilter)
+    ) {
+      this.neutralMoveFilter = null;
+    }
+
+    if (moveCounts.size >= 2) {
+      const moveBar = document.createElement("div");
+      moveBar.className = "neutral-move-filters";
+
+      const makeMoveChip = (
+        move: NeutralMoveId | null,
+        label: string,
+      ): HTMLButtonElement => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const active = this.neutralMoveFilter === move;
+        btn.className = `neutral-move-chip${active ? " active" : ""}`;
+        btn.textContent = label;
+        btn.setAttribute("aria-pressed", String(active));
+        btn.addEventListener("click", () => {
+          this.neutralMoveFilter =
+            this.neutralMoveFilter === move ? null : move;
+          this.renderNeutralHitsPanel(replay);
+        });
+        return btn;
+      };
+
+      moveBar.appendChild(
+        makeMoveChip(null, tr.neutralMoveFilterAll(eventsToRender.length)),
+      );
+      const sortedMoves = [...moveCounts.entries()].sort(
+        (a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]),
+      );
+      for (const [move, info] of sortedMoves) {
+        const chipLabel =
+          info.labels.size === 1
+            ? [...info.labels][0]!
+            : formatNeutralMove(move);
+        moveBar.appendChild(makeMoveChip(move, `${chipLabel} ×${info.count}`));
+      }
+      this.neutralHitsList.appendChild(moveBar);
+    }
+
+    if (this.neutralMoveFilter !== null) {
+      const targetMove = this.neutralMoveFilter;
+      eventsToRender = eventsToRender.filter(
+        (e) => e.attackerMove === targetMove,
+      );
     }
 
     type NeutralRenderItem =
@@ -5752,6 +5889,7 @@ export class MatchViewController {
     const angelEvents = computeAngelInvincibilityEvents(replay);
     const neutralEvents = computeNeutralHitEvents(replay);
     this.neutralHitEvents = neutralEvents;
+    this.neutralMoveFilter = null;
     this.matchNotes = loadMatchNotes(this.currentReplayId ?? "");
     this.pendingAnchoredNoteFrameIndex = null;
     this.pendingFreeformNoteFrameIndex = null;
