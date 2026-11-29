@@ -14,11 +14,7 @@ import {
   isDeadOrRespawningState,
   isLedgeState,
 } from "@rmg-k/rmgr";
-import {
-  isOutsideZone,
-  isOutsideDiagonalZone,
-  isHitstunState,
-} from "./edgeGuard.js";
+import { isOutsideZone, isHitstunState } from "./edgeGuard.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 import {
   classify,
@@ -30,13 +26,6 @@ import {
   LEDGE_R_X,
   type RecoveryVerdict,
 } from "./recoveryHeuristics.js";
-
-const PIKACHU_CHARACTER_IDS = new Set([0x09, 0x32]); // Pikachu (US/JP)
-
-// Characters whose simulator models Dream Land's underside wall/ceiling
-// collision (104_StagePupupuFile2.c) and is therefore valid below the original
-// diagonal zone.
-const UNDERSIDE_MODELED_CHARACTERS = PIKACHU_CHARACTER_IDS;
 
 export type RecoveryVerdictEventKind = "recovery-verdict" | "jumped-verdict";
 
@@ -52,12 +41,6 @@ export interface RecoveryVerdictFrame {
 
 function classifyState(state: StateFrame): RecoveryVerdict | null {
   if (!SUPPORTED_CHARACTERS.has(state.characterId)) return null;
-  if (
-    !UNDERSIDE_MODELED_CHARACTERS.has(state.characterId) &&
-    !isOutsideDiagonalZone(state.positionX, state.positionY)
-  ) {
-    return "not-implemented";
-  }
   return classify(
     state.characterId,
     state.positionX,

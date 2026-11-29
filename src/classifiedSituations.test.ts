@@ -672,16 +672,17 @@ describe("computeClassifiedSituations", () => {
   });
 
   it("uses entrySpan.side for edgeGuarderHeldLedge even when the recovering player crosses x = 0 under Dream Land", () => {
-    // Recoverer enters under stage on the RIGHT side (x = +100, y = -2500 -> span.side = "right"),
-    // briefly drifts across x = 0 to x = -50 while guarder hangs on the RIGHT ledge (+2375),
-    // then recovers to the right ledge. Anchoring on entrySpan.side keeps the right-ledge hog valid.
+    // Recoverer enters under stage on the RIGHT side (x = +100, y = -2600 -> span.side = "right",
+    // verdict = "dead-if-ledge-occupied"), briefly drifts across x = 0 to x = -50 while guarder
+    // hangs on the RIGHT ledge (+2375), then recovers to the right ledge. Anchoring on
+    // entrySpan.side keeps the right-ledge hog valid.
     const CHAR_PIKACHU = 9;
     const frames: Frame[] = [
       makeFrame(0, EDGE_GUARDER_ONSTAGE, {
         characterId: CHAR_PIKACHU,
         state: ACTION_STATE_HITSTUN,
         x: 100,
-        y: -2450,
+        y: -2550,
         hitstun: 5,
         dmg: 60,
       }),
@@ -689,7 +690,7 @@ describe("computeClassifiedSituations", () => {
         characterId: CHAR_PIKACHU,
         state: ACTION_STATE_FALL,
         x: 100,
-        y: -2500,
+        y: -2600,
         hitstun: 0,
         dmg: 60,
       }),
@@ -705,7 +706,7 @@ describe("computeClassifiedSituations", () => {
           characterId: CHAR_PIKACHU,
           state: ACTION_STATE_FALL,
           x: -50, // Crossed x = 0 underneath stage while guarder holds right ledge
-          y: -2520,
+          y: -2620,
           hitstun: 0,
           dmg: 60,
         },
