@@ -827,7 +827,7 @@ describe("computeKillCombos: recovery-classifier-confirmed hopeless kills", () =
   });
 
   it("does NOT credit a kill for an unsupported character in the same truncated-replay scenario -- falls through to the existing pending-lethal tracking unchanged, which correctly stays unresolved", () => {
-    const CHAR_MARIO = 0; // unsupported by the recovery classifier
+    const CHAR_UNSUPPORTED = 0x1d; // unsupported by the recovery classifier
     const frames: Frame[] = [
       makeRichFrame(
         0,
@@ -839,7 +839,7 @@ describe("computeKillCombos: recovery-classifier-confirmed hopeless kills", () =
           grounded: true,
         },
         {
-          characterId: CHAR_MARIO,
+          characterId: CHAR_UNSUPPORTED,
           state: ACTION_STATE_HITSTUN,
           x: DEAD_FIXTURE.x,
           y: DEAD_FIXTURE.y,
@@ -860,7 +860,7 @@ describe("computeKillCombos: recovery-classifier-confirmed hopeless kills", () =
           grounded: true,
         },
         {
-          characterId: CHAR_MARIO,
+          characterId: CHAR_UNSUPPORTED,
           state: ACTION_STATE_FALL,
           x: DEAD_FIXTURE.x,
           y: DEAD_FIXTURE.y,
