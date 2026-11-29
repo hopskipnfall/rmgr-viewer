@@ -175,6 +175,16 @@ const HULL_PUFFBALL = buildDreamLandEcbHull({
   center: 160,
   width: 130,
 }); // Kirby, Jigglypuff
+const HULL_MARIO = buildDreamLandEcbHull({
+  top: 320,
+  center: 190,
+  width: 150,
+}); // Mario (203_MarioMain.c)
+const HULL_LUIGI = buildDreamLandEcbHull({
+  top: 370,
+  center: 250,
+  width: 150,
+}); // Luigi (221_LuigiMain.c)
 
 function dreamLandEcbHalfWidthAtY(y: number, hull: DreamLandEcbHull): number {
   const pts = hull.rightVertices;
@@ -4634,27 +4644,996 @@ function kirbyRecoveryOutcomes(
 }
 
 // ---------------------------------------------------------------------------
+// Mario & Luigi — Super Jump Punch (SpecialAirHi) + Tornado (SpecialAirLw),
+// 0 or 1 jumps (ssb-decomp-re: ftmariospecialhi.c, ftmariospeciallw.c,
+// ftmario.h, 203_MarioMain.c, 221_LuigiMain.c, 202_MarioMainMotion.c,
+// 220_LuigiMainMotion.c, 637_FTMarioAnimSuperJumpPunchAir.c,
+// 639_FTMarioAnimMarioTornadoAir.c).
+//
+// Both brothers share `ftmario/` status callbacks and the same animation files
+// (`637_FTMarioAnimSuperJumpPunchAir.c`, `639_FTMarioAnimMarioTornadoAir.c`),
+// with `dLuigiMain_translate_scales[1]` (TransN) = (1, 1, 1).
+//
+// Region differences (verified against all `#if defined(REGION_JP)` blocks):
+// - Both Mario and Luigi have `size = 1.12` (US) vs `1.0` (JP), which scales
+//   `TopN.scale` and therefore scales `TransN` root motion during Super Jump
+//   Punch by 1.12x in US.
+// - Luigi also has `air_speed_max_x = 22.5` (US) vs `26.0` (JP).
+//
+// Tornado (`SpecialAirLw`) caveat: SSB64 allows one rising B-mash Tornado per
+// airtime (`passive_vars.mario.is_expend_tornado`, reset on ground contact in
+// `mpcommon.c` and set TRUE at frame 42 of `SpecialAirLw`). Because `StateFrame`
+// does not expose `is_expend_tornado`, `classify()` soundly assumes Tornado is
+// still available (never emitting a false "dead" or false ledge-only verdict).
+// ---------------------------------------------------------------------------
+
+interface MarioBrosAttr {
+  readonly SIZE: number;
+  readonly GRAVITY: number;
+  readonly TVEL_BASE: number;
+  readonly TVEL_FAST: number;
+  readonly AIR_ACCEL: number;
+  readonly AIR_SPEED_MAX_X: number;
+  readonly AIR_FRICTION: number;
+  readonly CLIFFCATCH_X: number;
+  readonly CLIFFCATCH_Y: number;
+  readonly JUMP_HEIGHT_MUL: number;
+  readonly JUMP_HEIGHT_BASE: number;
+  readonly JUMPAERIAL_HEIGHT: number;
+  readonly JUMPAERIAL_VEL_X: number;
+  readonly HULL: DreamLandEcbHull;
+  /** Pre-launch windup frames with `flag1 == 0` (`gravity = 0.5`): 5 for Mario
+   * (`WaitAsync(6)` sets `flag1 = 1` on frame 5, giving a 1-frame zero-delta
+   * step before frame 6 launches), 6 for Luigi (`WaitAsync(2) + Wait(1) +
+   * Wait(4)` sets `flag1 = 1` on frame 6). */
+  readonly SJP_WINDUP_FRAMES: number;
+}
+
+const MARIO: MarioBrosAttr = {
+  SIZE: 1.12,
+  GRAVITY: 2.4,
+  TVEL_BASE: 44.0,
+  TVEL_FAST: 70.0,
+  AIR_ACCEL: 0.025,
+  AIR_SPEED_MAX_X: 30.0,
+  AIR_FRICTION: 0.2,
+  CLIFFCATCH_X: 400.0,
+  CLIFFCATCH_Y: 360.0,
+  JUMP_HEIGHT_MUL: 0.7,
+  JUMP_HEIGHT_BASE: 26.0,
+  JUMPAERIAL_HEIGHT: 0.9,
+  JUMPAERIAL_VEL_X: 0.35,
+  HULL: HULL_MARIO,
+  SJP_WINDUP_FRAMES: 5,
+};
+
+const MARIO_JP: MarioBrosAttr = {
+  ...MARIO,
+  SIZE: 1.0,
+};
+
+const LUIGI: MarioBrosAttr = {
+  SIZE: 1.12,
+  GRAVITY: 2.1,
+  TVEL_BASE: 42.0,
+  TVEL_FAST: 67.5,
+  AIR_ACCEL: 0.025,
+  AIR_SPEED_MAX_X: 22.5,
+  AIR_FRICTION: 0.15,
+  CLIFFCATCH_X: 400.0,
+  CLIFFCATCH_Y: 360.0,
+  JUMP_HEIGHT_MUL: 0.7,
+  JUMP_HEIGHT_BASE: 30.0,
+  JUMPAERIAL_HEIGHT: 0.9,
+  JUMPAERIAL_VEL_X: 0.35,
+  HULL: HULL_LUIGI,
+  SJP_WINDUP_FRAMES: 6,
+};
+
+const LUIGI_JP: MarioBrosAttr = {
+  ...LUIGI,
+  SIZE: 1.0,
+  AIR_SPEED_MAX_X: 26.0,
+};
+
+// Shared Mario/Luigi Super Jump Punch & Tornado constants (`ftmario.h`,
+// `ftmariospecialhi.c`, `ftmariospeciallw.c`, `639_FTMarioAnimMarioTornadoAir.c`).
+const MARIO_SJP_AIR_DRIFT = 0.6;
+const MARIO_SJP_WINDUP_GRAVITY = 0.5;
+const MARIO_SJP_MAX_CLIMB_UNSCALED = 1560.0; // > hypot(sum_pos_dy=1392, sum_pos_dz=679) = 1549
+const MARIO_TORNADO_VEL_X_AIR = 0.03;
+const MARIO_TORNADO_VEL_X_CLAMP = 17.0;
+const MARIO_TORNADO_VEL_Y_BASE = 15.0;
+const MARIO_TORNADO_VEL_Y_TAP = 22.0;
+const MARIO_TORNADO_VEL_Y_CLAMP = 40.0;
+const MARIO_TORNADO_MASH_END_FRAME = 42; // `flag3 = 0, flag1 = 1` at frame 42
+const MARIO_TORNADO_TOTAL_FRAMES = 82; // `639_FTMarioAnimMarioTornadoAir.c` -> Fall at frame 82
+const MARIO_MAX_DELAY_FRAMES = 240;
+const MARIO_PRE_JUMP_DELAY_STEP = 10;
+const MARIO_PRE_TORNADO_DELAY_STEP = 10;
+const MARIO_MAX_PRE_TORNADO_DELAY = 120;
+
+/**
+ * Unscaled (`size = 1.0`) aerial Super Jump Punch `TransN` (`joint1`) per-frame
+ * vertical deltas multiplied by `0.95` (`ftmariospecialhi.c:83-85`), 33 frames
+ * (`t = 6..38`, animation steps `6->7` through `38->39` of
+ * `637_FTMarioAnimSuperJumpPunchAir.c`). Multiply by `attr.SIZE` (`1.12` US /
+ * `1.0` JP). Verified to `<= 0.0005` units against US and JP Mario/Luigi replays.
+ */
+const MARIO_SJP_DY_BASE: readonly number[] = [
+  183.1564, 168.8893, 155.088, 141.7526, 128.883, 116.4793, 104.5415, 93.0695,
+  82.0634, 71.5232, 61.4488, 51.8403, 42.6976, 34.0208, 25.8099, 18.0649,
+  10.7857, 3.9723, -2.3751, -8.2568, -13.6725, -18.6224, -23.1064, -27.1245,
+  -30.6768, -33.7632, -36.3838, -38.5385, -40.2273, -41.4503, -42.2074,
+  -42.4987, -42.324,
+];
+
+/**
+ * Unscaled (`size = 1.0`) aerial Super Jump Punch `TransN` (`joint1`) per-frame
+ * forward (`TRAZ`) deltas multiplied by `0.95` (`637_FTMarioAnimSuperJumpPunchAir.c`),
+ * 33 frames (`t = 6..38`). Mapped into `(vx, vy)` with `fp->lr` and `TransN.rotate.z`
+ * by `ftPhysicsGetAirVelTransN` (`ftphysics.c:393-414`).
+ */
+const MARIO_SJP_DZ_BASE: readonly number[] = [
+  59.0293, 55.3252, 51.8225, 48.5212, 45.4212, 42.5226, 39.8254, 37.3295,
+  35.035, 32.9419, 31.0501, 29.3597, 27.8707, 26.583, 25.0907, 23.3165, 21.6273,
+  20.0234, 18.5046, 17.0709, 15.7224, 14.459, 13.2808, 12.1877, 11.1798, 10.257,
+  9.4194, 8.667, 7.9996, 7.4175, 6.9205, 6.5086, 6.1819,
+];
+
+/**
+ * Legal `TransN.rotate.z` steering angles during `SpecialAirHi`
+ * (`ftmariospecialhi.c:31-47`): `rot_z = -((stick_x - ±50) * 0.6 deg)` spans
+ * `[-18 deg, +18 deg]`, locked before `flag1 = 1` and applied by
+ * `ftPhysicsGetAirVelTransN` (`vx = dz*cos - dy*sin`, `vy = dz*sin + dy*cos`).
+ * Negative `rotZ * targetLr` tilts forward for maximum horizontal reach;
+ * positive `rotZ * targetLr` tilts backward for maximum vertical peak.
+ */
+const MARIO_SJP_ROT_Z_TRIG: readonly {
+  readonly cos: number;
+  readonly sin: number;
+}[] = [-18, -9, 0, 9, 18].map((deg) => {
+  const rad = (deg * Math.PI) / 180;
+  return { cos: Math.cos(rad), sin: Math.sin(rad) };
+});
+
+function marioStepFreefallVx(
+  vx: number,
+  stickX: number,
+  attrs: MarioBrosAttr,
+): number {
+  if (Math.abs(vx) > attrs.AIR_SPEED_MAX_X) {
+    vx += vx >= 0 ? -1.0 : 1.0;
+    if (Math.abs(vx) < attrs.AIR_SPEED_MAX_X) {
+      vx = Math.sign(vx) * attrs.AIR_SPEED_MAX_X;
+    }
+    return vx;
+  }
+  return clampAirVelXStickRange(
+    vx,
+    stickX,
+    attrs.AIR_ACCEL,
+    attrs.AIR_SPEED_MAX_X,
+    attrs.AIR_FRICTION,
+  );
+}
+
+function marioSimulateSjp(
+  x0: number,
+  y0: number,
+  vx0: number,
+  targetLr: 1 | -1,
+  attrs: MarioBrosAttr,
+  record: (outcome: Outcome) => void,
+  isDone: () => boolean,
+): void {
+  // Exact prune: windup only falls (`wvy < 0`), so if even `y0 + maxClimb`
+  // cannot reach `-CLIFFCATCH_Y`, no steering angle can produce an outcome.
+  const maxClimb = MARIO_SJP_MAX_CLIMB_UNSCALED * attrs.SIZE;
+  if (y0 + maxClimb < -attrs.CLIFFCATCH_Y) {
+    return;
+  }
+
+  // Windup (`flag1 == 0`, 5 frames for Mario / 6 for Luigi): independent of rotZ.
+  let wx = x0;
+  let wy = y0;
+  let wvx = vx0 / 1.5;
+  let wvy = 0.0;
+  for (let k = 0; k < attrs.SJP_WINDUP_FRAMES; k++) {
+    const prevX = wx;
+    const prevY = wy;
+    wvy = applyGravity(wvy, MARIO_SJP_WINDUP_GRAVITY, attrs.TVEL_BASE);
+    if (Math.abs(wvx) > attrs.AIR_SPEED_MAX_X) {
+      wvx += wvx >= 0 ? -1.0 : 1.0;
+      if (Math.abs(wvx) < attrs.AIR_SPEED_MAX_X) {
+        wvx = Math.sign(wvx) * attrs.AIR_SPEED_MAX_X;
+      }
+    } else {
+      wvx = applyFriction(wvx, attrs.AIR_FRICTION);
+    }
+    wx += wvx;
+    wy += wvy;
+    const coll = resolveDreamLandUndersideCollision(
+      prevX,
+      prevY,
+      wx,
+      wy,
+      attrs.HULL,
+    );
+    if (coll.collided) {
+      wx = coll.x;
+      wy = coll.y;
+    }
+    if (wy < DEATH_Y) return;
+  }
+
+  if (wy + maxClimb < -attrs.CLIFFCATCH_Y) {
+    return;
+  }
+
+  // Exact symmetric X-reach prune: across all 33 TransN frames, horizontal
+  // travel for any rotZ in [-18, +18] deg is bounded by 1500 * SIZE, and SJP
+  // exits at vy <= -38 * SIZE into FallSpecial (horizontal cap = fallSpecialCap),
+  // so remaining FallSpecial frames above -CLIFFCATCH_Y cannot exceed
+  // ceil((wy + maxClimb + CLIFFCATCH_Y) / (38 * SIZE)).
+  const fallSpecialCap = attrs.AIR_SPEED_MAX_X * MARIO_SJP_AIR_DRIFT;
+  const maxFallSpecialFrames = Math.ceil(
+    (wy + maxClimb + attrs.CLIFFCATCH_Y) / (38.0 * attrs.SIZE),
+  );
+  const maxSjpDx =
+    1500.0 * attrs.SIZE + maxFallSpecialFrames * fallSpecialCap + 50.0;
+  if (Math.abs(wx) - maxSjpDx > LEDGE_R_X + attrs.CLIFFCATCH_X) {
+    return;
+  }
+
+  const size = attrs.SIZE;
+  const lrSize = targetLr * size;
+
+  for (let a = 0; a < MARIO_SJP_ROT_Z_TRIG.length; a++) {
+    if (isDone()) return;
+    const { cos: cosR, sin: sinR } = MARIO_SJP_ROT_Z_TRIG[a]!;
+    let x = wx;
+    let y = wy;
+    let vx = 0;
+    let vy = 0;
+    let resolved = false;
+
+    for (let t = 0; t < MARIO_SJP_DY_BASE.length; t++) {
+      const prevX = x;
+      const prevY = y;
+      const rawDy = MARIO_SJP_DY_BASE[t]! * size;
+      const rawDz = MARIO_SJP_DZ_BASE[t]! * lrSize;
+      vx = rawDz * cosR - rawDy * sinR;
+      vy = rawDz * sinR + rawDy * cosR;
+      x += vx;
+      y += vy;
+      if (prevY < 0) {
+        const coll = resolveDreamLandUndersideCollision(
+          prevX,
+          prevY,
+          x,
+          y,
+          attrs.HULL,
+        );
+        if (coll.collided) {
+          x = coll.x;
+          y = coll.y;
+        }
+      }
+      const outcome = outcomeThisFrame(
+        prevX,
+        prevY,
+        x,
+        y,
+        attrs.CLIFFCATCH_X,
+        attrs.CLIFFCATCH_Y,
+      );
+      if (outcome) {
+        record(outcome);
+        resolved = true;
+        break;
+      }
+      if (prevY >= 0) {
+        const coll = resolveDreamLandUndersideCollision(
+          prevX,
+          prevY,
+          x,
+          y,
+          attrs.HULL,
+        );
+        if (coll.collided) {
+          x = coll.x;
+          y = coll.y;
+        }
+      }
+      if (y < DEATH_Y) {
+        resolved = true;
+        break;
+      }
+    }
+    if (resolved || isDone()) continue;
+
+    // FallSpecial (`ftmariospecialhi.c:14`, `ftcommonfallspecial.c`):
+    // `is_fall_accelerate == FALSE` -> terminal velocity is `TVEL_FAST`,
+    // `drift = AIR_SPEED_MAX_X * 0.6`, initial `vx` clamped immediately.
+    if (vy <= 0) {
+      if (y < -attrs.CLIFFCATCH_Y) continue;
+      const remFallFrames = Math.ceil(
+        (y + attrs.CLIFFCATCH_Y) / Math.max(-vy, 1.0),
+      );
+      if (
+        Math.abs(x) - remFallFrames * fallSpecialCap >
+        LEDGE_R_X + attrs.CLIFFCATCH_X
+      ) {
+        continue;
+      }
+    }
+    vx = clampMagnitude(vx, fallSpecialCap);
+    for (let f = 0; f < MAX_HELPLESS_FRAMES; f++) {
+      if (vy <= 0 && y < -attrs.CLIFFCATCH_Y) break;
+      const prevX = x;
+      const prevY = y;
+      vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_FAST);
+      vx = clampAirVelXStickRange(
+        vx,
+        targetLr * STICK_TOWARD,
+        attrs.AIR_ACCEL,
+        fallSpecialCap,
+        attrs.AIR_FRICTION,
+      );
+      x += vx;
+      y += vy;
+      if (prevY < 0) {
+        const coll = resolveDreamLandUndersideCollision(
+          prevX,
+          prevY,
+          x,
+          y,
+          attrs.HULL,
+        );
+        if (coll.collided) {
+          x = coll.x;
+          y = coll.y;
+        }
+      }
+      const outcome = outcomeThisFrame(
+        prevX,
+        prevY,
+        x,
+        y,
+        attrs.CLIFFCATCH_X,
+        attrs.CLIFFCATCH_Y,
+      );
+      if (outcome) {
+        record(outcome);
+        break;
+      }
+      if (prevY >= 0) {
+        const coll = resolveDreamLandUndersideCollision(
+          prevX,
+          prevY,
+          x,
+          y,
+          attrs.HULL,
+        );
+        if (coll.collided) {
+          x = coll.x;
+          y = coll.y;
+        }
+      }
+      if (y < DEATH_Y) break;
+    }
+  }
+}
+
+function marioSimulateFreefall(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  targetLr: 1 | -1,
+  attrs: MarioBrosAttr,
+): Outcome {
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let i = 0; i < MAX_HELPLESS_FRAMES; i++) {
+    if (vy <= 0 && y < -attrs.CLIFFCATCH_Y) return null;
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
+    vx = marioStepFreefallVx(vx, targetLr * STICK_TOWARD, attrs);
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attrs.HULL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const outcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      attrs.CLIFFCATCH_X,
+      attrs.CLIFFCATCH_Y,
+    );
+    if (outcome) return outcome;
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attrs.HULL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return null;
+  }
+  return null;
+}
+
+function marioDelayThenSjp(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  targetLr: 1 | -1,
+  attrs: MarioBrosAttr,
+  record: (outcome: Outcome) => void,
+  isDone: () => boolean,
+  driftLr: 1 | -1 = targetLr,
+): void {
+  if (isDone()) return;
+  if (driftLr === targetLr) {
+    record(marioSimulateFreefall(x0, y0, vx0, vy0, targetLr, attrs));
+    if (isDone()) return;
+  }
+
+  const maxSjpClimb = MARIO_SJP_MAX_CLIMB_UNSCALED * attrs.SIZE;
+  let x = x0;
+  let y = y0;
+  let vx = vx0;
+  let vy = vy0;
+  for (let delay = 0; delay <= MARIO_MAX_DELAY_FRAMES; delay++) {
+    if (isDone()) return;
+    if (vy <= 0 && y + maxSjpClimb < -attrs.CLIFFCATCH_Y) return;
+    marioSimulateSjp(x, y, vx, targetLr, attrs, record, isDone);
+    if (isDone()) return;
+
+    const prevX = x;
+    const prevY = y;
+    vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
+    vx = marioStepFreefallVx(vx, driftLr * STICK_TOWARD, attrs);
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attrs.HULL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    const fallOutcome = outcomeThisFrame(
+      prevX,
+      prevY,
+      x,
+      y,
+      attrs.CLIFFCATCH_X,
+      attrs.CLIFFCATCH_Y,
+    );
+    if (fallOutcome) {
+      record(fallOutcome);
+      return;
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attrs.HULL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) return;
+    // Exact prune: if already outside the stage on the `driftLr` side, moving
+    // strictly further outward (`vx * driftLr >= 0`), and too far for SJP from
+    // any future (even further outward) delay frame to reach back, stop early.
+    if (
+      driftLr === targetLr &&
+      vx * driftLr >= 0 &&
+      y <= 0 &&
+      vy <= 0 &&
+      x * driftLr >
+        LEDGE_R_X + attrs.CLIFFCATCH_X + 1600.0 * attrs.SIZE + 1200.0
+    ) {
+      return;
+    }
+  }
+}
+
+/**
+ * Simulates one charged aerial Mario/Luigi Tornado (`SpecialAirLw`, 82 frames,
+ * `ftmariospeciallw.c`, `639_FTMarioAnimMarioTornadoAir.c`) at SSB64's exact
+ * hardware-maximum 30 Hz B-mash cadence (tapping B every 2 frames: `k = 0, 2,
+ * ..., 38`, plus `k = 41` — the final `flag3 = 1` frame — for maximum exit `vy`).
+ * `ftMarioSpecialAirLwProcMap` calls `mpCommonProcFighterLanding` (floor landing
+ * only, no cliff catch during Tornado).
+ */
+function marioSimulateTornado(
+  x0: number,
+  y0: number,
+  vx0: number,
+  driftLr: 1 | -1,
+  attrs: MarioBrosAttr,
+): {
+  landed: boolean;
+  died: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+} {
+  let x = x0;
+  let y = y0;
+  let vx = clampMagnitude(vx0, MARIO_TORNADO_VEL_X_CLAMP);
+  let vy = MARIO_TORNADO_VEL_Y_BASE - MARIO_TORNADO_VEL_Y_TAP; // -7.0
+  let friction = 0.0;
+  const stickX = driftLr * STICK_TOWARD;
+
+  for (let k = 0; k < MARIO_TORNADO_TOTAL_FRAMES; k++) {
+    const prevX = x;
+    const prevY = y;
+    const tapB =
+      (k <= 38 && (k & 1) === 0) || k === MARIO_TORNADO_MASH_END_FRAME - 1;
+    if (tapB) {
+      vy = Math.min(MARIO_TORNADO_VEL_Y_CLAMP, vy + MARIO_TORNADO_VEL_Y_TAP);
+    }
+    vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
+    if (k >= MARIO_TORNADO_MASH_END_FRAME) {
+      friction -= 2.0;
+    }
+    const clamp = Math.max(0.0, MARIO_TORNADO_VEL_X_CLAMP + friction);
+    vx = clampMagnitude(vx + stickX * MARIO_TORNADO_VEL_X_AIR, clamp);
+    x += vx;
+    y += vy;
+    if (prevY < 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attrs.HULL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (checkLandsOnMainFloor(prevX, prevY, x, y)) {
+      return { landed: true, died: false, x, y, vx, vy };
+    }
+    if (prevY >= 0) {
+      const coll = resolveDreamLandUndersideCollision(
+        prevX,
+        prevY,
+        x,
+        y,
+        attrs.HULL,
+      );
+      if (coll.collided) {
+        x = coll.x;
+        y = coll.y;
+      }
+    }
+    if (y < DEATH_Y) {
+      return { landed: false, died: true, x, y, vx, vy };
+    }
+  }
+  return { landed: false, died: false, x, y, vx, vy };
+}
+
+function marioJumpVy(attrs: MarioBrosAttr): number {
+  return (
+    (80 * attrs.JUMP_HEIGHT_MUL + attrs.JUMP_HEIGHT_BASE) *
+    attrs.JUMPAERIAL_HEIGHT
+  );
+}
+
+function marioRecoveryOutcomes(
+  x0: number,
+  y0: number,
+  vx0: number,
+  vy0: number,
+  jumpsRemaining: number,
+  attrs: MarioBrosAttr,
+): RecoveryOutcomes {
+  let reachedLedge = false;
+  let reachedStage = false;
+  const record = (outcome: Outcome): void => {
+    if (outcome === "ledge" || outcome === "both") reachedLedge = true;
+    if (outcome === "stage" || outcome === "both") reachedStage = true;
+  };
+  const isDone = (): boolean => reachedLedge && reachedStage;
+  const jumpVy = marioJumpVy(attrs);
+
+  const primaryLr: 1 | -1 = x0 <= 0 ? 1 : -1;
+  const secondaryLr: 1 | -1 = primaryLr === 1 ? -1 : 1;
+  const canCrossUnderStage = y0 < 0 && Math.abs(vx0) > 60 && x0 * vx0 < 0;
+  const targetLrs: readonly (1 | -1)[] =
+    Math.abs(x0) > LEDGE_R_X + 600 && !canCrossUnderStage
+      ? [primaryLr]
+      : [primaryLr, secondaryLr];
+
+  for (const targetLr of targetLrs) {
+    if (isDone()) break;
+    const clearLr: 1 | -1 = targetLr === 1 ? -1 : 1;
+
+    // (1) No-jump path: freefall / delay -> Super Jump Punch (also tried at j=1
+    // so j=1 is guaranteed >= j=0 even when incoming vx0/vy0 exceed jump velocity).
+    marioDelayThenSjp(x0, y0, vx0, vy0, targetLr, attrs, record, isDone);
+    if (isDone()) break;
+
+    if (y0 <= attrs.HULL.ceilY) {
+      marioDelayThenSjp(
+        x0,
+        y0,
+        vx0,
+        vy0,
+        targetLr,
+        attrs,
+        record,
+        isDone,
+        clearLr,
+      );
+      if (isDone()) break;
+    }
+
+    // (2) Double-jump -> delay -> Super Jump Punch (with optional pre-jump delay
+    // to preserve rising vy0 / fast inward vx0, plus underside overhang-clear).
+    if (jumpsRemaining === 1) {
+      const apexFrame = vy0 > 0 ? Math.round(vy0 / attrs.GRAVITY) : -1;
+      let x = x0;
+      let y = y0;
+      let vx = vx0;
+      let vy = vy0;
+      for (let pre = 0; pre <= MARIO_MAX_PRE_TORNADO_DELAY; pre++) {
+        if (isDone()) break;
+        if (pre % MARIO_PRE_JUMP_DELAY_STEP === 0 || pre === apexFrame) {
+          marioDelayThenSjp(
+            x,
+            y,
+            targetLr * STICK_TOWARD * attrs.JUMPAERIAL_VEL_X,
+            jumpVy,
+            targetLr,
+            attrs,
+            record,
+            isDone,
+          );
+          if (isDone()) break;
+          if (y <= attrs.HULL.ceilY) {
+            marioDelayThenSjp(
+              x,
+              y,
+              clearLr * STICK_TOWARD * attrs.JUMPAERIAL_VEL_X,
+              jumpVy,
+              targetLr,
+              attrs,
+              record,
+              isDone,
+              clearLr,
+            );
+            if (isDone()) break;
+          }
+        }
+        const prevX = x;
+        const prevY = y;
+        vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
+        vx = marioStepFreefallVx(vx, targetLr * STICK_TOWARD, attrs);
+        x += vx;
+        y += vy;
+        if (prevY < 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            attrs.HULL,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
+        const fallOutcome = outcomeThisFrame(
+          prevX,
+          prevY,
+          x,
+          y,
+          attrs.CLIFFCATCH_X,
+          attrs.CLIFFCATCH_Y,
+        );
+        if (fallOutcome) {
+          record(fallOutcome);
+          break;
+        }
+        if (prevY >= 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            attrs.HULL,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
+        if (y < DEATH_Y) break;
+        // Once falling above the underside ceiling with inward vx not exceeding
+        // double-jump horizontal launch speed, delaying further before jumping
+        // is dominated by jumping earlier and delaying afterward.
+        if (
+          vy <= 0 &&
+          vx * targetLr <= STICK_TOWARD * attrs.JUMPAERIAL_VEL_X &&
+          y > attrs.HULL.ceilY
+        ) {
+          break;
+        }
+      }
+      if (isDone()) break;
+    }
+
+    // (3) Tornado -> (optional Jump if j=1) -> delay -> Super Jump Punch.
+    // Searches pre-Tornado freefall delay (preserving rising vy0 / faster air drift
+    // before Tornado's 17 -> 0 horizontal clamp).
+    {
+      const apexFrame = vy0 > 0 ? Math.round(vy0 / attrs.GRAVITY) : -1;
+      const maxRemainingRise =
+        1200.0 +
+        (jumpsRemaining === 1 ? 1450.0 : 0.0) +
+        MARIO_SJP_MAX_CLIMB_UNSCALED * attrs.SIZE;
+      let x = x0;
+      let y = y0;
+      let vx = vx0;
+      let vy = vy0;
+      for (let pre = 0; pre <= MARIO_MAX_PRE_TORNADO_DELAY; pre++) {
+        if (isDone()) break;
+        if (vy <= 0 && y + maxRemainingRise < -attrs.CLIFFCATCH_Y) break;
+        if (pre % MARIO_PRE_TORNADO_DELAY_STEP === 0 || pre === apexFrame) {
+          const driftDirs: readonly (1 | -1)[] =
+            y <= attrs.HULL.ceilY ? [targetLr, clearLr] : [targetLr];
+          for (const dLr of driftDirs) {
+            if (isDone()) break;
+            const torn = marioSimulateTornado(x, y, vx, dLr, attrs);
+            if (torn.landed) {
+              record("both");
+              break;
+            }
+            if (torn.died) continue;
+            if (jumpsRemaining === 1) {
+              marioDelayThenSjp(
+                torn.x,
+                torn.y,
+                targetLr * STICK_TOWARD * attrs.JUMPAERIAL_VEL_X,
+                jumpVy,
+                targetLr,
+                attrs,
+                record,
+                isDone,
+              );
+              if (isDone()) break;
+              if (torn.y <= attrs.HULL.ceilY) {
+                marioDelayThenSjp(
+                  torn.x,
+                  torn.y,
+                  clearLr * STICK_TOWARD * attrs.JUMPAERIAL_VEL_X,
+                  jumpVy,
+                  targetLr,
+                  attrs,
+                  record,
+                  isDone,
+                  clearLr,
+                );
+                if (isDone()) break;
+              }
+            }
+            marioDelayThenSjp(
+              torn.x,
+              torn.y,
+              torn.vx,
+              torn.vy,
+              targetLr,
+              attrs,
+              record,
+              isDone,
+            );
+          }
+          if (isDone()) break;
+        }
+        const prevX = x;
+        const prevY = y;
+        vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
+        vx = marioStepFreefallVx(vx, targetLr * STICK_TOWARD, attrs);
+        x += vx;
+        y += vy;
+        if (prevY < 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            attrs.HULL,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
+        const fallOutcome = outcomeThisFrame(
+          prevX,
+          prevY,
+          x,
+          y,
+          attrs.CLIFFCATCH_X,
+          attrs.CLIFFCATCH_Y,
+        );
+        if (fallOutcome) {
+          record(fallOutcome);
+          break;
+        }
+        if (prevY >= 0) {
+          const coll = resolveDreamLandUndersideCollision(
+            prevX,
+            prevY,
+            x,
+            y,
+            attrs.HULL,
+          );
+          if (coll.collided) {
+            x = coll.x;
+            y = coll.y;
+          }
+        }
+        if (y < DEATH_Y) break;
+      }
+      if (isDone()) break;
+    }
+
+    // (4) At j=1: Double-jump FIRST -> (delay up to post-jump apex + drift) ->
+    // Tornado -> delay -> Super Jump Punch. Essential when starting deep near
+    // DEATH_Y (where Tornado's 40-frame endlag would kill before finishing) or
+    // under the stage ceiling.
+    if (jumpsRemaining === 1) {
+      const jumpApex = Math.round(jumpVy / attrs.GRAVITY);
+      const startLrs: readonly (1 | -1)[] =
+        y0 <= attrs.HULL.ceilY ? [targetLr, clearLr] : [targetLr];
+      for (const jLr of startLrs) {
+        if (isDone()) break;
+        let x = x0;
+        let y = y0;
+        let vx = jLr * STICK_TOWARD * attrs.JUMPAERIAL_VEL_X;
+        let vy = jumpVy;
+        for (let d = 0; d <= 60; d++) {
+          if (isDone()) break;
+          if (d % 10 === 0 || d === jumpApex) {
+            const torn = marioSimulateTornado(x, y, vx, targetLr, attrs);
+            if (torn.landed) {
+              record("both");
+              break;
+            }
+            if (!torn.died) {
+              marioDelayThenSjp(
+                torn.x,
+                torn.y,
+                torn.vx,
+                torn.vy,
+                targetLr,
+                attrs,
+                record,
+                isDone,
+              );
+            }
+            if (isDone()) break;
+          }
+          const prevX = x;
+          const prevY = y;
+          vy = applyGravity(vy, attrs.GRAVITY, attrs.TVEL_BASE);
+          vx = marioStepFreefallVx(vx, jLr * STICK_TOWARD, attrs);
+          x += vx;
+          y += vy;
+          if (prevY < 0) {
+            const coll = resolveDreamLandUndersideCollision(
+              prevX,
+              prevY,
+              x,
+              y,
+              attrs.HULL,
+            );
+            if (coll.collided) {
+              x = coll.x;
+              y = coll.y;
+            }
+          }
+          const fallOutcome = outcomeThisFrame(
+            prevX,
+            prevY,
+            x,
+            y,
+            attrs.CLIFFCATCH_X,
+            attrs.CLIFFCATCH_Y,
+          );
+          if (fallOutcome) {
+            record(fallOutcome);
+            break;
+          }
+          if (prevY >= 0) {
+            const coll = resolveDreamLandUndersideCollision(
+              prevX,
+              prevY,
+              x,
+              y,
+              attrs.HULL,
+            );
+            if (coll.collided) {
+              x = coll.x;
+              y = coll.y;
+            }
+          }
+          if (y < DEATH_Y) break;
+        }
+      }
+    }
+  }
+
+  return { canReachLedge: reachedLedge, canReachStage: reachedStage };
+}
+
+// ---------------------------------------------------------------------------
 // Character dispatch (NA/US character IDs, plus their JP region-variant IDs -- see below)
 // ---------------------------------------------------------------------------
 
-const CHAR_FALCON = 0x07;
-const CHAR_KIRBY = 0x08;
+const CHAR_MARIO = 0x00;
 const CHAR_FOX = 0x01;
 const CHAR_DONKEY_KONG = 0x02;
 const CHAR_SAMUS = 0x03;
+const CHAR_LUIGI = 0x04;
 const CHAR_LINK = 0x05;
 const CHAR_YOSHI = 0x06;
+const CHAR_FALCON = 0x07;
+const CHAR_KIRBY = 0x08;
 const CHAR_PIKACHU = 0x09;
 const CHAR_JIGGLYPUFF = 0x0a;
 
 /**
- * JP region-variant IDs for the 9 supported characters (per rmgr-ts's CharacterId table). Dispatched
- * to the exact same simulators as their US counterparts below -- per the user (2026-09-11): "There
- * are no real differences except for heights, constants, etc. No actual mechanical differences,"
- * being investigated/confirmed against the smashremix decomp (see recoveryHeuristics.ts's own
- * top-of-file doc comment for the validation status) and empirically against real JP-character
- * replay data via scripts/recoveryValidation.ts.
+ * JP region-variant IDs for the supported characters (per rmgr-ts's CharacterId table).
  */
+const CHAR_MARIO_JP = 0x2a;
+const CHAR_LUIGI_JP = 0x2b;
 const CHAR_FALCON_JP = 0x28;
 const CHAR_KIRBY_JP = 0x30;
 const CHAR_FOX_JP = 0x29;
@@ -4666,27 +5645,26 @@ const CHAR_PIKACHU_JP = 0x32;
 const CHAR_JIGGLYPUFF_JP = 0x2e;
 
 export const SUPPORTED_CHARACTERS = new Set([
+  CHAR_MARIO,
   CHAR_FOX,
   CHAR_DONKEY_KONG,
   CHAR_SAMUS,
+  CHAR_LUIGI,
   CHAR_LINK,
   CHAR_YOSHI,
   CHAR_PIKACHU,
   CHAR_JIGGLYPUFF,
   CHAR_FALCON,
   CHAR_KIRBY,
-  // JP variants -- per the Game Expert session's smashremix decomp audit (2026-09-11). Fox, Samus,
-  // Pikachu, and Jigglypuff are genuinely region-independent (no recovery-relevant constant
-  // differences at all); Kirby's only region-gated field is cosmetic model size, so its model
-  // carries over unchanged too. DK, Link, Falcon, and Yoshi DO have real physics differences
-  // (DK's up-B launch speed; Link's gravity and Spin Attack constants; Falcon's jump-formula and
-  // Dive multipliers; Yoshi's gravity/tvelBase/airSpeedMaxX/jumpaerialVelX, the character whose
-  // whole recovery model is a root-motion move) -- those are now wired in via region-specific attrs
-  // objects (LINK_JP, DK_JP_SPINNINGKONG_AIR_VEL_Y, FALCON_JP, YOSHI_ATTR_JP), each character's own
-  // dispatch case in classify() below, not silently reusing the US constants.
+  // JP variants -- Fox, Samus, Pikachu, and Jigglypuff are genuinely region-independent;
+  // Kirby's only region-gated field is cosmetic model size (SpecialAirHi overrides scale
+  // to 0.8 in both regions). Mario, Luigi, DK, Link, Falcon, and Yoshi have real recovery-
+  // relevant physics differences and dispatch to region-specific attrs objects.
+  CHAR_MARIO_JP,
   CHAR_FOX_JP,
   CHAR_DONKEY_KONG_JP,
   CHAR_SAMUS_JP,
+  CHAR_LUIGI_JP,
   CHAR_LINK_JP,
   CHAR_YOSHI_JP,
   CHAR_PIKACHU_JP,
@@ -4703,11 +5681,13 @@ export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END = 0x0ed;
 // Per-character committed aerial Up-B states (identical in US and JP per
 // ssb-decomp-re `src/ft/ftchar/` and `@rmg-k/rmgr` lookups). Once a fighter
 // enters any of these states, Up-B has already launched/committed (`ProcInterrupt`
-// is NULL, `jumps_used = jumps_max`, transitions directly into `FallSpecial`), so
-// simulating a fresh jump + delay + Up-B from scratch is physically impossible.
-// Pre-launch windup/charge states (Pikachu 0x0eb SpecialAirHiStart, Fox 0x0e4
-// SpecialAirHiStart / 0x0e6 SpecialAirHiHold) are left ungated, as are Yoshi
-// (0x0df Egg Throw) and Jigglypuff (0x0e9 Sing) which are not recovery Up-Bs.
+// is NULL or steering-only, `jumps_used = jumps_max`, transitions directly into
+// `FallSpecial`), so simulating a fresh jump + delay + Up-B from scratch is
+// physically impossible. Pre-launch windup/charge states (Pikachu 0x0eb
+// SpecialAirHiStart, Fox 0x0e4 SpecialAirHiStart / 0x0e6 SpecialAirHiHold) are
+// left ungated, as are Yoshi (0x0df Egg Throw) and Jigglypuff (0x0e9 Sing)
+// which are not recovery Up-Bs.
+export const ACTION_STATE_MARIO_SPECIAL_AIR_HI = 0x0e2;
 export const ACTION_STATE_FOX_SPECIAL_AIR_HI = 0x0e8;
 export const ACTION_STATE_FOX_SPECIAL_AIR_HI_END = 0x0ea;
 export const ACTION_STATE_FOX_SPECIAL_AIR_HI_BOUND = 0x0eb;
@@ -4728,6 +5708,11 @@ export function isCommittedSpecialAirHiState(
   actionStateId: number,
 ): boolean {
   switch (characterId) {
+    case CHAR_MARIO:
+    case CHAR_MARIO_JP:
+    case CHAR_LUIGI:
+    case CHAR_LUIGI_JP:
+      return actionStateId === ACTION_STATE_MARIO_SPECIAL_AIR_HI;
     case CHAR_PIKACHU:
     case CHAR_PIKACHU_JP:
       return (
@@ -4782,6 +5767,36 @@ function classifyImpl(
   if (isCommittedSpecialAirHiState(characterId, actionStateId)) return null;
 
   switch (characterId) {
+    case CHAR_MARIO:
+    case CHAR_MARIO_JP:
+      // Super Jump Punch turns Mario around via `ftParamSetStickLR` when `flag2`
+      // fires (`ftmariospecialhi.c:50-62`), so recovery is facing-independent.
+      if (jumpsRemaining > 1) return null;
+      return toRecoveryVerdict(
+        marioRecoveryOutcomes(
+          x,
+          y,
+          vx,
+          vy,
+          jumpsRemaining,
+          characterId === CHAR_MARIO_JP ? MARIO_JP : MARIO,
+        ),
+      );
+    case CHAR_LUIGI:
+    case CHAR_LUIGI_JP:
+      // Super Jump Punch turns Luigi around via `ftParamSetStickLR` when `flag2`
+      // fires (`ftmariospecialhi.c:50-62`), so recovery is facing-independent.
+      if (jumpsRemaining > 1) return null;
+      return toRecoveryVerdict(
+        marioRecoveryOutcomes(
+          x,
+          y,
+          vx,
+          vy,
+          jumpsRemaining,
+          characterId === CHAR_LUIGI_JP ? LUIGI_JP : LUIGI,
+        ),
+      );
     case CHAR_LINK:
     case CHAR_LINK_JP: {
       if (jumpsRemaining > 1) return null;
@@ -5039,18 +6054,22 @@ export function classify(
 }
 
 export const CHARACTER_NAME: Record<number, string> = {
+  [CHAR_MARIO]: "Mario",
   [CHAR_FOX]: "Fox",
   [CHAR_DONKEY_KONG]: "Donkey Kong",
   [CHAR_SAMUS]: "Samus",
+  [CHAR_LUIGI]: "Luigi",
   [CHAR_LINK]: "Link",
   [CHAR_YOSHI]: "Yoshi",
   [CHAR_FALCON]: "Captain Falcon",
   [CHAR_KIRBY]: "Kirby",
   [CHAR_PIKACHU]: "Pikachu",
   [CHAR_JIGGLYPUFF]: "Jigglypuff",
+  [CHAR_MARIO_JP]: "Mario (JP)",
   [CHAR_FOX_JP]: "Fox (JP)",
   [CHAR_DONKEY_KONG_JP]: "Donkey Kong (JP)",
   [CHAR_SAMUS_JP]: "Samus (JP)",
+  [CHAR_LUIGI_JP]: "Luigi (JP)",
   [CHAR_LINK_JP]: "Link (JP)",
   [CHAR_YOSHI_JP]: "Yoshi (JP)",
   [CHAR_FALCON_JP]: "Captain Falcon (JP)",

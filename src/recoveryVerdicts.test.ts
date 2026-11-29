@@ -3,7 +3,9 @@ import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
 import { computeRecoveryVerdictSpans } from "./recoveryVerdicts.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 
+const CHAR_MARIO = 0x00;
 const CHAR_FOX = 0x01;
+const CHAR_LUIGI = 0x04;
 const CHAR_LINK = 0x05;
 const CHAR_SAMUS = 0x03;
 const CHAR_DK = 0x02;
@@ -303,8 +305,10 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
     });
   });
 
-  it("excludes mid-Up-B SpecialAirHi states across Fox, DK, Samus, Link, Falcon, and Kirby from emitting phantom verdicts", () => {
+  it("excludes mid-Up-B SpecialAirHi states across Mario, Fox, DK, Samus, Luigi, Link, Falcon, and Kirby from emitting phantom verdicts", () => {
     const cases: Array<readonly [charId: number, stateId: number]> = [
+      [CHAR_MARIO, 0x0e2],
+      [0x2a, 0x0e2], // Mario (JP)
       [CHAR_FOX, 0x0e8],
       [CHAR_FOX, 0x0ea],
       [CHAR_FOX, 0x0eb],
@@ -313,6 +317,8 @@ describe("computeRecoveryVerdictSpans below-stage zone handling", () => {
       [0x2c, 0x0e7], // DK (JP)
       [CHAR_SAMUS, 0x0e4],
       [0x24, 0x0e4], // Samus (JP)
+      [CHAR_LUIGI, 0x0e2],
+      [0x2b, 0x0e2], // Luigi (JP)
       [CHAR_LINK, 0x0e4],
       [0x27, 0x0e4], // Link (JP)
       [CHAR_FALCON, 0x0ee],

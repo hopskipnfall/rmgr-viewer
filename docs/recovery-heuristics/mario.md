@@ -1,0 +1,57 @@
+# Mario
+
+Recovery move: **Super Jump Punch** (up-B), with an optional aerial **Mario Tornado** (down-B) and
+double jump when 1 jump remains.
+
+## Rigor tier
+
+**Decomp physics.** Every constant and curve comes directly from the SSB64 decompilation
+(`203_MarioMain.c`, `ftmario.h`, `ftmariospecialhi.c`, `ftmariospeciallw.c`,
+`637_FTMarioAnimSuperJumpPunchAir.c`, `639_FTMarioAnimMarioTornadoAir.c`):
+
+- **Base air physics & ECB:** `gravity = 2.4`, `tvel_base = 44.0`, `tvel_fast = 70.0`,
+  `air_accel = 0.025`, `air_speed_max_x = 30.0`, `air_friction = 0.2`,
+  `map_coll = { top: 320, center: 190, width: 150 }`, `cliffcatch = { 400, 360 }`,
+  double-jump vertical velocity `73.8` (`jumpaerial_vel_x = 0.35`).
+- **Super Jump Punch (`SpecialAirHi`, `0x0e2`):** 5-frame low-gravity windup (`0.5` gravity,
+  initial `vx /= 1.5`, `vy = 0`), stick-angle steering locking `TransN.rotate.z` in `[-18°, +18°]`
+  before launch, 33-frame `joint1` (`TransN`) root-motion travel scaled by `attr->size * 0.95`
+  (verified to `<= 0.0005` units/frame against US and JP replays), followed by `FallSpecial`
+  (`is_fall_accelerate == FALSE` → terminal velocity `tvel_fast = 70.0`, horizontal drift cap
+  `0.6 * air_speed_max_x = 18.0`). Super Jump Punch turns Mario around on launch
+  (`ftParamSetStickLR`), so verdicts are facing-independent.
+- **Mario Tornado (`SpecialAirLw`, `0x0e4`):** 82-frame aerial move (`vy = -7.0`, `|vx| <= 17.0` on
+  entry), with `flag3 = 1` B-mash rise (`+22.0` clamped to `40.0`) on frames `0..41` simulated at
+  SSB64's hardware-maximum 30 Hz cadence (every 2 frames plus frame 41, yielding `+985` net height),
+  horizontal acceleration `stick_x * 0.03` clamped to `17.0` (dropping by `2.0`/frame from frame 42
+  onward), and floor-landing-only map collision (`mpCommonProcFighterLanding` — no cliff catch
+  during Tornado). Verified to `<= 0.0001` units/frame against real replays.
+
+## JP region variant
+
+US Mario has `attr->size = 1.12` while JP Mario has `attr->size = 1.0` (`203_MarioMain.c`). Because
+`ftPhysicsGetAirVelTransN` scales `TransN` displacement by `TopN.scale` (`attr->size`), US Mario's
+Super Jump Punch travels 12% farther vertically and horizontally than JP Mario's. All other recovery
+physics constants are identical between US and JP.
+
+## Caveats
+
+- **Unobservable Tornado charge flag (`is_expend_tornado`):** In SSB64, Mario gets one rising
+  aerial Tornado per airtime (`is_expend_tornado` resets on landing or spawn and flips `TRUE` at
+  frame 42 of `SpecialAirLw`). Because `.rmgr` `StateFrame` snapshots do not record this internal
+  flag, `classify()` always assumes Tornado is still available. This guarantees no false `"dead"` or
+  false `"dead-if-ledge-occupied"` verdicts, at the cost of occasionally crediting a Tornado-assisted
+  recovery on a frame where the player had already spent Tornado earlier in the same airtime.
+- **30 Hz B-mash assumption:** Tornado rise is evaluated at the physical hardware maximum (30 Hz B
+  taps). A player mashing slower will gain less height than the theoretical upper bound, which keeps
+  `"dead"` verdicts strictly sound.
+
+## Corpus validation status
+
+Validated across 1,369 Dream Land replays (116 US + JP Mario games):
+
+- **Edge-guard situations:** 165 US + 374 JP (539 total) — **0 wrong**.
+- **All recovery verdict spans:** 496 US + 1,046 JP (1,542 total: 32 `dead`, 26
+  `dead-if-ledge-occupied`, 1,484 `reaches-stage`) — **0 wrong**.
+
+See the [top-level README](README.md#current-results).

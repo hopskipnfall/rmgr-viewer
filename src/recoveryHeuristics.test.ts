@@ -999,15 +999,148 @@ describe("Kirby: Final Cutter", () => {
   });
 });
 
+describe("Mario & Luigi: Super Jump Punch & Tornado", () => {
+  const CHAR_MARIO = 0x00;
+  const CHAR_MARIO_JP = 0x2a;
+  const CHAR_LUIGI = 0x04;
+  const CHAR_LUIGI_JP = 0x2b;
+  const FALL_STATE = 0x1a;
+
+  it("is present in SUPPORTED_CHARACTERS for both US and JP variants", () => {
+    for (const id of [CHAR_MARIO, CHAR_MARIO_JP, CHAR_LUIGI, CHAR_LUIGI_JP]) {
+      expect(SUPPORTED_CHARACTERS.has(id)).toBe(true);
+    }
+  });
+
+  it("is not trivially always-true/always-false along a realistic x sweep (jumpsRemaining=0 and 1)", () => {
+    for (const charId of [CHAR_MARIO, CHAR_LUIGI] as const) {
+      for (const jumps of [0, 1] as const) {
+        for (const y of [-1200, 0, 1000]) {
+          let sawReachable = false;
+          let sawDead = false;
+          for (let x = 2800; x <= 9500; x += 350) {
+            const verdict = classify(charId, x, y, 0, 0, jumps, FALL_STATE, -1);
+            if (verdict === "dead") sawDead = true;
+            else if (
+              verdict === "reaches-stage" ||
+              verdict === "dead-if-ledge-occupied"
+            ) {
+              sawReachable = true;
+            }
+          }
+          expect(sawReachable).toBe(true);
+          expect(sawDead).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("jumpsRemaining=1 is never worse than jumpsRemaining=0 at the same position", () => {
+    const rank = (v: ReturnType<typeof classify>): number => {
+      switch (v) {
+        case "dead":
+          return 0;
+        case "dead-if-ledge-occupied":
+          return 1;
+        case "reaches-stage":
+          return 2;
+        default:
+          return -1;
+      }
+    };
+    for (const charId of [CHAR_MARIO, CHAR_LUIGI] as const) {
+      for (const y of [-1800, -600, 600]) {
+        for (let x = 2800; x <= 8000; x += 400) {
+          const noJump = classify(charId, x, y, 0, 0, 0, FALL_STATE, -1);
+          const withJump = classify(charId, x, y, 0, 0, 1, FALL_STATE, -1);
+          expect(rank(withJump) >= rank(noJump)).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("is facing-independent because Super Jump Punch turns Mario/Luigi around on launch", () => {
+    for (const charId of [CHAR_MARIO, CHAR_LUIGI] as const) {
+      for (const [x, y, j] of [
+        [4000, -1200, 0],
+        [5200, -1200, 0],
+        [5800, -1200, 0],
+        [6200, -1200, 1],
+      ] as const) {
+        const toward = classify(charId, x, y, 0, 0, j, FALL_STATE, -1);
+        const away = classify(charId, x, y, 0, 0, j, FALL_STATE, 1);
+        expect(away).toBe(toward);
+      }
+    }
+  });
+
+  it("mirrors left/right symmetrically", () => {
+    for (const charId of [
+      CHAR_MARIO,
+      CHAR_MARIO_JP,
+      CHAR_LUIGI,
+      CHAR_LUIGI_JP,
+    ] as const) {
+      for (const [x, y, vx, j] of [
+        [4200, -1200, -10, 0],
+        [5400, -1200, 0, 0],
+        [6400, 0, -15, 1],
+        [2900, -2900, 0, 0],
+      ] as const) {
+        const right = classify(charId, x, y, vx, 0, j, FALL_STATE, -1);
+        const left = classify(charId, -x, y, -vx, 0, j, FALL_STATE, 1);
+        expect(left).toBe(right);
+      }
+    }
+  });
+
+  it("models Tornado vertical extension and US vs JP region physics differences", () => {
+    // Deep near the right ledge at j=0: Tornado (+985 Mario / +1105 Luigi at 30 Hz mash)
+    // followed by Super Jump Punch recovers from far deeper than SJP alone (~1736 US / ~1550 JP).
+    // US Mario/Luigi (`size = 1.12`) reach ~12% higher on SJP than JP (`size = 1.0`):
+    expect(classify(CHAR_MARIO, 2900, -3100, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_MARIO_JP, 2900, -3100, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead",
+    );
+
+    // Luigi's lower gravity (2.1 vs Mario's 2.4) yields extra Tornado height, reaching ledge
+    // from y = -3300 in US while both US Mario and JP Luigi (`size = 1.0`) fall short:
+    expect(classify(CHAR_LUIGI, 2900, -3300, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+    expect(classify(CHAR_LUIGI_JP, 2900, -3300, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead",
+    );
+    expect(classify(CHAR_MARIO, 2900, -3300, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead",
+    );
+
+    // High and far offstage at j=0: JP Luigi's higher `air_speed_max_x` (26.0 vs US 22.5)
+    // lets JP Luigi drift back to the ledge from x = 7000 where US Luigi is dead:
+    expect(classify(CHAR_LUIGI, 7000, 1000, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead",
+    );
+    expect(classify(CHAR_LUIGI_JP, 7000, 1000, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "dead-if-ledge-occupied",
+    );
+  });
+});
+
 // JP region-variant IDs, per rmgr-ts's CharacterId table (not exported from recoveryHeuristics.ts,
 // same convention as CHAR_DONKEY_KONG/CHAR_LINK/CHAR_KIRBY above being declared locally in tests).
 describe("JP region variants", () => {
+  const CHAR_MARIO = 0x00;
+  const CHAR_MARIO_JP = 0x2a;
   const CHAR_FOX = 0x01;
   const CHAR_FOX_JP = 0x29;
   const CHAR_DONKEY_KONG = 0x02;
   const CHAR_DONKEY_KONG_JP = 0x2c;
   const CHAR_SAMUS = 0x03;
   const CHAR_SAMUS_JP = 0x24;
+  const CHAR_LUIGI = 0x04;
+  const CHAR_LUIGI_JP = 0x2b;
   const CHAR_LINK = 0x05;
   const CHAR_LINK_JP = 0x27;
   const CHAR_YOSHI = 0x06;
@@ -1023,9 +1156,11 @@ describe("JP region variants", () => {
 
   it("are all present in SUPPORTED_CHARACTERS", () => {
     for (const id of [
+      CHAR_MARIO_JP,
       CHAR_FOX_JP,
       CHAR_DONKEY_KONG_JP,
       CHAR_SAMUS_JP,
+      CHAR_LUIGI_JP,
       CHAR_LINK_JP,
       CHAR_YOSHI_JP,
       CHAR_FALCON_JP,
@@ -1124,7 +1259,9 @@ describe("JP region variants", () => {
   // rate isn't the point (that's covered by scripts/recoveryValidation.ts against real replay
   // data), just that the wiring produces a real behavioral difference somewhere.
   it.each([
+    ["Mario", CHAR_MARIO, CHAR_MARIO_JP],
     ["Donkey Kong", CHAR_DONKEY_KONG, CHAR_DONKEY_KONG_JP],
+    ["Luigi", CHAR_LUIGI, CHAR_LUIGI_JP],
     ["Link", CHAR_LINK, CHAR_LINK_JP],
     ["Captain Falcon", CHAR_FALCON, CHAR_FALCON_JP],
     ["Yoshi", CHAR_YOSHI, CHAR_YOSHI_JP],
@@ -1217,6 +1354,9 @@ describe("Pikachu: Dream Land underside hull collision", () => {
 describe("Committed SpecialAirHi gating across all characters", () => {
   it("returns null during committed aerial Up-B states for both US and JP variants", () => {
     const cases: Array<readonly [charId: number, stateId: number]> = [
+      // Mario (US/JP): SpecialAirHi (Super Jump Punch)
+      [0x00, 0x0e2],
+      [0x2a, 0x0e2],
       // Fox (US/JP): SpecialAirHi, SpecialAirHiEnd, SpecialAirHiBound
       [0x01, 0x0e8],
       [0x01, 0x0ea],
@@ -1230,6 +1370,9 @@ describe("Committed SpecialAirHi gating across all characters", () => {
       // Samus (US/JP): SpecialAirHi
       [0x03, 0x0e4],
       [0x24, 0x0e4],
+      // Luigi (US/JP): SpecialAirHi (Super Jump Punch)
+      [0x04, 0x0e2],
+      [0x2b, 0x0e2],
       // Link (US/JP): SpecialAirHi
       [0x05, 0x0e4],
       [0x27, 0x0e4],
@@ -1259,9 +1402,11 @@ describe("Committed SpecialAirHi gating across all characters", () => {
 });
 
 describe("Dream Land underside ECB collision across characters", () => {
+  const CHAR_MARIO = 0x00;
   const CHAR_FOX = 0x01;
   const CHAR_DONKEY_KONG = 0x02;
   const CHAR_SAMUS = 0x03;
+  const CHAR_LUIGI = 0x04;
   const CHAR_LINK = 0x05;
   const CHAR_YOSHI = 0x06;
   const CHAR_FALCON_JP = 0x28;
@@ -1325,5 +1470,24 @@ describe("Dream Land underside ECB collision across characters", () => {
     expect(
       classify(CHAR_FALCON_JP, 2032, -1884, 3, -60, 1, FALL_STATE, -1),
     ).toBe("reaches-stage");
+  });
+
+  it("Mario and Luigi: solid underside ceiling blocks straight-up Tornado/SJP while overhang-clear with double jump reaches stage", () => {
+    // Deep under center stage without a jump: solid underside ceiling blocks Tornado + SJP.
+    expect(classify(CHAR_MARIO, 0, -2000, 0, 0, 0, FALL_STATE, 1)).toBe("dead");
+    expect(classify(CHAR_LUIGI, 0, -2000, 0, 0, 0, FALL_STATE, 1)).toBe("dead");
+
+    // With double jump from under center stage, drifting outward clears the corner onto stage.
+    expect(classify(CHAR_MARIO, 0, -2000, 0, 0, 1, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+    expect(classify(CHAR_LUIGI, 0, -2000, 0, 0, 1, FALL_STATE, 1)).toBe(
+      "reaches-stage",
+    );
+
+    // Near the underside corner with 0 jumps: clearing outward around the lip still reaches stage.
+    expect(classify(CHAR_MARIO, 2000, -1900, 0, 0, 0, FALL_STATE, -1)).toBe(
+      "reaches-stage",
+    );
   });
 });
