@@ -1195,3 +1195,47 @@ describe("Pikachu: Dream Land underside hull collision", () => {
     }
   });
 });
+
+describe("Committed SpecialAirHi gating across all characters", () => {
+  it("returns null during committed aerial Up-B states for both US and JP variants", () => {
+    const cases: Array<readonly [charId: number, stateId: number]> = [
+      // Fox (US/JP): SpecialAirHi, SpecialAirHiEnd, SpecialAirHiBound
+      [0x01, 0x0e8],
+      [0x01, 0x0ea],
+      [0x01, 0x0eb],
+      [0x29, 0x0e8],
+      [0x29, 0x0ea],
+      [0x29, 0x0eb],
+      // DK (US/JP): SpecialAirHi
+      [0x02, 0x0e7],
+      [0x2c, 0x0e7],
+      // Samus (US/JP): SpecialAirHi
+      [0x03, 0x0e4],
+      [0x24, 0x0e4],
+      // Link (US/JP): SpecialAirHi
+      [0x05, 0x0e4],
+      [0x27, 0x0e4],
+      // Captain Falcon (US/JP): SpecialAirHi
+      [0x07, 0x0ee],
+      [0x28, 0x0ee],
+      // Kirby (US/JP): SpecialAirHi, SpecialAirHiFall
+      [0x08, 0x102],
+      [0x08, 0x103],
+      [0x30, 0x102],
+      [0x30, 0x103],
+    ];
+
+    for (const [charId, stateId] of cases) {
+      expect(classify(charId, 3200, 0, 0, 0, 0, stateId, -1)).toBeNull();
+    }
+  });
+
+  it("leaves pre-launch Firefox charge states and non-recovery Up-Bs (Yoshi Egg Throw, Puff Sing) ungated", () => {
+    // Fox pre-launch windup/hold: Firefox angle has not been committed yet.
+    expect(classify(0x01, 3200, 0, 0, 0, 0, 0x0e4, -1)).not.toBeNull();
+    expect(classify(0x01, 3200, 0, 0, 0, 0, 0x0e6, -1)).not.toBeNull();
+    // Yoshi 0x0df (Egg Throw) and Jigglypuff 0x0e9 (Sing) are not recovery Up-Bs.
+    expect(classify(0x06, 3200, 0, 0, 0, 1, 0x0df, -1)).not.toBeNull();
+    expect(classify(0x0a, 3200, 0, 0, 0, 1, 0x0e9, -1)).not.toBeNull();
+  });
+});
