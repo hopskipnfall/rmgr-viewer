@@ -4070,11 +4070,17 @@ export class MatchViewController {
       case "ledge-punish":
         base = tr.neutralReasonLedgePunish;
         break;
+      case "tech-chase":
+        base = tr.neutralReasonTechChase;
+        break;
       case "whiff-punish":
         base = tr.neutralReasonWhiffPunish;
         break;
       case "stuffed-startup":
         base = tr.neutralReasonStuffedStartup;
+        break;
+      case "unsafe-hit":
+        base = tr.neutralReasonUnsafeHit;
         break;
       case "jump-punish":
         base = tr.neutralReasonJumpPunish;
@@ -4124,10 +4130,14 @@ export class MatchViewController {
         return "neutral-badge-landing";
       case "ledge-punish":
         return "neutral-badge-ledge";
+      case "tech-chase":
+        return "neutral-badge-tech-chase";
       case "whiff-punish":
         return "neutral-badge-whiff";
       case "stuffed-startup":
         return "neutral-badge-stuffed";
+      case "unsafe-hit":
+        return "neutral-badge-unsafe-hit";
       case "jump-punish":
         return "neutral-badge-jump";
       case "air-hit":

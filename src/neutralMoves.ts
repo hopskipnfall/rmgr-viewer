@@ -746,7 +746,7 @@ const FIRST_ACTIVE_AFC_BY_FAMILY: Readonly<
   },
 };
 
-/** Decomp first-active `actionFrameCounter` for `Jab2` (`0x0c5`), which restarts `actionFrameCounter`. */
+/** Decomp first-active `actionFrameCounter` for `Jab2` (`0x0bf`), which restarts `actionFrameCounter`. */
 const JAB2_FIRST_ACTIVE_AFC: Partial<Record<CharacterFamily, number>> = {
   mario: 2,
   fox: 3,
@@ -836,7 +836,7 @@ export function getMoveFirstActiveAfc(
       return 0;
     }
 
-    // Jab2 (0x0c5) restarts actionFrameCounter with its own startup.
+    // Jab2 (0x0bf) restarts actionFrameCounter with its own startup.
     if (actionStateId === ActionStateId.Jab2 && family) {
       const jab2 = JAB2_FIRST_ACTIVE_AFC[family];
       if (jab2 !== undefined) return jab2;

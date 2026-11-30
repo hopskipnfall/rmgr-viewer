@@ -69,10 +69,11 @@ export const ANALYSIS_VERSION = 18;
 // 18 - neutralHits & neutralMoves: attacker/victim move attribution (melee,
 //     trades, command grabs, character-filtered projectiles), sharpened opening
 //     causes (trade, missed-z-cancel, roll-punish, shield-punish incl. dizzy,
-//     decomp-table stuffed-startup vs whiff-punish incl. DashAttack/Jab phases
-//     and strict actionable stop, ledge-punish, air-hit vs 30f jump-punish),
-//     orthogonal isReversal gating + reversal counters, stageGeometry zone/
-//     corner tagging, and per-move opening counters.
+//     decomp-table stuffed-startup vs whiff-punish vs unsafe-hit incl.
+//     DashAttack/Jab phases and strict actionable stop, ledge-punish,
+//     tech-chase, air-hit vs 30f jump-punish), orthogonal isReversal gating +
+//     reversal counters, stageGeometry zone/corner tagging, and per-move
+//     opening counters.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {

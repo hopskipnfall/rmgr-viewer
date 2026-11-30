@@ -22,10 +22,14 @@ function reasonLabel(reason: NeutralOpeningReason): string {
       return tr.neutralReasonLandingLag;
     case "ledge-punish":
       return tr.neutralReasonLedgePunish;
+    case "tech-chase":
+      return tr.neutralReasonTechChase;
     case "whiff-punish":
       return tr.neutralReasonWhiffPunish;
     case "stuffed-startup":
       return tr.neutralReasonStuffedStartup;
+    case "unsafe-hit":
+      return tr.neutralReasonUnsafeHit;
     case "jump-punish":
       return tr.neutralReasonJumpPunish;
     case "air-hit":

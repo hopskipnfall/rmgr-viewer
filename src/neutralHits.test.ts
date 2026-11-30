@@ -2427,7 +2427,7 @@ describe("classifyNeutralOpening", () => {
       return { frames } as unknown as Replay;
     };
 
-    // Rule 6: Victim is still in Jab1 endlag after connecting -> keeps move-based whiff-punish label instead of standing-hit
+    // Rule 6: Victim is still in Jab1 endlag after freshly connecting -> classified as unsafe-hit (not whiff-punish or standing-hit)
     const connectedActive = makeExchange({
       attackerTookDamageDuringVictimAttack: true,
       victimHadStaleComboCount: false,
@@ -2438,7 +2438,7 @@ describe("classifyNeutralOpening", () => {
       port1,
       port0,
     );
-    expect(connectedActiveRes.reason).toBe("whiff-punish");
+    expect(connectedActiveRes.reason).toBe("unsafe-hit");
     expect(connectedActiveRes.reasonDetail).toBe(
       "Punished in move endlag after connecting",
     );
@@ -3251,5 +3251,359 @@ describe("classifyNeutralOpening", () => {
     expect(events[1]!.attackerPort).toBe(p0);
     expect(events[1]!.victimPort).toBe(p1);
     expect(events[1]!.isReversal).toBeUndefined();
+  });
+
+  it("ignores leftover hitstun from before a move started and stops move windows on actionFrameCounter restarts", () => {
+    const p0 = 0 as PortIndex; // Luigi (attacker on frame 16)
+    const p1 = 1 as PortIndex; // Yoshi (victim whose uair is stuffed at afc 6, first active 8)
+    const frames: Frame[] = [];
+
+    // Frames 0..11: Luigi is in decaying hitstun from an earlier hit (hitstunCounter 12 -> 1, no fresh damage).
+    // Frames 10..15: Yoshi starts Uair (afc 0..5) while Luigi still has 2 frames of leftover hitstun left.
+    // Frame 16: Luigi escapes hitstun and nairs Yoshi at uair victimMoveFrame = 6 (< firstActiveAfc = 8).
+    for (let f = 0; f <= 16; f++) {
+      const luigiLeftoverHitstun = f <= 11;
+      const yoshiUair = f >= 10 && f <= 15;
+      const yoshiHit = f === 16;
+      frames.push({
+        frame: f,
+        ports: {
+          [p0]: {
+            input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p0,
+              characterId: CharacterId.Luigi,
+              actionStateId: luigiLeftoverHitstun
+                ? ActionStateId.DamageFlyMid
+                : f >= 14
+                  ? ActionStateId.Nair
+                  : ActionStateId.Fall,
+              actionFrameCounter: f,
+              positionX: 0,
+              positionY: 200,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: 30,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: false,
+              hurtboxState: 1,
+              hitstunCounter: luigiLeftoverHitstun ? 12 - f : 0,
+              comboHitCount: luigiLeftoverHitstun ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: 1,
+            },
+          },
+          [p1]: {
+            input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p1,
+              characterId: CharacterId.Yoshi,
+              actionStateId: yoshiHit
+                ? ActionStateId.DamageAir1
+                : yoshiUair
+                  ? ActionStateId.Uair
+                  : ActionStateId.Fall,
+              actionFrameCounter: yoshiUair ? f - 10 : f,
+              positionX: 50,
+              positionY: 160,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: yoshiHit ? 14 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: false,
+              hurtboxState: 1,
+              hitstunCounter: yoshiHit ? 18 : 0,
+              comboHitCount: yoshiHit ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: -1,
+            },
+          },
+        },
+      });
+    }
+
+    const leftoverRes = classifyNeutralOpening(
+      {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames,
+      } as unknown as Replay,
+      16,
+      p1,
+      p0,
+    );
+    expect(leftoverRes.reason).toBe("stuffed-startup");
+    expect(leftoverRes.victimMove).toBe("uair");
+
+    // Back-to-back copies of the same aerial (Nair #1 hits on frame 4, then Nair #2 starts fresh at afc=0 on frame 10 and whiffs).
+    // Frame 18: attacker punishes Nair #2 -> must classify as whiff-punish, NOT unsafe-hit inherited from Nair #1.
+    const backToBackFrames: Frame[] = [];
+    for (let f = 0; f <= 18; f++) {
+      const nair1 = f >= 2 && f <= 9;
+      const nair2 = f >= 10 && f <= 17;
+      const p0HitByNair1 = f >= 4 && f <= 9;
+      const p1Hit = f === 18;
+      backToBackFrames.push({
+        frame: f,
+        ports: {
+          [p0]: {
+            input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p0,
+              characterId: CharacterId.Fox,
+              actionStateId: p0HitByNair1
+                ? ActionStateId.DamageAir1
+                : f >= 16
+                  ? ActionStateId.Uair
+                  : ActionStateId.Fall,
+              actionFrameCounter: f,
+              positionX: 0,
+              positionY: 200,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: f >= 4 ? 10 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: false,
+              hurtboxState: 1,
+              hitstunCounter: p0HitByNair1 ? 10 - f : 0,
+              comboHitCount: p0HitByNair1 ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: 1,
+            },
+          },
+          [p1]: {
+            input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p1,
+              characterId: CharacterId.Pikachu,
+              actionStateId: p1Hit
+                ? ActionStateId.DamageAir1
+                : nair1 || nair2
+                  ? ActionStateId.Nair
+                  : ActionStateId.Fall,
+              actionFrameCounter: nair1 ? f - 2 : nair2 ? f - 10 : f,
+              positionX: 60,
+              positionY: 200,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: p1Hit ? 10 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: false,
+              hurtboxState: 1,
+              hitstunCounter: p1Hit ? 15 : 0,
+              comboHitCount: p1Hit ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: -1,
+            },
+          },
+        },
+      });
+    }
+    const backToBackRes = classifyNeutralOpening(
+      {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames: backToBackFrames,
+      } as unknown as Replay,
+      18,
+      p1,
+      p0,
+    );
+    expect(backToBackRes.reason).toBe("whiff-punish");
+    expect(backToBackRes.victimMove).toBe("nair");
+
+    // Non-hitstun states share the raw status_vars union slot with `hitstunCounter`
+    // (e.g. ShieldOn=8, JumpAerialF=27839). Rising values on non-damage states must
+    // NOT be treated as a fresh hit connection.
+    const unionGarbageFrames: Frame[] = [];
+    for (let f = 0; f <= 12; f++) {
+      const p1Whiff = f >= 2 && f <= 11;
+      const p1Hit = f === 12;
+      unionGarbageFrames.push({
+        frame: f,
+        ports: {
+          [p0]: {
+            input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p0,
+              characterId: CharacterId.Yoshi,
+              actionStateId:
+                f === 12
+                  ? ActionStateId.Uair
+                  : f >= 5 && f <= 9
+                    ? ActionStateId.JumpAerialF
+                    : ActionStateId.Idle,
+              actionFrameCounter: f,
+              positionX: 0,
+              positionY: f >= 5 ? 100 : 0,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 0,
+              grounded: f < 5,
+              hurtboxState: 1,
+              hitstunCounter: f >= 5 && f <= 9 ? 20000 + f * 1000 : 0,
+              comboHitCount: 0,
+              comboDamage: 0,
+              facingDirection: 1,
+            },
+          },
+          [p1]: {
+            input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+            state: {
+              frame: f,
+              port: p1,
+              characterId: CharacterId.Fox,
+              actionStateId: p1Hit
+                ? ActionStateId.DamageMid1
+                : p1Whiff
+                  ? ActionStateId.FTilt3
+                  : ActionStateId.Idle,
+              actionFrameCounter: p1Whiff ? f - 2 : f,
+              positionX: 80,
+              positionY: 0,
+              velocityX: 0,
+              velocityY: 0,
+              damagePercent: p1Hit ? 12 : 0,
+              stocksRemaining: 4,
+              jumpsRemaining: 1,
+              grounded: true,
+              hurtboxState: 1,
+              hitstunCounter: p1Hit ? 16 : 0,
+              comboHitCount: p1Hit ? 1 : 0,
+              comboDamage: 0,
+              facingDirection: -1,
+            },
+          },
+        },
+      });
+    }
+    const unionRes = classifyNeutralOpening(
+      {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames: unionGarbageFrames,
+      } as unknown as Replay,
+      12,
+      p1,
+      p0,
+    );
+    expect(unionRes.reason).toBe("whiff-punish");
+    expect(unionRes.victimMove).toBe("ftilt");
+  });
+
+  it("classifies tech and non-attack knockdown/getup states as tech-chase while keeping DownAttack under Rule 6", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+    const makeDownReplay = (victimPrevState: number, prevAfc = 5): Replay =>
+      ({
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames: [0, 1].map((f) => ({
+          frame: f,
+          ports: {
+            [p0]: {
+              input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p0,
+                characterId: CharacterId.CaptainFalcon,
+                actionStateId:
+                  f === 1 ? ActionStateId.FSmash3 : ActionStateId.Idle,
+                actionFrameCounter: f,
+                positionX: 0,
+                positionY: 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: true,
+                hurtboxState: 1,
+                hitstunCounter: 0,
+                comboHitCount: 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [p1]: {
+              input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p1,
+                characterId: CharacterId.Pikachu,
+                actionStateId:
+                  f === 1 ? ActionStateId.DamageMid1 : victimPrevState,
+                actionFrameCounter: f === 0 ? prevAfc : 0,
+                positionX: 80,
+                positionY: 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: f === 1 ? 15 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: true,
+                hurtboxState: 1,
+                hitstunCounter: f === 1 ? 20 : 0,
+                comboHitCount: f === 1 ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        })),
+      }) as unknown as Replay;
+
+    const techInPlace = classifyNeutralOpening(
+      makeDownReplay(ActionStateId.Tech),
+      1,
+      p1,
+      p0,
+    );
+    expect(techInPlace.reason).toBe("tech-chase");
+    expect(techInPlace.reasonDetail).toBe("Tech-in-place chased");
+
+    const techRoll = classifyNeutralOpening(
+      makeDownReplay(ActionStateId.TechF),
+      1,
+      p1,
+      p0,
+    );
+    expect(techRoll.reason).toBe("tech-chase");
+    expect(techRoll.reasonDetail).toBe("Tech roll chased");
+
+    const missedTech = classifyNeutralOpening(
+      makeDownReplay(ActionStateId.DownWaitD),
+      1,
+      p1,
+      p0,
+    );
+    expect(missedTech.reason).toBe("tech-chase");
+    expect(missedTech.reasonDetail).toBe("Punished after missed tech");
+
+    const floorGetup = classifyNeutralOpening(
+      makeDownReplay(ActionStateId.DownForwardU),
+      1,
+      p1,
+      p0,
+    );
+    expect(floorGetup.reason).toBe("tech-chase");
+    expect(floorGetup.reasonDetail).toBe("Punished during floor getup");
+
+    // Floor getup attack (DownAttackD) stays under Rule 6 with victimMove="getup-attack"
+    const getupAttack = classifyNeutralOpening(
+      makeDownReplay(ActionStateId.DownAttackD, 2),
+      1,
+      p1,
+      p0,
+    );
+    expect(getupAttack.reason).toBe("stuffed-startup");
+    expect(getupAttack.victimMove).toBe("getup-attack");
   });
 });

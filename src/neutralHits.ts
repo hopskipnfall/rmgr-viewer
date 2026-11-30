@@ -5,12 +5,15 @@ import {
   isCaptureState,
   isDeadOrRespawningState,
   isDownState,
+  isGetUpAttackState,
   isJumpSquatState,
   isJumpState,
   isLandingState,
+  isProneState,
   isRespawnState,
   isShieldState,
   isShieldStunState,
+  isTechState,
   type PortIndex,
   type Replay,
   type StateFrame,
@@ -57,8 +60,10 @@ export type NeutralOpeningReason =
   | "roll-punish"
   | "whiff-punish"
   | "stuffed-startup"
+  | "unsafe-hit"
   | "landing-lag"
   | "ledge-punish"
+  | "tech-chase"
   | "jump-punish"
   | "air-hit"
   | "standing-hit"
@@ -348,6 +353,8 @@ function countConsecutiveMoveFrames(
   goodName?: string,
 ): number {
   let count = 0;
+  let nextAfc: number | undefined;
+  let nextStateId: number | undefined;
   for (let k = 0; k < 60; k++) {
     const f = fromIndex - k;
     if (f < 0) break;
@@ -362,6 +369,20 @@ function countConsecutiveMoveFrames(
     ) {
       break;
     }
+    if (nextAfc !== undefined && nextStateId !== undefined) {
+      // Stop when actionFrameCounter restarted (back-to-back copy of the same
+      // move) or across distinct jab phases (Jab1 -> Jab2 -> Attack13), while
+      // keeping multi-phase specials (SpecialHiStart -> SpecialHi -> End) linked.
+      if (
+        (post.actionStateId === nextStateId &&
+          post.actionFrameCounter > nextAfc) ||
+        (move === "jab" && post.actionStateId !== nextStateId)
+      ) {
+        break;
+      }
+    }
+    nextAfc = post.actionFrameCounter;
+    nextStateId = post.actionStateId;
     count++;
   }
   return count;
@@ -392,25 +413,53 @@ function resolveVictimMoveFrame(
   return victimPrevPost.actionFrameCounter + 1;
 }
 
+/**
+ * Returns true if `attackerPort` experienced a **fresh** hit, shield-stun, or
+ * capture within `[startFrame, endFrame]`. Leftover decaying hitstun or
+ * shield-stun carried in from before `startFrame` is ignored so whiffed
+ * follow-ups into a combo-ender aren't mislabeled as having connected.
+ */
 function attackerWasHitOrShielded(
   replay: Replay,
   attackerPort: PortIndex,
   startFrame: number,
   endFrame: number,
 ): boolean {
-  for (let f = startFrame; f <= endFrame; f++) {
+  for (let f = Math.max(1, startFrame); f <= endFrame; f++) {
     const attackerCurr = replay.frames[f]?.ports[attackerPort]?.state;
-    if (!attackerCurr) continue;
     const attackerPrev = replay.frames[f - 1]?.ports[attackerPort]?.state;
+    if (!attackerCurr || !attackerPrev) continue;
+    const freshDamage = attackerCurr.damagePercent > attackerPrev.damagePercent;
+    const freshComboHit =
+      attackerCurr.comboHitCount > attackerPrev.comboHitCount;
+    // `hitstunCounter` shares a union slot with other action states' status vars,
+    // so only interpret it as hitstun when `isHitstunState` is true.
+    const currInHitstun = isHitstunState(
+      attackerCurr.actionStateId,
+      attackerCurr.hitstunCounter ?? 0,
+    );
+    const prevInHitstun = isHitstunState(
+      attackerPrev.actionStateId,
+      attackerPrev.hitstunCounter ?? 0,
+    );
+    const freshHitstun =
+      currInHitstun &&
+      (!prevInHitstun ||
+        (attackerCurr.hitstunCounter ?? 0) >
+          (attackerPrev.hitstunCounter ?? 0));
+    const freshShieldStun =
+      isShieldStunState(attackerCurr.actionStateId) &&
+      (!isShieldStunState(attackerPrev.actionStateId) ||
+        attackerCurr.actionFrameCounter < attackerPrev.actionFrameCounter);
+    const freshCapture =
+      isCaptureState(attackerCurr.actionStateId) &&
+      !isCaptureState(attackerPrev.actionStateId);
     if (
-      (attackerPrev !== undefined &&
-        attackerCurr.damagePercent > attackerPrev.damagePercent) ||
-      isHitstunState(
-        attackerCurr.actionStateId,
-        attackerCurr.hitstunCounter ?? 0,
-      ) ||
-      isShieldStunState(attackerCurr.actionStateId) ||
-      isCaptureState(attackerCurr.actionStateId)
+      freshDamage ||
+      freshComboHit ||
+      freshHitstun ||
+      freshShieldStun ||
+      freshCapture
     ) {
       return true;
     }
@@ -450,8 +499,12 @@ function resolveTradeWinner(
       : { winnerPort: portB, loserPort: portA };
   }
 
-  const stunOnB = postB.hitstunCounter ?? 0;
-  const stunOnA = postA.hitstunCounter ?? 0;
+  const stunOnB = isHitstunState(postB.actionStateId, postB.hitstunCounter ?? 0)
+    ? (postB.hitstunCounter ?? 0)
+    : 0;
+  const stunOnA = isHitstunState(postA.actionStateId, postA.hitstunCounter ?? 0)
+    ? (postA.hitstunCounter ?? 0)
+    : 0;
   if (stunOnB !== stunOnA) {
     return stunOnB > stunOnA
       ? { winnerPort: portA, loserPort: portB }
@@ -508,14 +561,15 @@ function resolveTradeWinner(
  * 3. Unsafe Shield Pressure (victim's attack/projectile put attacker in `ShieldStun` within 45f)
  * 4. Roll Punish (`RollF`/`RollB` on `hitFrameIndex - 1` or `hitFrameIndex`)
  * 5. Shield Punish (shield break / dizzy, grabbed while shielding, caught dropping shield in `ShieldOff`, or shield-poked)
- * 6. Active Attack Interrupted (`stuffed-startup` before character move's first active frame vs `whiff-punish`, including move endlag after connecting)
+ * 6. Active Attack Interrupted (`stuffed-startup` before character move's first active frame, `unsafe-hit` if the swing freshly connected and was punished in endlag, otherwise `whiff-punish`)
  * 7. Whiff Punish in Forced Post-Attack Lag (Z-canceled aerial landing lag or Up-B special fall/landing lag;
  *    stops immediately if the victim entered any actionable neutral state after the move ended)
  * 8. Jump Squat Stuffed (`JumpSquat`/`ShieldJumpSquat` interrupted)
  * 9. Landing Lag (empty `LandingLight`/`LandingHeavy` or `LandingSpecial` on `hitFrameIndex - 1`)
  * 10. Ledge Punish (ledge hang or non-attack ledge getup on `hitFrameIndex - 1`)
- * 11. Jump Punish (active jump state or jump initiated within 30f) vs Caught Airborne (`air-hit`)
- * 12. Standing Hit / Grab (grounded movement or idle in neutral)
+ * 11. Tech Chase (`Tech`/`TechF`/`TechB`, missed-tech prone, or non-attack floor getup on `hitFrameIndex - 1`)
+ * 12. Jump Punish (active jump state or jump initiated within 30f) vs Caught Airborne (`air-hit`)
+ * 13. Standing Hit / Grab (grounded movement or idle in neutral)
  */
 export function classifyNeutralOpening(
   replay: Replay,
@@ -722,10 +776,10 @@ export function classifyNeutralOpening(
 
   // Rule 6: Victim actively inside an attack/grab on hitFrameIndex - 1.
   // Compare the victim's elapsed action frame against the decomp first-active
-  // frame for that character and move to separate stuffed startup from whiff-punish.
-  // Even if the move already connected earlier in the same state (e.g. hit or
-  // traded and the opponent punished its remaining endlag), keep the move-based
-  // label instead of falling through to standing-hit / air-hit.
+  // frame for that character and move first (a move cannot have connected before
+  // reaching its first active frame). Once past startup, separate moves that
+  // freshly connected and were punished in endlag (`unsafe-hit`) from missed
+  // swings (`whiff-punish`).
   const prevMove = classifyActionStateToMove(
     victimPrevPost.actionStateId,
     victimPrevPost.characterId,
@@ -739,21 +793,6 @@ export function classifyNeutralOpening(
       prevMove,
       goodName,
     );
-    const moveStart = Math.max(0, hitFrameIndex - framesInMove);
-    const moveConnected = attackerWasHitOrShielded(
-      replay,
-      attackerPort,
-      moveStart,
-      hitFrameIndex,
-    );
-    if (moveConnected) {
-      return {
-        reason: "whiff-punish",
-        reasonDetail: "Punished in move endlag after connecting",
-        victimMove: prevMove,
-        ...spatial,
-      };
-    }
     const firstActiveAfc = getMoveFirstActiveAfc(
       prevMove,
       victimPrevPost.characterId,
@@ -775,6 +814,29 @@ export function classifyNeutralOpening(
         ...spatial,
       };
     }
+    const moveStart = Math.max(0, hitFrameIndex - framesInMove);
+    const moveConnected = attackerWasHitOrShielded(
+      replay,
+      attackerPort,
+      moveStart,
+      hitFrameIndex,
+    );
+    if (moveConnected) {
+      const attackerStillInHitstun =
+        attackerPrevPost !== undefined &&
+        isHitstunState(
+          attackerPrevPost.actionStateId,
+          attackerPrevPost.hitstunCounter ?? 0,
+        );
+      return {
+        reason: "unsafe-hit",
+        reasonDetail: attackerStillInHitstun
+          ? "Hit by lingering attack during move"
+          : "Punished in move endlag after connecting",
+        victimMove: prevMove,
+        ...spatial,
+      };
+    }
     return {
       reason: "whiff-punish",
       reasonDetail: isVictimAirborneAtHit
@@ -792,6 +854,8 @@ export function classifyNeutralOpening(
     let foundAttackEnd = -1;
     let foundAttackStart = -1;
     let whiffMove: NeutralMoveId | undefined;
+    let prevMoveAfc: number | undefined;
+    let prevMoveStateId: number | undefined;
     let bridgeFallFrames = 0;
 
     for (let k = 1; k <= 35; k++) {
@@ -815,8 +879,23 @@ export function classifyNeutralOpening(
         if (foundAttackEnd === -1) {
           foundAttackEnd = f;
           whiffMove = mv;
+          foundAttackStart = f;
+          prevMoveAfc = post.actionFrameCounter;
+          prevMoveStateId = post.actionStateId;
+        } else if (
+          mv !== whiffMove ||
+          (prevMoveStateId !== undefined &&
+            prevMoveAfc !== undefined &&
+            post.actionStateId === prevMoveStateId &&
+            post.actionFrameCounter > prevMoveAfc) ||
+          (mv === "jab" && post.actionStateId !== prevMoveStateId)
+        ) {
+          break;
+        } else {
+          foundAttackStart = f;
+          prevMoveAfc = post.actionFrameCounter;
+          prevMoveStateId = post.actionStateId;
         }
-        foundAttackStart = f;
         continue;
       }
 
@@ -908,7 +987,29 @@ export function classifyNeutralOpening(
     };
   }
 
-  // Rule 11: Airborne neutral hit — distinguish active/recent jump (<= 30f) from longer
+  // Rule 11: Tech Chase / Knockdown / Non-Attack Floor Getup
+  // (DownAttackD/U are handled earlier in Rule 6 as `getup-attack`.)
+  if (
+    isTechState(victimPrevPost.actionStateId) ||
+    (isDownState(victimPrevPost.actionStateId) &&
+      !isGetUpAttackState(victimPrevPost.actionStateId))
+  ) {
+    const ts = victimPrevPost.actionStateId;
+    const reasonDetail = isTechState(ts)
+      ? ts === ActionStateId.Tech
+        ? "Tech-in-place chased"
+        : "Tech roll chased"
+      : isProneState(ts)
+        ? "Punished after missed tech"
+        : "Punished during floor getup";
+    return {
+      reason: "tech-chase",
+      reasonDetail,
+      ...spatial,
+    };
+  }
+
+  // Rule 12: Airborne neutral hit — distinguish active/recent jump (<= 30f) from longer
   // airborne drift/fall (`air-hit`).
   if (isVictimAirborneAtHit) {
     let recentJump = isJumpActionState(
@@ -974,7 +1075,7 @@ export function classifyNeutralOpening(
     };
   }
 
-  // Rule 12: Grounded neutral hit / grab
+  // Rule 13: Grounded neutral hit / grab
   const s = victimPrevPost.actionStateId;
   const reasonDetail =
     s === ActionStateId.RunBrake || s === ActionStateId.TurnRun
