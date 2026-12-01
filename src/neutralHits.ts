@@ -468,6 +468,467 @@ function attackerWasHitOrShielded(
 }
 
 /**
+ * Maximum victim actionable frames after a shield-hitting move (and its forced
+ * landing lag) for a direct out-of-shield punish to remain `shield-pressure`.
+ */
+const MAX_SHIELD_PRESSURE_ACTIONABLE_FRAMES = 6;
+
+/**
+ * Returns the latest frame in `[startFrame, endFrame]` where `attackerPort`
+ * freshly entered `ShieldStun` (or restarted `ShieldStun` on a multi-hit
+ * move), or `-1` if none occurred.
+ */
+function findFreshShieldStunFrame(
+  replay: Replay,
+  attackerPort: PortIndex,
+  startFrame: number,
+  endFrame: number,
+): number {
+  for (let f = endFrame; f >= Math.max(0, startFrame); f--) {
+    const curr = replay.frames[f]?.ports[attackerPort]?.state;
+    if (!curr || !isShieldStunState(curr.actionStateId)) continue;
+    if (f === 0) return f;
+    const prev = replay.frames[f - 1]?.ports[attackerPort]?.state;
+    if (
+      !prev ||
+      !isShieldStunState(prev.actionStateId) ||
+      curr.actionFrameCounter < prev.actionFrameCounter
+    ) {
+      return f;
+    }
+  }
+  return -1;
+}
+
+/**
+ * When `victimPort` is in forced post-attack lag on `hitFrameIndex - 1`
+ * (`LandingLight`/`LandingHeavy`/`FallSpecial`/`LandingSpecial`), traces
+ * backward through that lag (allowing at most 2 bridging `Fall`/`FallAerial`
+ * frames, stopping immediately on any actionable state) to find the preceding
+ * single move swing `[startFrame, endFrame]`.
+ */
+function findPrecedingForcedLagMove(
+  replay: Replay,
+  hitFrameIndex: number,
+  victimPort: PortIndex,
+  goodName?: string,
+): { move: NeutralMoveId; startFrame: number; endFrame: number } | null {
+  let foundAttackEnd = -1;
+  let foundAttackStart = -1;
+  let lagMove: NeutralMoveId | undefined;
+  let prevMoveAfc: number | undefined;
+  let prevMoveStateId: number | undefined;
+  let bridgeFallFrames = 0;
+
+  for (let k = 1; k <= 35; k++) {
+    const f = hitFrameIndex - k;
+    if (f < 0) break;
+    const post = replay.frames[f]?.ports[victimPort]?.state;
+    if (!post) break;
+    if (
+      isHitstunState(post.actionStateId, post.hitstunCounter ?? 0) ||
+      isCaptureState(post.actionStateId)
+    ) {
+      break;
+    }
+
+    const mv = classifyActionStateToMove(
+      post.actionStateId,
+      post.characterId,
+      goodName,
+    );
+    if (mv) {
+      if (foundAttackEnd === -1) {
+        foundAttackEnd = f;
+        lagMove = mv;
+        foundAttackStart = f;
+        prevMoveAfc = post.actionFrameCounter;
+        prevMoveStateId = post.actionStateId;
+      } else if (
+        mv !== lagMove ||
+        (prevMoveStateId !== undefined &&
+          prevMoveAfc !== undefined &&
+          post.actionStateId === prevMoveStateId &&
+          post.actionFrameCounter > prevMoveAfc) ||
+        (mv === "jab" && post.actionStateId !== prevMoveStateId)
+      ) {
+        break;
+      } else {
+        foundAttackStart = f;
+        prevMoveAfc = post.actionFrameCounter;
+        prevMoveStateId = post.actionStateId;
+      }
+      continue;
+    }
+
+    if (foundAttackEnd !== -1) {
+      break;
+    }
+
+    if (isForcedPostAttackLagState(post.actionStateId)) {
+      continue;
+    }
+
+    // Allow up to 2 frames of airborne Fall immediately bridging AttackAir -> LandingLight/Heavy.
+    if (
+      (post.actionStateId === ActionStateId.Fall ||
+        post.actionStateId === ActionStateId.FallAerial) &&
+      bridgeFallFrames < 2
+    ) {
+      bridgeFallFrames++;
+      continue;
+    }
+
+    // Victim entered an actionable neutral state — stop scanning.
+    break;
+  }
+
+  if (
+    foundAttackEnd === -1 ||
+    !lagMove ||
+    hitFrameIndex - foundAttackEnd > 30
+  ) {
+    return null;
+  }
+  return {
+    move: lagMove,
+    startFrame: foundAttackStart,
+    endFrame: foundAttackEnd,
+  };
+}
+
+/**
+ * Returns true when `attackerPort` transitioned directly out of `ShieldStun`
+ * (ending on `stunEnd`) into their punishing move at `hitFrameIndex`, without
+ * wandering through neutral movement, rolls, double-jumps, ledge, or earlier
+ * attacks. Frames spent waiting in shield or falling from shield pushback while
+ * the victim is still locked in move/landing lag (`f <= victimLagEnd`) do not
+ * count against the post-lag out-of-shield frame caps.
+ */
+function isDirectOutOfShieldPunish(
+  replay: Replay,
+  attackerPort: PortIndex,
+  stunEnd: number,
+  victimLagEnd: number,
+  hitFrameIndex: number,
+  goodName?: string,
+): boolean {
+  let punishStart = hitFrameIndex;
+  const curr = replay.frames[hitFrameIndex]?.ports[attackerPort]?.state;
+  const prev = replay.frames[hitFrameIndex - 1]?.ports[attackerPort]?.state;
+  const currMove = curr
+    ? classifyActionStateToMove(curr.actionStateId, curr.characterId, goodName)
+    : null;
+  const prevMove = prev
+    ? classifyActionStateToMove(prev.actionStateId, prev.characterId, goodName)
+    : null;
+
+  if (currMove) {
+    const cnt = countConsecutiveMoveFrames(
+      replay,
+      hitFrameIndex,
+      attackerPort,
+      currMove,
+      goodName,
+    );
+    punishStart = Math.max(0, hitFrameIndex - cnt + 1);
+  } else if (prevMove) {
+    const cnt = countConsecutiveMoveFrames(
+      replay,
+      hitFrameIndex - 1,
+      attackerPort,
+      prevMove,
+      goodName,
+    );
+    punishStart = Math.max(0, hitFrameIndex - cnt);
+  }
+
+  if (punishStart <= stunEnd + 1) return true;
+
+  let postLagShieldFrames = 0;
+  let postLagShieldDropFrames = 0;
+  let postLagAirFrames = 0;
+  let jumpSquatFrames = 0;
+  let shieldOffFrames = 0;
+  let idleFrames = 0;
+
+  for (let f = stunEnd + 1; f < punishStart; f++) {
+    const st = replay.frames[f]?.ports[attackerPort]?.state;
+    if (!st) continue;
+    const id = st.actionStateId;
+    const afterVictimLag = f > victimLagEnd;
+
+    if (
+      id === ActionStateId.Shield ||
+      id === ActionStateId.ShieldOn ||
+      id === ActionStateId.ShieldStun
+    ) {
+      if (afterVictimLag && ++postLagShieldFrames > 10) return false;
+    } else if (id === ActionStateId.ShieldDrop) {
+      if (afterVictimLag && ++postLagShieldDropFrames > 15) return false;
+    } else if (isJumpSquatState(id)) {
+      if (++jumpSquatFrames > 8) return false;
+    } else if (
+      id === ActionStateId.JumpF ||
+      id === ActionStateId.JumpB ||
+      id === ActionStateId.Fall ||
+      id === ActionStateId.FallAerial
+    ) {
+      if (afterVictimLag && ++postLagAirFrames > 8) return false;
+    } else if (id === ActionStateId.ShieldOff) {
+      if (++shieldOffFrames > 12) return false;
+    } else if (id === ActionStateId.Idle) {
+      if (++idleFrames > 2) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Classifies Rule 3 (`shield-pressure`), returning the shield-hitting move
+ * only when the victim was actually punished for hitting shield:
+ * - Case A1: Victim is still in that same non-grab move swing on `i - 1`
+ *   (having reached active frames and freshly putting the attacker in
+ *   `ShieldStun`). If victim is inside a new move that did not hit shield,
+ *   returns `null` so Rule 6 classifies the new move.
+ * - Case A2: Victim is in forced post-attack lag on `i - 1` immediately after
+ *   a move that freshly put the attacker in `ShieldStun`. If that move did not
+ *   hit shield, returns `null` so Rule 7 classifies its whiff lag.
+ * - Case B: Victim is in a non-move, non-roll, non-shield state on `i - 1`
+ *   with `<= MAX_SHIELD_PRESSURE_ACTIONABLE_FRAMES` actionable frames since
+ *   their most recent move (and its forced lag) ended, without rolling or
+ *   shielding in between, that move (or its immediate projectile) caused fresh
+ *   `ShieldStun`, and the attacker punished directly out of shield.
+ */
+function classifyUnsafeShieldPressure(
+  replay: Replay,
+  hitFrameIndex: number,
+  victimPort: PortIndex,
+  attackerPort: PortIndex,
+  victimPrevPost: StateFrame,
+  victimCurrPost: StateFrame | undefined,
+  goodName?: string,
+): NeutralMoveId | null {
+  // Case A1: Victim actively inside a move on hitFrameIndex - 1.
+  const prevMove = classifyActionStateToMove(
+    victimPrevPost.actionStateId,
+    victimPrevPost.characterId,
+    goodName,
+  );
+  if (prevMove) {
+    if (prevMove === "grab") return null;
+    const framesInMove = countConsecutiveMoveFrames(
+      replay,
+      hitFrameIndex - 1,
+      victimPort,
+      prevMove,
+      goodName,
+    );
+    const firstActiveAfc = getMoveFirstActiveAfc(
+      prevMove,
+      victimPrevPost.characterId,
+      victimPrevPost.actionStateId,
+      goodName,
+    );
+    const victimMoveFrame = resolveVictimMoveFrame(
+      replay,
+      hitFrameIndex,
+      victimPort,
+      victimPrevPost,
+      framesInMove,
+    );
+    if (victimMoveFrame < firstActiveAfc) return null;
+    const moveStart = Math.max(0, hitFrameIndex - framesInMove);
+    const freshStun = findFreshShieldStunFrame(
+      replay,
+      attackerPort,
+      moveStart,
+      hitFrameIndex - 1,
+    );
+    if (freshStun !== -1) {
+      const vAtStun = replay.frames[freshStun]?.ports[victimPort]?.state;
+      const elapsedAtStun = freshStun - moveStart;
+      if (
+        elapsedAtStun >= firstActiveAfc - 1 ||
+        (vAtStun !== undefined &&
+          vAtStun.actionFrameCounter >= firstActiveAfc - 1)
+      ) {
+        return prevMove;
+      }
+    }
+    return null;
+  }
+
+  // Never preempt Rule 4 (roll-punish) or Rule 5 (shield-punish).
+  if (
+    isShieldRollActionState(victimPrevPost.actionStateId) ||
+    (victimCurrPost !== undefined &&
+      isShieldRollActionState(victimCurrPost.actionStateId))
+  ) {
+    return null;
+  }
+  if (
+    isShieldBreakOrStunState(victimPrevPost.actionStateId) ||
+    isShieldState(victimPrevPost.actionStateId) ||
+    isShieldStunState(victimPrevPost.actionStateId)
+  ) {
+    return null;
+  }
+
+  // Case A2: Victim in forced post-attack lag on hitFrameIndex - 1.
+  if (isForcedPostAttackLagState(victimPrevPost.actionStateId)) {
+    const lagMove = findPrecedingForcedLagMove(
+      replay,
+      hitFrameIndex,
+      victimPort,
+      goodName,
+    );
+    if (lagMove) {
+      if (
+        lagMove.move !== "grab" &&
+        findFreshShieldStunFrame(
+          replay,
+          attackerPort,
+          lagMove.startFrame,
+          Math.min(hitFrameIndex - 1, lagMove.endFrame + 2),
+        ) !== -1
+      ) {
+        return lagMove.move;
+      }
+      return null;
+    }
+  }
+
+  // Case B: Victim just exited a shield-hitting move and ate an immediate OoS punish.
+  let moveEnd = -1;
+  let lastMove: NeutralMoveId | undefined;
+  let lastMoveCharId = victimPrevPost.characterId;
+  for (let k = 1; k <= 35; k++) {
+    const f = hitFrameIndex - k;
+    if (f < 0) break;
+    const post = replay.frames[f]?.ports[victimPort]?.state;
+    if (!post) break;
+    if (
+      isHitstunState(post.actionStateId, post.hitstunCounter ?? 0) ||
+      isCaptureState(post.actionStateId) ||
+      isShieldRollActionState(post.actionStateId) ||
+      isShieldState(post.actionStateId) ||
+      isShieldBreakOrStunState(post.actionStateId)
+    ) {
+      return null;
+    }
+    const mv = classifyActionStateToMove(
+      post.actionStateId,
+      post.characterId,
+      goodName,
+    );
+    if (mv) {
+      moveEnd = f;
+      lastMove = mv;
+      lastMoveCharId = post.characterId;
+      break;
+    }
+  }
+  if (moveEnd === -1 || !lastMove || lastMove === "grab") return null;
+
+  const framesInMove = countConsecutiveMoveFrames(
+    replay,
+    moveEnd,
+    victimPort,
+    lastMove,
+    goodName,
+  );
+  const moveStart = Math.max(0, moveEnd - framesInMove + 1);
+
+  // Skip forced post-attack lag immediately following the move (with up to 2
+  // bridging Fall/FallAerial frames only if followed directly by forced lag).
+  let cursor = moveEnd + 1;
+  let bridgeFall = 0;
+  while (cursor < hitFrameIndex && bridgeFall < 2) {
+    const sid = replay.frames[cursor]?.ports[victimPort]?.state?.actionStateId;
+    if (sid === ActionStateId.Fall || sid === ActionStateId.FallAerial) {
+      bridgeFall++;
+      cursor++;
+    } else {
+      break;
+    }
+  }
+  const cursorSid =
+    replay.frames[cursor]?.ports[victimPort]?.state?.actionStateId;
+  if (
+    cursor < hitFrameIndex &&
+    cursorSid !== undefined &&
+    isForcedPostAttackLagState(cursorSid)
+  ) {
+    while (cursor < hitFrameIndex) {
+      const sid =
+        replay.frames[cursor]?.ports[victimPort]?.state?.actionStateId;
+      if (sid !== undefined && isForcedPostAttackLagState(sid)) {
+        cursor++;
+      } else {
+        break;
+      }
+    }
+  } else {
+    cursor = moveEnd + 1;
+  }
+
+  const victimLagEnd = cursor - 1;
+  const victimActionableFrames = hitFrameIndex - cursor;
+  if (victimActionableFrames > MAX_SHIELD_PRESSURE_ACTIONABLE_FRAMES) {
+    return null;
+  }
+
+  let freshStun = findFreshShieldStunFrame(
+    replay,
+    attackerPort,
+    moveStart,
+    Math.min(hitFrameIndex - 1, moveEnd + 2),
+  );
+  if (freshStun === -1) {
+    for (let f = hitFrameIndex - 1; f > moveEnd + 2; f--) {
+      if (findFreshShieldStunFrame(replay, attackerPort, f, f) !== -1) {
+        const projAttr = findAllowedProjectileNearTarget(
+          replay,
+          f,
+          lastMoveCharId,
+          attackerPort,
+        );
+        if (projAttr && projAttr.move === lastMove) {
+          freshStun = f;
+          break;
+        }
+      }
+    }
+  }
+  if (freshStun === -1) return null;
+
+  let stunEnd = freshStun;
+  while (stunEnd + 1 < hitFrameIndex) {
+    const nextAtt = replay.frames[stunEnd + 1]?.ports[attackerPort]?.state;
+    if (!nextAtt || !isShieldStunState(nextAtt.actionStateId)) break;
+    stunEnd++;
+  }
+
+  if (
+    !isDirectOutOfShieldPunish(
+      replay,
+      attackerPort,
+      stunEnd,
+      victimLagEnd,
+      hitFrameIndex,
+      goodName,
+    )
+  ) {
+    return null;
+  }
+
+  return lastMove;
+}
+
+/**
  * Resolves which player came out ahead on a simultaneous neutral trade without
  * favoring the lower port:
  * 1. Higher immediate damage dealt on the trade frame.
@@ -558,7 +1019,7 @@ function resolveTradeWinner(
  * Evaluated strictly in physical-cause priority order:
  * 1. Simultaneous Trade (attacker also took a fresh hit/damage on `hitFrameIndex`)
  * 2. Missed Z-Cancel (`LandingAirN..X` `0x0d6-0x0db` on `hitFrameIndex - 1` or `hitFrameIndex`)
- * 3. Unsafe Shield Pressure (victim's attack/projectile put attacker in `ShieldStun` within 45f)
+ * 3. Unsafe Shield Pressure (victim's shield-hitting move punished in move/forced lag, or directly out of shield within 6 actionable frames without starting a new move, roll, or shield)
  * 4. Roll Punish (`RollF`/`RollB` on `hitFrameIndex - 1` or `hitFrameIndex`)
  * 5. Shield Punish (shield break / dizzy, grabbed while shielding, caught dropping shield in `ShieldOff`, or shield-poked)
  * 6. Active Attack Interrupted (`stuffed-startup` before character move's first active frame, `unsafe-hit` if the swing freshly connected and was punished in endlag, otherwise `whiff-punish`)
@@ -634,35 +1095,68 @@ export function classifyNeutralOpening(
       : null;
   if (missedZStateId !== null) {
     let aerialMove = missedZCancelAerialMove(missedZStateId) ?? undefined;
-    if (!aerialMove) {
-      for (let m = 2; m <= 35; m++) {
-        const prev = replay.frames[hitFrameIndex - m]?.ports[victimPort]?.state;
-        if (!prev) break;
-        const mv = classifyActionStateToMove(
-          prev.actionStateId,
-          prev.characterId,
-          goodName,
-        );
-        if (
-          mv === "nair" ||
-          mv === "fair" ||
-          mv === "bair" ||
-          mv === "uair" ||
-          mv === "dair"
-        ) {
-          aerialMove = mv;
-          break;
-        }
-      }
-    }
-    let hitShieldBeforeMissedZ = false;
-    for (let m = 1; m <= 25; m++) {
-      const ap = replay.frames[hitFrameIndex - m]?.ports[attackerPort]?.state;
-      if (!ap) break;
-      if (isShieldStunState(ap.actionStateId)) {
-        hitShieldBeforeMissedZ = true;
+    let aerialEnd = -1;
+    let bridgeFallFrames = 0;
+    for (let m = 1; m <= 45; m++) {
+      const f = hitFrameIndex - m;
+      if (f < 0) break;
+      const prev = replay.frames[f]?.ports[victimPort]?.state;
+      if (!prev) break;
+      if (
+        isHitstunState(prev.actionStateId, prev.hitstunCounter ?? 0) ||
+        isCaptureState(prev.actionStateId)
+      ) {
         break;
       }
+      if (isMissedZCancelState(prev.actionStateId)) {
+        continue;
+      }
+      const mv = classifyActionStateToMove(
+        prev.actionStateId,
+        prev.characterId,
+        goodName,
+      );
+      if (
+        mv === "nair" ||
+        mv === "fair" ||
+        mv === "bair" ||
+        mv === "uair" ||
+        mv === "dair"
+      ) {
+        if (!aerialMove || aerialMove === mv) {
+          aerialMove = mv;
+          aerialEnd = f;
+        }
+        break;
+      }
+      if (
+        (prev.actionStateId === ActionStateId.Fall ||
+          prev.actionStateId === ActionStateId.FallAerial) &&
+        bridgeFallFrames < 2
+      ) {
+        bridgeFallFrames++;
+        continue;
+      }
+      break;
+    }
+
+    let hitShieldBeforeMissedZ = false;
+    if (aerialEnd !== -1 && aerialMove) {
+      const aerialFrames = countConsecutiveMoveFrames(
+        replay,
+        aerialEnd,
+        victimPort,
+        aerialMove,
+        goodName,
+      );
+      const aerialStart = Math.max(0, aerialEnd - aerialFrames + 1);
+      hitShieldBeforeMissedZ =
+        findFreshShieldStunFrame(
+          replay,
+          attackerPort,
+          aerialStart,
+          Math.min(hitFrameIndex - 1, aerialEnd + 2),
+        ) !== -1;
     }
     return {
       reason: "missed-z-cancel",
@@ -674,60 +1168,25 @@ export function classifyNeutralOpening(
     };
   }
 
-  // Rule 3: Unsafe Shield Pressure (victim's attack/projectile caused attacker ShieldStun within 45f)
-  for (let k = 1; k <= 45; k++) {
-    const f = hitFrameIndex - k;
-    if (f < 0) break;
-    const vPost = replay.frames[f]?.ports[victimPort]?.state;
-    const aPost = replay.frames[f]?.ports[attackerPort]?.state;
-    if (!vPost || !aPost) continue;
-    if (
-      isHitstunState(vPost.actionStateId, vPost.hitstunCounter ?? 0) ||
-      isCaptureState(vPost.actionStateId)
-    ) {
-      break;
-    }
-    if (isShieldStunState(aPost.actionStateId)) {
-      let victimMove: NeutralMoveId | undefined;
-      for (let m = 0; m <= 15; m++) {
-        const vp = replay.frames[f - m]?.ports[victimPort]?.state;
-        if (!vp) break;
-        if (
-          isHitstunState(vp.actionStateId, vp.hitstunCounter ?? 0) ||
-          isCaptureState(vp.actionStateId)
-        ) {
-          break;
-        }
-        const mv = classifyActionStateToMove(
-          vp.actionStateId,
-          vp.characterId,
-          goodName,
-        );
-        if (mv) {
-          victimMove = mv;
-          break;
-        }
-      }
-      if (!victimMove) {
-        const projAttr = findAllowedProjectileNearTarget(
-          replay,
-          f,
-          vPost.characterId,
-          attackerPort,
-        );
-        if (projAttr) {
-          victimMove = projAttr.move;
-        }
-      }
-      if (victimMove) {
-        return {
-          reason: "shield-pressure",
-          reasonDetail: "Attacked into shield (punished out of shield)",
-          victimMove,
-          ...spatial,
-        };
-      }
-    }
+  // Rule 3: Unsafe Shield Pressure (victim's shield-hitting move punished in
+  // move/forced lag, or immediately out of shield without starting a new move,
+  // roll, or shield).
+  const shieldPressureMove = classifyUnsafeShieldPressure(
+    replay,
+    hitFrameIndex,
+    victimPort,
+    attackerPort,
+    victimPrevPost,
+    victimCurrPost,
+    goodName,
+  );
+  if (shieldPressureMove) {
+    return {
+      reason: "shield-pressure",
+      reasonDetail: "Attacked into shield (punished out of shield)",
+      victimMove: shieldPressureMove,
+      ...spatial,
+    };
   }
 
   // Rule 4: Roll Punish (caught directly during RollF/RollB)
@@ -851,83 +1310,19 @@ export function classifyNeutralOpening(
   // or Up-B FallSpecial/LandingSpecial). Stops immediately on any actionable neutral state
   // so attacks followed by idle/walk/dash/shield/jump aren't misattributed as whiff-punishes.
   if (isForcedPostAttackLagState(victimPrevPost.actionStateId)) {
-    let foundAttackEnd = -1;
-    let foundAttackStart = -1;
-    let whiffMove: NeutralMoveId | undefined;
-    let prevMoveAfc: number | undefined;
-    let prevMoveStateId: number | undefined;
-    let bridgeFallFrames = 0;
-
-    for (let k = 1; k <= 35; k++) {
-      const f = hitFrameIndex - k;
-      if (f < 0) break;
-      const post = replay.frames[f]?.ports[victimPort]?.state;
-      if (!post) break;
-      if (
-        isHitstunState(post.actionStateId, post.hitstunCounter ?? 0) ||
-        isCaptureState(post.actionStateId)
-      ) {
-        break;
-      }
-
-      const mv = classifyActionStateToMove(
-        post.actionStateId,
-        post.characterId,
-        goodName,
-      );
-      if (mv) {
-        if (foundAttackEnd === -1) {
-          foundAttackEnd = f;
-          whiffMove = mv;
-          foundAttackStart = f;
-          prevMoveAfc = post.actionFrameCounter;
-          prevMoveStateId = post.actionStateId;
-        } else if (
-          mv !== whiffMove ||
-          (prevMoveStateId !== undefined &&
-            prevMoveAfc !== undefined &&
-            post.actionStateId === prevMoveStateId &&
-            post.actionFrameCounter > prevMoveAfc) ||
-          (mv === "jab" && post.actionStateId !== prevMoveStateId)
-        ) {
-          break;
-        } else {
-          foundAttackStart = f;
-          prevMoveAfc = post.actionFrameCounter;
-          prevMoveStateId = post.actionStateId;
-        }
-        continue;
-      }
-
-      if (foundAttackEnd !== -1) {
-        break;
-      }
-
-      if (isForcedPostAttackLagState(post.actionStateId)) {
-        continue;
-      }
-
-      // Allow up to 2 frames of airborne Fall immediately bridging AttackAir -> LandingLight/Heavy.
-      if (
-        (post.actionStateId === ActionStateId.Fall ||
-          post.actionStateId === ActionStateId.FallAerial) &&
-        bridgeFallFrames < 2
-      ) {
-        bridgeFallFrames++;
-        continue;
-      }
-
-      // Victim entered an actionable neutral state — stop scanning.
-      break;
-    }
-
-    if (foundAttackEnd !== -1 && hitFrameIndex - foundAttackEnd <= 30) {
-      const checkEnd = Math.min(hitFrameIndex, foundAttackEnd + 2);
+    const lagMove = findPrecedingForcedLagMove(
+      replay,
+      hitFrameIndex,
+      victimPort,
+      goodName,
+    );
+    if (lagMove) {
+      const checkEnd = Math.min(hitFrameIndex, lagMove.endFrame + 2);
       if (
         !attackerWasHitOrShielded(
           replay,
           attackerPort,
-          foundAttackStart,
+          lagMove.startFrame,
           checkEnd,
         )
       ) {
@@ -939,7 +1334,7 @@ export function classifyNeutralOpening(
           reasonDetail: isUpBLag
             ? "Whiff-punished in Up-B recovery lag"
             : "Whiff-punished during Z-cancel landing lag",
-          victimMove: whiffMove,
+          victimMove: lagMove.move,
           ...spatial,
         };
       }

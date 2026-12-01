@@ -3606,4 +3606,525 @@ describe("classifyNeutralOpening", () => {
     expect(getupAttack.reason).toBe("stuffed-startup");
     expect(getupAttack.victimMove).toBe("getup-attack");
   });
+
+  it("does not misclassify a later whiffed move, forced whiff lag, roll, shield, or non-OoS hit as shield-pressure", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+
+    const buildTimelineReplay = (
+      p0Seq: Array<{ id: number; afc?: number; grounded?: boolean }>,
+      p1Seq: Array<{
+        id: number;
+        afc?: number;
+        grounded?: boolean;
+        hit?: boolean;
+      }>,
+    ): Replay => {
+      const len = Math.min(p0Seq.length, p1Seq.length);
+      const frames: Frame[] = [];
+      for (let f = 0; f < len; f++) {
+        const s0 = p0Seq[f]!;
+        const s1 = p1Seq[f]!;
+        frames.push({
+          frame: f,
+          ports: {
+            [p0]: {
+              input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p0,
+                characterId: CharacterId.Yoshi,
+                actionStateId: s0.id,
+                actionFrameCounter: s0.afc ?? 0,
+                positionX: 0,
+                positionY: s0.grounded === false ? 150 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s0.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: 0,
+                comboHitCount: 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [p1]: {
+              input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p1,
+                characterId: CharacterId.Pikachu,
+                actionStateId: s1.id,
+                actionFrameCounter: s1.afc ?? 0,
+                positionX: 120,
+                positionY: s1.grounded === false ? 150 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: s1.hit ? 12 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s1.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: s1.hit ? 20 : 0,
+                comboHitCount: s1.hit ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        } as unknown as Frame);
+      }
+      return {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames,
+      } as unknown as Replay;
+    };
+
+    const run = (
+      id: number,
+      count: number,
+      grounded = true,
+    ): Array<{ id: number; afc: number; grounded: boolean }> =>
+      Array.from({ length: count }, (_, idx) => ({ id, afc: idx, grounded }));
+
+    // 1. Uair hits shield -> Z-cancel -> jump -> new whiffed Nair -> Dair punish
+    //    Attacker jumped OoS and floated in JumpF before starting Dair.
+    const whiffNewNairP0 = [
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.ShieldStun, 8),
+      ...run(ActionStateId.Shield, 2),
+      ...run(ActionStateId.ShieldJumpSquat, 2),
+      ...run(ActionStateId.JumpF, 18, false),
+      ...run(ActionStateId.Dair, 4, false),
+    ];
+    const whiffNewNairP1 = [
+      ...run(ActionStateId.Uair, 10, false),
+      ...run(ActionStateId.LandingLight, 4, true),
+      ...run(ActionStateId.JumpSquat, 3, true),
+      ...run(ActionStateId.JumpF, 2, false),
+      ...run(ActionStateId.Nair, 18, false),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: false, hit: true },
+    ];
+    const rNewNair = classifyNeutralOpening(
+      buildTimelineReplay(whiffNewNairP0, whiffNewNairP1),
+      whiffNewNairP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rNewNair.reason).toBe("whiff-punish");
+    expect(rNewNair.victimMove).toBe("nair");
+
+    // 2. Uair hits shield -> land -> shield -> shield-drop -> new whiffed Fair -> LandingLight
+    const whiffLagAfterNewP0 = [
+      ...run(ActionStateId.Shield, 3),
+      ...run(ActionStateId.ShieldStun, 7),
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.ShieldJumpSquat, 3),
+      ...run(ActionStateId.JumpF, 14, false),
+      ...run(ActionStateId.Fair, 5, false),
+    ];
+    const whiffLagAfterNewP1 = [
+      ...run(ActionStateId.Uair, 8, false),
+      ...run(ActionStateId.LandingLight, 4, true),
+      ...run(ActionStateId.ShieldOn, 2, true),
+      ...run(ActionStateId.ShieldDrop, 5, false),
+      ...run(ActionStateId.Fair, 12, false),
+      ...run(ActionStateId.LandingLight, 4, true),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: true, hit: true },
+    ];
+    const rWhiffLag = classifyNeutralOpening(
+      buildTimelineReplay(whiffLagAfterNewP0, whiffLagAfterNewP1),
+      whiffLagAfterNewP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rWhiffLag.reason).toBe("whiff-punish");
+    expect(rWhiffLag.victimMove).toBe("fair");
+
+    // 3. Uair hits shield -> land -> rolls (RollB) -> punished in roll -> roll-punish
+    const rollAfterP0 = [
+      ...run(ActionStateId.Shield, 3),
+      ...run(ActionStateId.ShieldStun, 7),
+      ...run(ActionStateId.ShieldOff, 11),
+      ...run(ActionStateId.Dash, 3),
+      ...run(ActionStateId.USmash, 4),
+    ];
+    const rollAfterP1 = [
+      ...run(ActionStateId.Uair, 8, false),
+      ...run(ActionStateId.LandingLight, 4, true),
+      ...run(ActionStateId.ShieldOn, 3, true),
+      ...run(ActionStateId.RollB, 12, true),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: true, hit: true },
+    ];
+    const rRoll = classifyNeutralOpening(
+      buildTimelineReplay(rollAfterP0, rollAfterP1),
+      rollAfterP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rRoll.reason).toBe("roll-punish");
+
+    // 4. Uair hits shield -> land -> shields and drops shield -> caught in ShieldOff -> shield-punish
+    const shieldOffP0 = [
+      ...run(ActionStateId.Shield, 3),
+      ...run(ActionStateId.ShieldStun, 7),
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.Grab, 5),
+      ...run(ActionStateId.GrabPull, 1),
+    ];
+    const shieldOffP1 = [
+      ...run(ActionStateId.Uair, 8, false),
+      ...run(ActionStateId.LandingLight, 4, true),
+      ...run(ActionStateId.ShieldOn, 3, true),
+      ...run(ActionStateId.ShieldOff, 4, true),
+      { id: ActionStateId.CapturePulled, afc: 0, grounded: true, hit: true },
+    ];
+    const rShield = classifyNeutralOpening(
+      buildTimelineReplay(shieldOffP0, shieldOffP1),
+      shieldOffP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rShield.reason).toBe("shield-punish");
+
+    // 5. Uair hits shield -> attacker drops shield and idles 12f while victim dashes -> standing-hit
+    const staleIdleP0 = [
+      ...run(ActionStateId.Shield, 3),
+      ...run(ActionStateId.ShieldStun, 7),
+      ...run(ActionStateId.ShieldOff, 11),
+      ...run(ActionStateId.Idle, 12),
+      ...run(ActionStateId.USmash, 4),
+    ];
+    const staleIdleP1 = [
+      ...run(ActionStateId.Uair, 8, false),
+      ...run(ActionStateId.LandingLight, 4, true),
+      ...run(ActionStateId.Idle, 10, true),
+      ...run(ActionStateId.Dash, 14, true),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: true, hit: true },
+    ];
+    const rStale = classifyNeutralOpening(
+      buildTimelineReplay(staleIdleP0, staleIdleP1),
+      staleIdleP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rStale.reason).toBe("standing-hit");
+
+    // 6. Uair hits shield -> Z-cancel -> starts follow-up UTilt, stuffed before active -> stuffed-startup (utilt)
+    const followUpStartupP0 = [
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.ShieldStun, 6),
+      ...run(ActionStateId.Shield, 1),
+      ...run(ActionStateId.Grab, 5),
+      ...run(ActionStateId.GrabPull, 1),
+    ];
+    const followUpStartupP1 = [
+      ...run(ActionStateId.Uair, 10, false),
+      ...run(ActionStateId.LandingLight, 4, true),
+      ...run(ActionStateId.UTilt, 2, true), // afc 0..1 -> moveFrame 2 < Pikachu UTilt firstActive (4)
+      { id: ActionStateId.CapturePulled, afc: 0, grounded: true, hit: true },
+    ];
+    const rFollowUpStartup = classifyNeutralOpening(
+      buildTimelineReplay(followUpStartupP0, followUpStartupP1),
+      followUpStartupP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rFollowUpStartup.reason).toBe("stuffed-startup");
+    expect(rFollowUpStartup.victimMove).toBe("utilt");
+  });
+
+  it("preserves genuine shield-pressure in move endlag, forced landing lag, and direct OoS punishes", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+
+    const buildTimelineReplay = (
+      p0Seq: Array<{ id: number; afc?: number; grounded?: boolean }>,
+      p1Seq: Array<{
+        id: number;
+        afc?: number;
+        grounded?: boolean;
+        hit?: boolean;
+      }>,
+    ): Replay => {
+      const len = Math.min(p0Seq.length, p1Seq.length);
+      const frames: Frame[] = [];
+      for (let f = 0; f < len; f++) {
+        const s0 = p0Seq[f]!;
+        const s1 = p1Seq[f]!;
+        frames.push({
+          frame: f,
+          ports: {
+            [p0]: {
+              input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p0,
+                characterId: CharacterId.Fox,
+                actionStateId: s0.id,
+                actionFrameCounter: s0.afc ?? 0,
+                positionX: 0,
+                positionY: s0.grounded === false ? 150 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s0.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: 0,
+                comboHitCount: 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [p1]: {
+              input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p1,
+                characterId: CharacterId.Pikachu,
+                actionStateId: s1.id,
+                actionFrameCounter: s1.afc ?? 0,
+                positionX: 80,
+                positionY: s1.grounded === false ? 150 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: s1.hit ? 10 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s1.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: s1.hit ? 20 : 0,
+                comboHitCount: s1.hit ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        } as unknown as Frame);
+      }
+      return {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames,
+      } as unknown as Replay;
+    };
+
+    const run = (
+      id: number,
+      count: number,
+      grounded = true,
+    ): Array<{ id: number; afc: number; grounded: boolean }> =>
+      Array.from({ length: count }, (_, idx) => ({ id, afc: idx, grounded }));
+
+    // Case A1: Victim still stuck in laggy FSmash endlag after hitting shield,
+    // even when attacker drops shield and dashes in to grab.
+    // Pikachu FSmash first active frame is afc=20, so ShieldStun begins at f=20.
+    const sameMoveP0 = [
+      ...run(ActionStateId.Shield, 20),
+      ...run(ActionStateId.ShieldStun, 8),
+      ...run(ActionStateId.ShieldOff, 11),
+      ...run(ActionStateId.Dash, 3),
+      ...run(ActionStateId.Grab, 5),
+      ...run(ActionStateId.GrabPull, 1),
+    ];
+    const sameMoveP1 = [
+      ...run(ActionStateId.FSmash3, 47, true),
+      { id: ActionStateId.CapturePulled, afc: 0, grounded: true, hit: true },
+    ];
+    const rSameMove = classifyNeutralOpening(
+      buildTimelineReplay(sameMoveP0, sameMoveP1),
+      sameMoveP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rSameMove.reason).toBe("shield-pressure");
+    expect(rSameMove.victimMove).toBe("fsmash");
+
+    // Case A2: Victim hits shield with Uair and is punished during Z-cancel LandingLight.
+    const sameLagP0 = [
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.ShieldStun, 6),
+      ...run(ActionStateId.Grab, 5),
+      ...run(ActionStateId.GrabPull, 1),
+    ];
+    const sameLagP1 = [
+      ...run(ActionStateId.Uair, 12, false),
+      ...run(ActionStateId.LandingLight, 3, true),
+      { id: ActionStateId.CapturePulled, afc: 0, grounded: true, hit: true },
+    ];
+    const rSameLag = classifyNeutralOpening(
+      buildTimelineReplay(sameLagP0, sameLagP1),
+      sameLagP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rSameLag.reason).toBe("shield-pressure");
+    expect(rSameLag.victimMove).toBe("uair");
+
+    // Case B: Victim hits shield high with Uair, attacker waits in Shield while
+    // victim falls/lands in LandingLight, then immediate Shield Grab catches
+    // victim after 3 actionable frames.
+    const directOoSP0 = [
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.ShieldStun, 6),
+      ...run(ActionStateId.Shield, 14),
+      ...run(ActionStateId.Grab, 5),
+      ...run(ActionStateId.GrabPull, 1),
+    ];
+    const directOoSP1 = [
+      ...run(ActionStateId.Uair, 22, false),
+      ...run(ActionStateId.LandingLight, 4, true),
+      ...run(ActionStateId.Idle, 3, true),
+      { id: ActionStateId.CapturePulled, afc: 0, grounded: true, hit: true },
+    ];
+    const rDirectOoS = classifyNeutralOpening(
+      buildTimelineReplay(directOoSP0, directOoSP1),
+      directOoSP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rDirectOoS.reason).toBe("shield-pressure");
+    expect(rDirectOoS.victimMove).toBe("uair");
+  });
+
+  it("scopes missed-z-cancel on-shield detail to the missed-Z aerial itself", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+
+    const buildReplay = (p0States: number[], p1States: number[]): Replay =>
+      ({
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames: p0States.map((s0, f) => ({
+          frame: f,
+          ports: {
+            [p0]: {
+              input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p0,
+                characterId: CharacterId.Fox,
+                actionStateId: s0,
+                actionFrameCounter: f,
+                positionX: 0,
+                positionY: 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: true,
+                hurtboxState: 1,
+                hitstunCounter: 0,
+                comboHitCount: 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [p1]: {
+              input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p1,
+                characterId: CharacterId.Pikachu,
+                actionStateId: p1States[f]!,
+                actionFrameCounter: f,
+                positionX: 80,
+                positionY: 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: f === p0States.length - 1 ? 10 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: true,
+                hurtboxState: 1,
+                hitstunCounter: f === p0States.length - 1 ? 18 : 0,
+                comboHitCount: f === p0States.length - 1 ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        })),
+      }) as unknown as Replay;
+
+    // Earlier Uair hit shield, then a separate Nair whiffed and missed Z-cancel -> NOT "on shield"
+    const p0PriorStun = [
+      ActionStateId.Shield,
+      ActionStateId.ShieldStun,
+      ActionStateId.ShieldStun,
+      ActionStateId.ShieldStun,
+      ActionStateId.ShieldOff,
+      ActionStateId.ShieldOff,
+      ActionStateId.Idle,
+      ActionStateId.Idle,
+      ActionStateId.Idle,
+      ActionStateId.Idle,
+      ActionStateId.Idle,
+      ActionStateId.Idle,
+      ActionStateId.USmash,
+    ];
+    const p1SeparateNair = [
+      ActionStateId.Uair,
+      ActionStateId.Uair,
+      ActionStateId.LandingLight,
+      ActionStateId.JumpSquat,
+      ActionStateId.JumpF,
+      ActionStateId.Nair,
+      ActionStateId.Nair,
+      ActionStateId.Nair,
+      ActionStateId.Nair,
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirN,
+      ActionStateId.DamageMid1,
+    ];
+    const rWhiffedMissedZ = classifyNeutralOpening(
+      buildReplay(p0PriorStun, p1SeparateNair),
+      p0PriorStun.length - 1,
+      p1,
+      p0,
+    );
+    expect(rWhiffedMissedZ.reason).toBe("missed-z-cancel");
+    expect(rWhiffedMissedZ.victimMove).toBe("nair");
+    expect(rWhiffedMissedZ.reasonDetail).toBe(
+      "Punished during missed Z-cancel landing lag",
+    );
+
+    // Nair itself hit shield and missed Z-cancel -> "on shield"
+    const p0DirectStun = [
+      ActionStateId.Shield,
+      ActionStateId.Shield,
+      ActionStateId.ShieldStun,
+      ActionStateId.ShieldStun,
+      ActionStateId.ShieldStun,
+      ActionStateId.Grab,
+      ActionStateId.Grab,
+      ActionStateId.GrabPull,
+    ];
+    const p1DirectNair = [
+      ActionStateId.Nair,
+      ActionStateId.Nair,
+      ActionStateId.Nair,
+      ActionStateId.Nair,
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirN,
+      ActionStateId.CapturePulled,
+    ];
+    const rOnShieldMissedZ = classifyNeutralOpening(
+      buildReplay(p0DirectStun, p1DirectNair),
+      p0DirectStun.length - 1,
+      p1,
+      p0,
+    );
+    expect(rOnShieldMissedZ.reason).toBe("missed-z-cancel");
+    expect(rOnShieldMissedZ.victimMove).toBe("nair");
+    expect(rOnShieldMissedZ.reasonDetail).toBe(
+      "Missed Z-cancel on shield (punished out of shield)",
+    );
+  });
 });
