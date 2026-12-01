@@ -4126,5 +4126,519 @@ describe("classifyNeutralOpening", () => {
     expect(rOnShieldMissedZ.reasonDetail).toBe(
       "Missed Z-cancel on shield (punished out of shield)",
     );
+
+    // Nair hit shield and missed Z-cancel, but attacker dropped shield and dashed in -> omit "(punished out of shield)"
+    const p0DashPunish = [
+      ActionStateId.Shield,
+      ActionStateId.ShieldStun,
+      ActionStateId.ShieldStun,
+      ActionStateId.ShieldOff,
+      ActionStateId.ShieldOff,
+      ActionStateId.Dash,
+      ActionStateId.Dash,
+      ActionStateId.Grab,
+      ActionStateId.GrabPull,
+    ];
+    const p1LongMissedZ = [
+      ActionStateId.Nair,
+      ActionStateId.Nair,
+      ActionStateId.Nair,
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirN,
+      ActionStateId.LandingAirN,
+      ActionStateId.CapturePulled,
+    ];
+    const rOnShieldNonOoS = classifyNeutralOpening(
+      buildReplay(p0DashPunish, p1LongMissedZ),
+      p0DashPunish.length - 1,
+      p1,
+      p0,
+    );
+    expect(rOnShieldNonOoS.reason).toBe("missed-z-cancel");
+    expect(rOnShieldNonOoS.victimMove).toBe("nair");
+    expect(rOnShieldNonOoS.reasonDetail).toBe("Missed Z-cancel on shield");
+  });
+
+  it("skips missed Z-cancel lag and allows platform push-off double-jumps in shield-pressure Case B", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+
+    const buildTimelineReplay = (
+      p0Seq: Array<{ id: number; afc?: number; grounded?: boolean }>,
+      p1Seq: Array<{
+        id: number;
+        afc?: number;
+        grounded?: boolean;
+        hit?: boolean;
+      }>,
+    ): Replay => {
+      const len = Math.min(p0Seq.length, p1Seq.length);
+      const frames: Frame[] = [];
+      for (let f = 0; f < len; f++) {
+        const s0 = p0Seq[f]!;
+        const s1 = p1Seq[f]!;
+        frames.push({
+          frame: f,
+          ports: {
+            [p0]: {
+              input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p0,
+                characterId: CharacterId.Fox,
+                actionStateId: s0.id,
+                actionFrameCounter: s0.afc ?? 0,
+                positionX: 0,
+                positionY: s0.grounded === false ? 150 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s0.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: 0,
+                comboHitCount: 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [p1]: {
+              input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p1,
+                characterId: CharacterId.Pikachu,
+                actionStateId: s1.id,
+                actionFrameCounter: s1.afc ?? 0,
+                positionX: 80,
+                positionY: s1.grounded === false ? 150 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: s1.hit ? 10 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s1.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: s1.hit ? 20 : 0,
+                comboHitCount: s1.hit ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        } as unknown as Frame);
+      }
+      return {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames,
+      } as unknown as Replay;
+    };
+
+    const run = (
+      id: number,
+      count: number,
+      grounded = true,
+    ): Array<{ id: number; afc: number; grounded: boolean }> =>
+      Array.from({ length: count }, (_, idx) => ({ id, afc: idx, grounded }));
+
+    // 1. Aerial on shield -> missed Z-cancel (LandingAirX) x 12 -> Idle x 2 -> shield grab => shield-pressure
+    const missedZShieldGrabP0 = [
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.ShieldStun, 6),
+      ...run(ActionStateId.Shield, 8),
+      ...run(ActionStateId.Grab, 5),
+      ...run(ActionStateId.GrabPull, 1),
+    ];
+    const missedZShieldGrabP1 = [
+      ...run(ActionStateId.Uair, 9, false),
+      ...run(ActionStateId.LandingAirX, 12, true),
+      ...run(ActionStateId.Idle, 2, true),
+      { id: ActionStateId.CapturePulled, afc: 0, grounded: true, hit: true },
+    ];
+    const rMissedZGrab = classifyNeutralOpening(
+      buildTimelineReplay(missedZShieldGrabP0, missedZShieldGrabP1),
+      missedZShieldGrabP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rMissedZGrab.reason).toBe("shield-pressure");
+    expect(rMissedZGrab.victimMove).toBe("uair");
+
+    // 2. Platform shield pushed directly into Fall -> JumpAerialF -> Uair catching victim 2f after Uair ends
+    const pushOffP0 = [
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.ShieldStun, 6),
+      ...run(ActionStateId.Fall, 8, false),
+      ...run(ActionStateId.JumpAerialF, 3, false),
+      ...run(ActionStateId.Uair, 3, false),
+    ];
+    const pushOffP1 = [
+      ...run(ActionStateId.Uair, 21, false),
+      ...run(ActionStateId.Fall, 2, false),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: false, hit: true },
+    ];
+    const rPushOff = classifyNeutralOpening(
+      buildTimelineReplay(pushOffP0, pushOffP1),
+      pushOffP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rPushOff.reason).toBe("shield-pressure");
+    expect(rPushOff.victimMove).toBe("uair");
+
+    // 3. Grounded Shield -> ShieldJumpSquat -> JumpF -> JumpAerialF (NOT pushed off platform) is NOT shield-pressure
+    const groundedDjP0 = [
+      ...run(ActionStateId.Shield, 4),
+      ...run(ActionStateId.ShieldStun, 6),
+      ...run(ActionStateId.ShieldJumpSquat, 3, true),
+      ...run(ActionStateId.JumpF, 4, false),
+      ...run(ActionStateId.JumpAerialF, 4, false),
+      ...run(ActionStateId.Uair, 3, false),
+    ];
+    const groundedDjP1 = [
+      ...run(ActionStateId.Uair, 21, false),
+      ...run(ActionStateId.Fall, 2, false),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: false, hit: true },
+    ];
+    const rGroundedDj = classifyNeutralOpening(
+      buildTimelineReplay(groundedDjP0, groundedDjP1),
+      groundedDjP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rGroundedDj.reason).not.toBe("shield-pressure");
+  });
+
+  it("classifies early platform ShieldDrop as shield-punish and leaves extended falls as air-hit", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+
+    const buildTimelineReplay = (
+      p0Seq: Array<{ id: number; afc?: number; grounded?: boolean }>,
+      p1Seq: Array<{
+        id: number;
+        afc?: number;
+        grounded?: boolean;
+        hit?: boolean;
+      }>,
+    ): Replay => {
+      const len = Math.min(p0Seq.length, p1Seq.length);
+      const frames: Frame[] = [];
+      for (let f = 0; f < len; f++) {
+        const s0 = p0Seq[f]!;
+        const s1 = p1Seq[f]!;
+        frames.push({
+          frame: f,
+          ports: {
+            [p0]: {
+              input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p0,
+                characterId: CharacterId.Fox,
+                actionStateId: s0.id,
+                actionFrameCounter: s0.afc ?? 0,
+                positionX: 0,
+                positionY: 1542,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s0.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: 0,
+                comboHitCount: 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [p1]: {
+              input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p1,
+                characterId: CharacterId.Pikachu,
+                actionStateId: s1.id,
+                actionFrameCounter: s1.afc ?? 0,
+                positionX: 60,
+                positionY: s1.grounded === false ? 1480 : 1542,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: s1.hit ? 4 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s1.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: s1.hit ? 18 : 0,
+                comboHitCount: s1.hit ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        } as unknown as Frame);
+      }
+      return {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames,
+      } as unknown as Replay;
+    };
+
+    const run = (
+      id: number,
+      count: number,
+      grounded = true,
+    ): Array<{ id: number; afc: number; grounded: boolean }> =>
+      Array.from({ length: count }, (_, idx) => ({ id, afc: idx, grounded }));
+
+    // 1. ShieldStun -> Shield -> ShieldDrop (6f) hit by Jab1 => shield-punish (escaping shield pressure)
+    const escapeP0 = [
+      ...run(ActionStateId.Dair, 6, false),
+      ...run(ActionStateId.LandingLight, 6, true),
+      ...run(ActionStateId.Jab1, 2, true),
+    ];
+    const escapeP1 = [
+      ...run(ActionStateId.ShieldStun, 6, true),
+      ...run(ActionStateId.Shield, 1, true),
+      ...run(ActionStateId.ShieldDrop, 6, false),
+      { id: ActionStateId.DamageFlyRoll, afc: 0, grounded: false, hit: true },
+    ];
+    const rEscape = classifyNeutralOpening(
+      buildTimelineReplay(escapeP0, escapeP1),
+      escapeP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rEscape.reason).toBe("shield-punish");
+    expect(rEscape.reasonDetail).toBe(
+      "Caught escaping shield pressure (shield drop)",
+    );
+
+    // 2. Neutral ShieldOn -> Shield -> ShieldDrop (4f) hit by Uair => shield-punish
+    const neutralDropP0 = [
+      ...run(ActionStateId.JumpF, 5, false),
+      ...run(ActionStateId.Uair, 5, false),
+    ];
+    const neutralDropP1 = [
+      ...run(ActionStateId.ShieldOn, 3, true),
+      ...run(ActionStateId.Shield, 2, true),
+      ...run(ActionStateId.ShieldDrop, 4, false),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: false, hit: true },
+    ];
+    const rNeutralDrop = classifyNeutralOpening(
+      buildTimelineReplay(neutralDropP0, neutralDropP1),
+      neutralDropP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rNeutralDrop.reason).toBe("shield-punish");
+    expect(rNeutralDrop.reasonDetail).toBe("Caught shield-dropping");
+
+    // 3. ShieldDrop (5f) grabbed => shield-punish ("Grabbed while shield-dropping")
+    const grabDropP0 = [
+      ...run(ActionStateId.Idle, 4, true),
+      ...run(ActionStateId.Grab, 5, true),
+      ...run(ActionStateId.GrabPull, 1, true),
+    ];
+    const grabDropP1 = [
+      ...run(ActionStateId.ShieldOn, 2, true),
+      ...run(ActionStateId.Shield, 2, true),
+      ...run(ActionStateId.ShieldDrop, 5, false),
+      { id: ActionStateId.CapturePulled, afc: 0, grounded: false, hit: true },
+    ];
+    const rGrabDrop = classifyNeutralOpening(
+      buildTimelineReplay(grabDropP0, grabDropP1),
+      grabDropP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rGrabDrop.reason).toBe("shield-punish");
+    expect(rGrabDrop.reasonDetail).toBe("Grabbed while shield-dropping");
+
+    // 4. Extended midair ShieldDrop fall (15f > 11f) => air-hit
+    const longDropP0 = [
+      ...run(ActionStateId.Idle, 15, true),
+      ...run(ActionStateId.Uair, 4, false),
+    ];
+    const longDropP1 = [
+      ...run(ActionStateId.ShieldOn, 2, true),
+      ...run(ActionStateId.Shield, 1, true),
+      ...run(ActionStateId.ShieldDrop, 15, false),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: false, hit: true },
+    ];
+    const rLongDrop = classifyNeutralOpening(
+      buildTimelineReplay(longDropP0, longDropP1),
+      longDropP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rLongDrop.reason).toBe("air-hit");
+  });
+
+  it("classifies immediate post-whiff punishes right after recovery without misattributing later neutral hits", () => {
+    const p0 = 0 as PortIndex;
+    const p1 = 1 as PortIndex;
+
+    const buildTimelineReplay = (
+      p0Seq: Array<{ id: number; afc?: number; grounded?: boolean }>,
+      p1Seq: Array<{
+        id: number;
+        afc?: number;
+        grounded?: boolean;
+        hit?: boolean;
+      }>,
+    ): Replay => {
+      const len = Math.min(p0Seq.length, p1Seq.length);
+      const frames: Frame[] = [];
+      for (let f = 0; f < len; f++) {
+        const s0 = p0Seq[f]!;
+        const s1 = p1Seq[f]!;
+        frames.push({
+          frame: f,
+          ports: {
+            [p0]: {
+              input: { frame: f, port: p0, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p0,
+                characterId: CharacterId.Fox,
+                actionStateId: s0.id,
+                actionFrameCounter: s0.afc ?? 0,
+                positionX: 0,
+                positionY: s0.grounded === false ? 200 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s0.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: 0,
+                comboHitCount: 0,
+                comboDamage: 0,
+                facingDirection: 1,
+              },
+            },
+            [p1]: {
+              input: { frame: f, port: p1, buttons: 0, stickX: 0, stickY: 0 },
+              state: {
+                frame: f,
+                port: p1,
+                characterId: CharacterId.Pikachu,
+                actionStateId: s1.id,
+                actionFrameCounter: s1.afc ?? 0,
+                positionX: 80,
+                positionY: s1.grounded === false ? 200 : 0,
+                velocityX: 0,
+                velocityY: 0,
+                damagePercent: s1.hit ? 10 : 0,
+                stocksRemaining: 4,
+                jumpsRemaining: 1,
+                grounded: s1.grounded ?? true,
+                hurtboxState: 1,
+                hitstunCounter: s1.hit ? 20 : 0,
+                comboHitCount: s1.hit ? 1 : 0,
+                comboDamage: 0,
+                facingDirection: -1,
+              },
+            },
+          },
+        } as unknown as Frame);
+      }
+      return {
+        matchSettings: { stageId: DREAM_LAND_STAGE_ID },
+        frames,
+      } as unknown as Replay;
+    };
+
+    const run = (
+      id: number,
+      count: number,
+      grounded = true,
+    ): Array<{ id: number; afc: number; grounded: boolean }> =>
+      Array.from({ length: count }, (_, idx) => ({ id, afc: idx, grounded }));
+
+    // 1. Whiffed Grab (15f) -> Idle (4f) -> hit by Uair started 1f after Grab ended => whiff-punish (grab)
+    const whiffGrabP0 = [
+      ...run(ActionStateId.Dash, 4, true),
+      ...run(ActionStateId.JumpSquat, 2, true),
+      ...run(ActionStateId.JumpB, 9, false),
+      ...run(ActionStateId.Uair, 5, false),
+    ];
+    const whiffGrabP1 = [
+      ...run(ActionStateId.Grab, 15, true),
+      ...run(ActionStateId.Idle, 4, true),
+      { id: ActionStateId.DamageFlyTop, afc: 0, grounded: false, hit: true },
+    ];
+    const rWhiffGrab = classifyNeutralOpening(
+      buildTimelineReplay(whiffGrabP0, whiffGrabP1),
+      whiffGrabP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rWhiffGrab.reason).toBe("whiff-punish");
+    expect(rWhiffGrab.victimMove).toBe("grab");
+
+    // 2. Whiffed Grab (15f) -> Idle (3f), but attacker didn't start Jab1 until 3f after Grab ended -> standing-hit
+    const lateJabP0 = [
+      ...run(ActionStateId.Idle, 17, true),
+      ...run(ActionStateId.Jab1, 2, true),
+    ];
+    const lateJabP1 = [
+      ...run(ActionStateId.Grab, 15, true),
+      ...run(ActionStateId.Idle, 3, true),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: true, hit: true },
+    ];
+    const rLateJab = classifyNeutralOpening(
+      buildTimelineReplay(lateJabP0, lateJabP1),
+      lateJabP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rLateJab.reason).toBe("standing-hit");
+
+    // 3. Airborne JumpF -> whiffed Dair -> Fall (2f) hit by Uair started during Dair => whiff-punish (dair)
+    const airWhiffP0 = [
+      ...run(ActionStateId.JumpSquat, 3, true),
+      ...run(ActionStateId.JumpF, 7, false),
+      ...run(ActionStateId.Uair, 6, false),
+    ];
+    const airWhiffP1 = [
+      ...run(ActionStateId.JumpF, 5, false),
+      ...run(ActionStateId.Dair, 8, false),
+      ...run(ActionStateId.Fall, 2, false),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: false, hit: true },
+    ];
+    const rAirWhiff = classifyNeutralOpening(
+      buildTimelineReplay(airWhiffP0, airWhiffP1),
+      airWhiffP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rAirWhiff.reason).toBe("whiff-punish");
+    expect(rAirWhiff.victimMove).toBe("dair");
+
+    // 4. Airborne JumpF -> whiffed Dair -> prolonged Fall (12f) => air-hit (NOT jump-punish, since victim attacked)
+    const longAirFallP0 = [
+      ...run(ActionStateId.Idle, 20, true),
+      ...run(ActionStateId.Uair, 6, false),
+    ];
+    const longAirFallP1 = [
+      ...run(ActionStateId.JumpF, 5, false),
+      ...run(ActionStateId.Dair, 8, false),
+      ...run(ActionStateId.Fall, 12, false),
+      { id: ActionStateId.DamageMid1, afc: 0, grounded: false, hit: true },
+    ];
+    const rLongAirFall = classifyNeutralOpening(
+      buildTimelineReplay(longAirFallP0, longAirFallP1),
+      longAirFallP1.length - 1,
+      p1,
+      p0,
+    );
+    expect(rLongAirFall.reason).toBe("air-hit");
   });
 });
