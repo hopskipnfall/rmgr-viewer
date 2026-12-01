@@ -18,10 +18,14 @@ import {
 } from "../neutralHits.js";
 import { computeKillCombos } from "../combos.js";
 import { computeMicroStats, type MicroStatCounts } from "../microStats.js";
+import type { NeutralMoveId } from "../neutralMoves.js";
 import type { LoadedReplay } from "../replaySource.js";
 
 /** Pooled per-reason opening counts, keyed by `NeutralOpeningReason`. */
 export type OpeningReasonCounts = Partial<Record<NeutralOpeningReason, number>>;
+
+/** Pooled per-move opening counts, keyed by `NeutralMoveId`. */
+export type OpeningMoveCounts = Partial<Record<NeutralMoveId, number>>;
 
 export interface KillComboSummary {
   readonly hitCount: number;
@@ -55,6 +59,14 @@ export interface RawCounters {
   openingsWonByReason?: OpeningReasonCounts;
   /** Openings lost, broken out by how this port was caught. */
   openingsLostByReason?: OpeningReasonCounts;
+  /** Openings won, broken out by the move this port landed. */
+  openingsWonByMove?: OpeningMoveCounts;
+  /** Openings lost, broken out by the opponent move that opened this port up. */
+  openingsLostByMove?: OpeningMoveCounts;
+  /** Openings won that reversed an active disadvantage or scramble (`isReversal`). */
+  openingsWonByReversal?: number;
+  /** Openings conceded that were reversals by the opponent (`isReversal`). */
+  openingsLostByReversal?: number;
   /** Total damage dealt across all openings this port won. */
   damageDealtOnOpenings?: number;
   /** Total damage taken *while holding advantage* on openings this port won (the "leak"). */
@@ -127,6 +139,10 @@ export function createEmptyCounters(): RawCounters {
     openingsLost: 0,
     openingsWonByReason: {},
     openingsLostByReason: {},
+    openingsWonByMove: {},
+    openingsLostByMove: {},
+    openingsWonByReversal: 0,
+    openingsLostByReversal: 0,
     damageDealtOnOpenings: 0,
     damageLeakOnOpenings: 0,
     openingsConvertedToKill: 0,
@@ -184,6 +200,10 @@ export function computeRawCountersForPort(
   let openingsLost = 0;
   const openingsWonByReason: OpeningReasonCounts = {};
   const openingsLostByReason: OpeningReasonCounts = {};
+  const openingsWonByMove: OpeningMoveCounts = {};
+  const openingsLostByMove: OpeningMoveCounts = {};
+  let openingsWonByReversal = 0;
+  let openingsLostByReversal = 0;
   let damageDealtOnOpenings = 0;
   let damageLeakOnOpenings = 0;
   let openingsConvertedToKill = 0;
@@ -193,6 +213,11 @@ export function computeRawCountersForPort(
       openingsWon++;
       openingsWonByReason[event.reason] =
         (openingsWonByReason[event.reason] ?? 0) + 1;
+      if (event.attackerMove) {
+        openingsWonByMove[event.attackerMove] =
+          (openingsWonByMove[event.attackerMove] ?? 0) + 1;
+      }
+      if (event.isReversal) openingsWonByReversal++;
       damageDealtOnOpenings += event.totalDamageDealt ?? 0;
       damageLeakOnOpenings += event.damageTakenDuringAdvantage ?? 0;
       if (event.convertedToKill) openingsConvertedToKill++;
@@ -200,6 +225,11 @@ export function computeRawCountersForPort(
       openingsLost++;
       openingsLostByReason[event.reason] =
         (openingsLostByReason[event.reason] ?? 0) + 1;
+      if (event.attackerMove) {
+        openingsLostByMove[event.attackerMove] =
+          (openingsLostByMove[event.attackerMove] ?? 0) + 1;
+      }
+      if (event.isReversal) openingsLostByReversal++;
     }
   }
 
@@ -224,6 +254,10 @@ export function computeRawCountersForPort(
     openingsLost,
     openingsWonByReason,
     openingsLostByReason,
+    openingsWonByMove,
+    openingsLostByMove,
+    openingsWonByReversal,
+    openingsLostByReversal,
     damageDealtOnOpenings,
     damageLeakOnOpenings,
     openingsConvertedToKill,

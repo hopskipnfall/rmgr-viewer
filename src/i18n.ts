@@ -483,14 +483,25 @@ export interface Translations {
   noteCancelButton: string;
   noteEditTitle: string;
   noteDeleteTitle: string;
+  neutralReasonMissedZCancel: string;
   neutralReasonShieldPressure: string;
+  neutralReasonShieldPunish: string;
+  neutralReasonRollPunish: string;
   neutralReasonLandingLag: string;
+  neutralReasonLedgePunish: string;
+  neutralReasonTechChase: string;
   neutralReasonWhiffPunish: string;
+  neutralReasonStuffedStartup: string;
+  neutralReasonUnsafeHit: string;
   neutralReasonJumpPunish: string;
+  neutralReasonAirHit: string;
   neutralReasonStandingHit: string;
   neutralReasonStandingGrab: string;
+  neutralReasonTrade: string;
   neutralReasonUnknown: string;
   neutralReasonReversal: string;
+  neutralCornerBadge: string;
+  neutralMoveFilterAll: (count: number) => string;
   neutralHitsBadge: (count: number) => string;
   neutralResultBadge: (pct: number) => string;
   neutralConversionEdgeGuard: string;
@@ -1220,14 +1231,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     noteCancelButton: "Cancel",
     noteEditTitle: "Click to edit",
     noteDeleteTitle: "Delete note",
+    neutralReasonMissedZCancel: "Missed Z-Cancel",
     neutralReasonShieldPressure: "Unsafe Shield Pressure",
+    neutralReasonShieldPunish: "Shield Punish",
+    neutralReasonRollPunish: "Roll Punish",
     neutralReasonLandingLag: "Land Punish",
+    neutralReasonLedgePunish: "Ledge Punish",
+    neutralReasonTechChase: "Tech Chase",
     neutralReasonWhiffPunish: "Whiff Punish",
+    neutralReasonStuffedStartup: "Stuffed Startup",
+    neutralReasonUnsafeHit: "Unsafe Hit",
     neutralReasonJumpPunish: "Jump Punish",
+    neutralReasonAirHit: "Caught Airborne",
     neutralReasonStandingHit: "Standing Hit",
     neutralReasonStandingGrab: "Standing Grab",
+    neutralReasonTrade: "Trade",
     neutralReasonUnknown: "Neutral Hit",
     neutralReasonReversal: "Reversal",
+    neutralCornerBadge: "Corner",
+    neutralMoveFilterAll: (count) => `All (${count})`,
     neutralHitsBadge: (count) => `${count} ${count === 1 ? "hit" : "hits"}`,
     neutralResultBadge: (pct) => `Result: ${pct}%`,
     neutralConversionEdgeGuard: "Edge Guard",
@@ -1945,14 +1967,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     noteCancelButton: "キャンセル",
     noteEditTitle: "クリックして編集",
     noteDeleteTitle: "メモを削除",
+    neutralReasonMissedZCancel: "Zキャンミス",
     neutralReasonShieldPressure: "シールド反撃",
+    neutralReasonShieldPunish: "ガード狩り",
+    neutralReasonRollPunish: "回避狩り",
     neutralReasonLandingLag: "着地狩り",
+    neutralReasonLedgePunish: "崖行動狩り",
+    neutralReasonTechChase: "受け身狩り",
     neutralReasonWhiffPunish: "後隙狩り (空振り)",
+    neutralReasonStuffedStartup: "出掛かり潰し",
+    neutralReasonUnsafeHit: "ヒット後反撃",
     neutralReasonJumpPunish: "ジャンプ狩り",
+    neutralReasonAirHit: "空中ヒット",
     neutralReasonStandingHit: "地上ヒット",
     neutralReasonStandingGrab: "地上掴み",
+    neutralReasonTrade: "相打ち",
     neutralReasonUnknown: "立ち回りヒット",
     neutralReasonReversal: "反撃",
+    neutralCornerBadge: "崖端",
+    neutralMoveFilterAll: (count) => `すべて (${count})`,
     neutralHitsBadge: (count) => `${count}ヒット`,
     neutralResultBadge: (pct) => `結果: ${pct}%`,
     neutralConversionEdgeGuard: "復帰阻止",

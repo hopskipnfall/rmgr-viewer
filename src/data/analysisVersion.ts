@@ -9,7 +9,7 @@
  * until you do, and `npm run generate:demo-summaries` refuses to overwrite
  * changed output without a bump.
  */
-export const ANALYSIS_VERSION = 17;
+export const ANALYSIS_VERSION = 18;
 // History:
 // 1 - initial persistent library.
 // 2 - GameSummary.lobbyNames (whole lobby, for rotating 3-4 player sessions).
@@ -66,6 +66,14 @@ export const ANALYSIS_VERSION = 17;
 //     Ness (US/JP) modeling JumpAerialF/B TransN double-jump curves, PK Thunder 1
 //     projectile loop + stage collision, PK Thunder 2 wall-slide/bounce physics,
 //     underside ECB collision, and JumpAerialF/B + SpecialAirHi* gating.
+// 18 - neutralHits & neutralMoves: attacker/victim move attribution (melee,
+//     trades, command grabs, character-filtered projectiles), sharpened opening
+//     causes (trade, missed-z-cancel, roll-punish, shield-punish incl. dizzy,
+//     decomp-table stuffed-startup vs whiff-punish vs unsafe-hit incl.
+//     DashAttack/Jab phases and strict actionable stop, ledge-punish,
+//     tech-chase, air-hit vs 30f jump-punish), orthogonal isReversal gating +
+//     reversal counters, stageGeometry zone/corner tagging, and per-move
+//     opening counters.
 
 /** Matches replays by the versions in their file header. An unset field matches any value. */
 export interface VersionMatcher {
