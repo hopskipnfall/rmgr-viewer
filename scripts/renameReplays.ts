@@ -98,22 +98,66 @@ function renamePlayers(
   ];
 }
 
+/**
+ * `serializeReplay` in `@hopskipnfall/rmgr` 1.0+ always writes format v6 with
+ * the full `smash64` family v1 layout, zero-filling any optional fields absent
+ * from legacy v5 schema-1 inputs (`scaleX`, `scaleY`, `characterSpecific`,
+ * `shieldHealth`, `specialHitStatus`, `knockbackResist`, and item `scaleX`/
+ * `scaleY`). The viewer treats `undefined` as "not recorded, use fallback" and
+ * any number (including `0`) as a real measurement, so rewriting a schema-1
+ * file breaks shield sizing, respawn invincibility, Yoshi double-jump armor,
+ * and charge-shot rendering.
+ */
+function assertCompleteStateFrames(replay: Replay, filename: string): void {
+  const missingSchema2Fields =
+    (replay.header.version < 6 &&
+      (replay.header.recorderSchemaVersion ?? 0) < 2) ||
+    replay.frames.some(
+      (frame) =>
+        Object.values(frame.ports).some((port) => {
+          const s = port?.state;
+          if (!s) return false;
+          return (
+            s.scaleX === undefined ||
+            s.scaleY === undefined ||
+            s.characterSpecific === undefined ||
+            s.shieldHealth === undefined ||
+            s.specialHitStatus === undefined ||
+            s.knockbackResist === undefined
+          );
+        }) ||
+        (frame.items ?? []).some(
+          (item) => item.scaleX === undefined || item.scaleY === undefined,
+        ),
+    );
+  if (missingSchema2Fields) {
+    throw new Error(
+      `Refusing to rewrite ${filename}: StateFrames lack schema-2/family-v1 fields (shieldHealth, specialHitStatus, knockbackResist, scaleX/scaleY). Re-serializing as v6 would zero-fill those fields and disable renderer fallbacks.`,
+    );
+  }
+}
+
 async function main(): Promise<void> {
   const { inputDir, outputDir, renames, shiftDays } = parseArgs(
     process.argv.slice(2),
   );
-  mkdirSync(outputDir, { recursive: true });
 
   const files = readdirSync(inputDir)
     .filter((f) => f.endsWith(".rmgr"))
     .sort();
-  const usedNames = new Set<string>();
-  const shiftMillis = shiftDays * DAY_MILLIS;
-
+  const parsedFiles: { file: string; replay: Replay }[] = [];
   for (const file of files) {
     const bytes = new Uint8Array(readFileSync(path.join(inputDir, file)));
     const replay = await parseReplay(bytes);
+    assertCompleteStateFrames(replay, file);
+    parsedFiles.push({ file, replay });
+  }
 
+  mkdirSync(outputDir, { recursive: true });
+  const usedNames = new Set<string>();
+  const shiftMillis = shiftDays * DAY_MILLIS;
+
+  for (const { file, replay } of parsedFiles) {
     const renamedPlayerNames = renamePlayers(
       replay.matchStart.playerNames,
       renames,

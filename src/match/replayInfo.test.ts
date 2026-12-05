@@ -35,6 +35,7 @@ describe("Replay Info Metadata", () => {
         expect(tr.replayInfoSpecVersionLabel).toBeDefined();
         expect(tr.replayInfoSchemaVersionLabel).toBeDefined();
         expect(tr.replayInfoGameFamilyLabel).toBeDefined();
+        expect(tr.replayInfoClientNameLabel).toBeDefined();
         expect(tr.replayInfoDurationLabel).toBeDefined();
         expect(tr.replayInfoEndReasonLabel).toBeDefined();
         expect(tr.replayInfoEndReasonNormal).toBeDefined();
@@ -60,6 +61,8 @@ describe("Replay Info Metadata", () => {
         "replayInfoSchemaVersion",
         "replayInfoGameFamilyLabel",
         "replayInfoGameFamily",
+        "replayInfoClientNameLabel",
+        "replayInfoClientName",
         "replayInfoDurationLabel",
         "replayInfoDuration",
         "replayInfoEndReasonLabel",

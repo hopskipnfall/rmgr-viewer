@@ -50,12 +50,54 @@ async function load(dir: string, filename: string): Promise<Loaded> {
   return { filename, replay, chars, frameCount: replay.frames.length };
 }
 
+/**
+ * `serializeReplay` in `@hopskipnfall/rmgr` 1.0+ always writes format v6 with
+ * the full `smash64` family v1 layout, zero-filling any optional fields absent
+ * from legacy v5 schema-1 inputs (`scaleX`, `scaleY`, `characterSpecific`,
+ * `shieldHealth`, `specialHitStatus`, `knockbackResist`, and item `scaleX`/
+ * `scaleY`). The viewer treats `undefined` as "not recorded, use fallback" and
+ * any number (including `0`) as a real measurement, so rewriting a schema-1
+ * file breaks shield sizing, respawn invincibility, Yoshi double-jump armor,
+ * and charge-shot rendering.
+ */
+function assertCompleteStateFrames(replay: Replay, filename: string): void {
+  const missingSchema2Fields =
+    (replay.header.version < 6 &&
+      (replay.header.recorderSchemaVersion ?? 0) < 2) ||
+    replay.frames.some(
+      (frame) =>
+        Object.values(frame.ports).some((port) => {
+          const s = port?.state;
+          if (!s) return false;
+          return (
+            s.scaleX === undefined ||
+            s.scaleY === undefined ||
+            s.characterSpecific === undefined ||
+            s.shieldHealth === undefined ||
+            s.specialHitStatus === undefined ||
+            s.knockbackResist === undefined
+          );
+        }) ||
+        (frame.items ?? []).some(
+          (item) => item.scaleX === undefined || item.scaleY === undefined,
+        ),
+    );
+  if (missingSchema2Fields) {
+    throw new Error(
+      `Refusing to rewrite ${filename}: StateFrames lack schema-2/family-v1 fields (shieldHealth, specialHitStatus, knockbackResist, scaleX/scaleY). Re-serializing as v6 would zero-fill those fields and disable renderer fallbacks.`,
+    );
+  }
+}
+
 async function main() {
   const oldFiles = readdirSync(OLD_DIR).filter((f) => f.endsWith(".rmgr"));
   const newFiles = readdirSync(NEW_DIR).filter((f) => f.endsWith(".rmgr"));
 
   const oldLoaded = await Promise.all(oldFiles.map((f) => load(OLD_DIR, f)));
   const newLoaded = await Promise.all(newFiles.map((f) => load(NEW_DIR, f)));
+  for (const n of newLoaded) {
+    assertCompleteStateFrames(n.replay, n.filename);
+  }
 
   const usedNew = new Set<string>();
   const pairs: { old: Loaded; new: Loaded }[] = [];

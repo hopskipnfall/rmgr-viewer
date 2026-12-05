@@ -545,6 +545,7 @@ export interface Translations {
   replayInfoSpecVersionLabel: string;
   replayInfoSchemaVersionLabel: string;
   replayInfoGameFamilyLabel: string;
+  replayInfoClientNameLabel: string;
   replayInfoDurationLabel: string;
   replayInfoEndReasonLabel: string;
   replayInfoEndReasonNormal: string;
@@ -1276,6 +1277,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     replayInfoSpecVersionLabel: "Spec Version",
     replayInfoSchemaVersionLabel: "Schema Version",
     replayInfoGameFamilyLabel: "Game Family",
+    replayInfoClientNameLabel: "Client",
     replayInfoDurationLabel: "Duration",
     replayInfoEndReasonLabel: "End Reason",
     replayInfoEndReasonNormal: "Normal",
@@ -1999,6 +2001,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     replayInfoSpecVersionLabel: "仕様バージョン",
     replayInfoSchemaVersionLabel: "スキーマバージョン",
     replayInfoGameFamilyLabel: "ゲーム種別",
+    replayInfoClientNameLabel: "クライアント",
     replayInfoDurationLabel: "試合時間",
     replayInfoEndReasonLabel: "終了理由",
     replayInfoEndReasonNormal: "通常終了",

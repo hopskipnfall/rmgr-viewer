@@ -14,6 +14,11 @@ export interface StoredGame {
   contentHash: string;
   /** `replay.header.version`. */
   formatVersion: number;
+  /**
+   * `replay.header.recorderSchemaVersion` for v5 files, or `replay.header.familyVersion`
+   * for v6+ (reused to avoid an IndexedDB schema bump; pair with `formatVersion` when
+   * matching). Split out `familyVersion` and `clientName` on the next DB schema bump.
+   */
   recorderSchemaVersion: number;
   /** The ANALYSIS_VERSION `summary` was computed with. */
   analysisVersion: number;

@@ -357,6 +357,8 @@ export class MatchViewController {
   private replayInfoSchemaVersion: HTMLSpanElement;
   private replayInfoGameFamilyLabel: HTMLSpanElement;
   private replayInfoGameFamily: HTMLSpanElement;
+  private replayInfoClientNameLabel: HTMLSpanElement;
+  private replayInfoClientName: HTMLSpanElement;
   private replayInfoDurationLabel: HTMLSpanElement;
   private replayInfoDuration: HTMLSpanElement;
   private replayInfoEndReasonLabel: HTMLSpanElement;
@@ -1013,6 +1015,12 @@ export class MatchViewController {
     ) as HTMLSpanElement;
     this.replayInfoGameFamily = document.getElementById(
       "replayInfoGameFamily",
+    ) as HTMLSpanElement;
+    this.replayInfoClientNameLabel = document.getElementById(
+      "replayInfoClientNameLabel",
+    ) as HTMLSpanElement;
+    this.replayInfoClientName = document.getElementById(
+      "replayInfoClientName",
     ) as HTMLSpanElement;
     this.replayInfoDurationLabel = document.getElementById(
       "replayInfoDurationLabel",
@@ -2163,6 +2171,8 @@ export class MatchViewController {
         tr.replayInfoSchemaVersionLabel;
     if (this.replayInfoGameFamilyLabel)
       this.replayInfoGameFamilyLabel.textContent = tr.replayInfoGameFamilyLabel;
+    if (this.replayInfoClientNameLabel)
+      this.replayInfoClientNameLabel.textContent = tr.replayInfoClientNameLabel;
     if (this.replayInfoDurationLabel)
       this.replayInfoDurationLabel.textContent = tr.replayInfoDurationLabel;
     if (this.replayInfoEndReasonLabel)
@@ -5650,34 +5660,16 @@ export class MatchViewController {
       playMatchStartSfx();
     }
 
-    // jumpsRemaining is only meaningful from RMG-K schema v7 onward - every
-    // earlier schema exported it as jumpsUsed, read at the wrong width, so
-    // it's a constant 0 for the whole match (see docs/RMGR_SPEC.md §5's
-    // v6->v7 note). Files recorded before that fix - e.g. the bundled demo
-    // replays, not yet re-recorded - would otherwise never trigger the jump
-    // sfx at all, since a constant 0 never "decreases". Fall back to the
-    // pre-v7 `grounded` heuristic for those; only trust jumpsRemaining once
-    // the file's own schema says the field is real.
-    const hasReliableJumpsRemaining =
-      (this.currentReplay?.header.version ?? 0) >= 5 ||
-      (this.currentReplay?.header.recorderSchemaVersion ?? 0) >= 7;
-
     for (const key of Object.keys(frame.ports)) {
       const port = Number(key) as PortIndex;
       const prevPost = previousFrame.ports[port]?.state;
       const post = frame.ports[port]?.state;
       if (!prevPost || !post) continue;
 
-      // jumpsRemaining decreasing is unambiguously "this port just
-      // jumped" (grounded or aerial). Older files fall back to `grounded`
-      // flipping true -> false - imperfect (also fires for walking off a
-      // ledge or getting knocked airborne by a hit), but good enough for a
-      // for-fun cosmetic sound cue, and it's what schema v6 and earlier
-      // files are stuck with.
-      const jumped = hasReliableJumpsRemaining
-        ? post.jumpsRemaining < prevPost.jumpsRemaining
-        : prevPost.grounded && !post.grounded;
-      if (jumped) {
+      // jumpsRemaining decreasing is unambiguously "this port just jumped"
+      // (grounded or aerial). Every format version this viewer parses (v5+)
+      // records real jumpsRemaining values.
+      if (post.jumpsRemaining < prevPost.jumpsRemaining) {
         playJumpSfx();
       }
 
@@ -5907,6 +5899,10 @@ export class MatchViewController {
     }
     if (this.replayInfoGameFamily) {
       this.replayInfoGameFamily.textContent = header?.gameFamily || "—";
+    }
+    if (this.replayInfoClientName) {
+      this.replayInfoClientName.textContent = header?.clientName || "—";
+      this.replayInfoClientName.title = header?.clientName || "";
     }
 
     if (this.replayInfoDuration) {
