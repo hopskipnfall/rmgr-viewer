@@ -22,20 +22,11 @@ jobs:
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: rmgr-viewer
-      - uses: actions/checkout@v4
-        with:
-          repository: hopskipnfall/rmgr-ts
-          path: rmgr-ts
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci
-        working-directory: rmgr-ts
-      - run: npm run build
-        working-directory: rmgr-ts
+          cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -48,14 +39,12 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - run: npm ci
-        working-directory: rmgr-viewer
 
       # Unsigned: see README "Desktop app" for first-launch steps.
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          projectPath: rmgr-viewer
           tagName: ${{ github.ref_name }}
           releaseName: RMGR Viewer ${{ github.ref_name }}
           releaseDraft: true

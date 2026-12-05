@@ -8,7 +8,7 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { parseReplay, type Replay } from "@rmg-k/rmgr";
+import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
 import {
   computeClassifiedSituations,
   type ClassifiedSituation,

@@ -1,4 +1,4 @@
-import type { Frame, ItemUpdate, PortIndex, Replay } from "@rmg-k/rmgr";
+import type { Frame, ItemUpdate, PortIndex, Replay } from "@hopskipnfall/rmgr";
 import {
   ActionStateId,
   CharacterId,
@@ -6,7 +6,7 @@ import {
   WPKind,
   ITKind,
   getActionStateName,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { StageRenderer, type BackgroundTheme } from "../renderer.js";
 import {
   isBowserCharacter,

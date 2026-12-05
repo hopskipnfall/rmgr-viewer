@@ -2,7 +2,7 @@ import {
   isDeadOrRespawningState,
   type Replay,
   type PortIndex,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
 import { computeEdgeGuardEvents, isHitstunState } from "../edgeGuard.js";
 import { classify, SUPPORTED_CHARACTERS } from "../recoveryHeuristics.js";

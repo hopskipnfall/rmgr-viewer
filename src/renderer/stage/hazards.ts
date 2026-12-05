@@ -1,4 +1,4 @@
-import { HazardFlag, hasHazardFlag, type Frame } from "@rmg-k/rmgr";
+import { HazardFlag, hasHazardFlag, type Frame } from "@hopskipnfall/rmgr";
 import type { Camera } from "../../camera.js";
 import { stageBlastZone, DREAM_LAND_STAGE_ID } from "../../stageGeometry.js";
 import { recoveryZoneBoundary } from "../../edgeGuard.js";

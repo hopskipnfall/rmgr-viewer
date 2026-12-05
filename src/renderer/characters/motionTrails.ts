@@ -1,5 +1,5 @@
 import type { Camera } from "../../camera.js";
-import { type PortIndex, type Replay } from "@rmg-k/rmgr";
+import { type PortIndex, type Replay } from "@hopskipnfall/rmgr";
 import { characterSize } from "../../characterSizes.js";
 import {
   isQuickAttackState,

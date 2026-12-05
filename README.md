@@ -27,14 +27,7 @@ read entirely in your browser).
 
 ## Local development
 
-This depends on [`rmgr-ts`](https://github.com/hopskipnfall/rmgr-ts) via a local
-`file:../rmgr-ts` reference, so it expects that repository cloned as a sibling directory
-with its `dist/` already built:
-
 ```bash
-git clone https://github.com/hopskipnfall/rmgr-ts.git ../rmgr-ts
-(cd ../rmgr-ts && npm install && npm run build)
-
 npm install
 npm run dev
 ```

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ActionStateId, CharacterId } from "@rmg-k/rmgr";
+import { ActionStateId, CharacterId } from "@hopskipnfall/rmgr";
 import {
   getAttackAnimationAngle,
   PIKACHU_UP_AIR_SEGMENTS,

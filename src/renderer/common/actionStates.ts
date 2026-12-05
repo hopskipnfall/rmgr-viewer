@@ -19,7 +19,7 @@ import {
   isTechRollState as rmgrIsTechRollState,
   isTechState,
   isTumbleState as rmgrIsTumbleState,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { isYoshiCharacter } from "./characterSpecials.js";
 
 export function isShieldState(actionStateId: number): boolean {

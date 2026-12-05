@@ -1,5 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { ActionStateId, CharacterId, getActionStateName } from "@rmg-k/rmgr";
+import {
+  ActionStateId,
+  CharacterId,
+  getActionStateName,
+} from "@hopskipnfall/rmgr";
 import {
   CHARACTER_GROUPS,
   ORIGINAL_CHARACTERS,

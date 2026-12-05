@@ -3,7 +3,7 @@ import {
   getSeatedPorts,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { computeAngelInvincibilityEvents } from "./angelInvincibility.js";
 import { computeNeutralHitEvents } from "./neutralHits.js";
 

@@ -21,33 +21,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: rmgr-viewer
-
-      # See ci.yml's comment - same sibling-checkout setup local dev uses.
-      - uses: actions/checkout@v4
-        with:
-          repository: hopskipnfall/rmgr-ts
-          path: rmgr-ts
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - run: npm ci
-        working-directory: rmgr-ts
       - run: npm run build
-        working-directory: rmgr-ts
-
-      - run: npm ci
-        working-directory: rmgr-viewer
-      - run: npm run build
-        working-directory: rmgr-viewer
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: rmgr-viewer/dist
+          path: dist
 
   deploy:
     needs: build

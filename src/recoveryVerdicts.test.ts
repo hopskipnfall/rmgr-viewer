@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
+import type { Frame, PortIndex, Replay } from "@hopskipnfall/rmgr";
 import { computeRecoveryVerdictSpans } from "./recoveryVerdicts.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 

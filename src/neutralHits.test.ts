@@ -13,7 +13,7 @@ import {
   type Replay,
   type Frame,
   type PortIndex,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 
 function makeMockReplayWithAction(options: {

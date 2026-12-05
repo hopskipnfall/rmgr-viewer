@@ -23,7 +23,7 @@
     "rename:replays": "tsx scripts/renameReplays.ts"
   },
   "dependencies": {
-    "@rmg-k/rmgr": "file:../rmgr-ts",
+    "@hopskipnfall/rmgr": "^0.1.0",
     "@tauri-apps/api": "^2.12.1",
     "@tauri-apps/plugin-dialog": "^2.8.1",
     "@tauri-apps/plugin-fs": "^2.6.0",

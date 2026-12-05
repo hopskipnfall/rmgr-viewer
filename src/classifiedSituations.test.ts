@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
+import type { Frame, PortIndex, Replay } from "@hopskipnfall/rmgr";
 import {
   computeClassifiedSituations,
   computeClassifiedSituationEvents,

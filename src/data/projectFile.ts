@@ -1,4 +1,4 @@
-import type { PortIndex } from "@rmg-k/rmgr";
+import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { VideoLinkData } from "../video/youtubeSync.js";
 import type { MatchNote } from "../notes.js";
 import {

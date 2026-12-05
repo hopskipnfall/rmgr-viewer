@@ -28,7 +28,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { parseReplay, type Replay } from "@rmg-k/rmgr";
+import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
 import {
   startClassifyProfiling,
   stopClassifyProfiling,

@@ -11,7 +11,7 @@ import {
   getJigglypuffFThrowSituations,
   getShieldPressureSituations,
 } from "./characterMeta.js";
-import type { Replay } from "@rmg-k/rmgr";
+import type { Replay } from "@hopskipnfall/rmgr";
 
 function makeReplay(
   frames: Array<{

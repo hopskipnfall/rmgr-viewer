@@ -1,4 +1,4 @@
-import { parseReplay } from "@rmg-k/rmgr";
+import { parseReplay } from "@hopskipnfall/rmgr";
 import { summarizeReplay, type GameSummary } from "./gameSummary.js";
 import type { FileMeta, ReplayFileSource } from "./replayFileSource.js";
 import type { LoadedReplay } from "../replaySource.js";

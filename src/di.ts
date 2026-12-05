@@ -7,7 +7,7 @@ import {
   isProneState,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 
 /** Deadzone threshold for stick centered box. */
 export const DI_DEADZONE_STICK = 30;

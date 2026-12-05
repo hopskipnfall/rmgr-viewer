@@ -1,5 +1,5 @@
 /**
- * Display-name helpers and re-exports backed by @rmg-k/rmgr.
+ * Display-name helpers and re-exports backed by @hopskipnfall/rmgr.
  */
 import {
   ACTION_STATE_NAMES,
@@ -67,7 +67,7 @@ import {
   type GameDefinitions,
   type GoodName,
   type LookupOptions,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { getLanguage, type Language } from "./i18n.js";
 
 export {

@@ -23,7 +23,7 @@
  */
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { parseReplay, serializeReplay, type Replay } from "@rmg-k/rmgr";
+import { parseReplay, serializeReplay, type Replay } from "@hopskipnfall/rmgr";
 
 const LOCAL_TZ_OFFSET_MILLIS = 9 * 60 * 60 * 1000; // JST (UTC+9)
 const DAY_MILLIS = 24 * 60 * 60 * 1000;

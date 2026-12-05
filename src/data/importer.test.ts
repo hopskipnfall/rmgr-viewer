@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseReplay } from "@rmg-k/rmgr";
+import { parseReplay } from "@hopskipnfall/rmgr";
 import { DEMO_REPLAY_FILENAMES } from "./demoReplayFiles.js";
 import { fromBrowserFile } from "./replayFileSource.js";
 import { gameIdFor } from "./gameSummary.js";

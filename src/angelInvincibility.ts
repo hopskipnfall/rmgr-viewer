@@ -3,7 +3,7 @@ import {
   isRespawnState,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 
 /** Duration of spawn invulnerability after dropping off the revival platform (120f = 2.0s). */
 export const POST_DROP_INVULNERABILITY_FRAMES = 120;

@@ -17,7 +17,7 @@ import {
   type Route,
   type SearchRouteCriteria,
 } from "./router.js";
-import type { PortIndex } from "@rmg-k/rmgr";
+import type { PortIndex } from "@hopskipnfall/rmgr";
 import {
   loadReplayFromSource,
   loadReplayFromUrl,

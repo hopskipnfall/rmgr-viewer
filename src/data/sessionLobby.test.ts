@@ -1,4 +1,4 @@
-import type { PortIndex } from "@rmg-k/rmgr";
+import type { PortIndex } from "@hopskipnfall/rmgr";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { GameSummary } from "./gameSummary.js";
 import { createDefaultIdentity } from "./identity.js";

@@ -1,4 +1,8 @@
-import { getSeatedPorts, type PortIndex, type Replay } from "@rmg-k/rmgr";
+import {
+  getSeatedPorts,
+  type PortIndex,
+  type Replay,
+} from "@hopskipnfall/rmgr";
 import type { ReplayFileSource } from "./replayFileSource.js";
 import { computeEdgeGuardEvents, computeEdgeGuardStats } from "../edgeGuard.js";
 import {

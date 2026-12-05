@@ -7,13 +7,13 @@
  * per the user, that debug log was no longer needed. computeRecoveryVerdictSpans itself remains
  * very much load-bearing: classifiedSituations.ts is built directly on it.
  */
-import type { PortIndex, Replay, StateFrame } from "@rmg-k/rmgr";
+import type { PortIndex, Replay, StateFrame } from "@hopskipnfall/rmgr";
 import {
   ActionStateId,
   getSeatedPorts,
   isDeadOrRespawningState,
   isLedgeState,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { isOutsideZone, isHitstunState } from "./edgeGuard.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 import {

@@ -27,7 +27,7 @@ import {
   type PortIndex,
   type Replay,
   type StateFrame,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import {
   computeEdgeGuardEvents,
   type EdgeGuardEvent,

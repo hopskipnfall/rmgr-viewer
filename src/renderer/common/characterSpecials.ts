@@ -14,7 +14,7 @@ import {
   isYoshiCharacter as rmgrIsYoshiCharacter,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 
 export function isMarioCharacter(characterId: number): boolean {
   return (

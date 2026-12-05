@@ -1,4 +1,8 @@
-import { getSeatedPorts, type PortIndex, type Replay } from "@rmg-k/rmgr";
+import {
+  getSeatedPorts,
+  type PortIndex,
+  type Replay,
+} from "@hopskipnfall/rmgr";
 import { computeNeutralHitEvents } from "./neutralHits.js";
 import { buildRecoveryMap, buildLedgeMap } from "./ledgeTrap.js";
 

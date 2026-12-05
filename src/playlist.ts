@@ -1,4 +1,4 @@
-import type { PortIndex, Replay } from "@rmg-k/rmgr";
+import type { PortIndex, Replay } from "@hopskipnfall/rmgr";
 import { computeEdgeGuardEvents, type EdgeGuardEvent } from "./edgeGuard.js";
 import {
   computeCombos,

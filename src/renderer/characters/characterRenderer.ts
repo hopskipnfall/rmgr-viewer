@@ -6,7 +6,7 @@ export interface RecoveryJumpMark {
   readonly jumpsRemaining: number;
 }
 import type { Camera } from "../../camera.js";
-import type { PortIndex, Replay } from "@rmg-k/rmgr";
+import type { PortIndex, Replay } from "@hopskipnfall/rmgr";
 import {
   type BackgroundTheme,
   type CharacterAnimState,

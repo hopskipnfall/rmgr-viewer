@@ -1,4 +1,4 @@
-import { ButtonBit, hasButton, type InputFrame } from "@rmg-k/rmgr";
+import { ButtonBit, hasButton, type InputFrame } from "@hopskipnfall/rmgr";
 
 /** Layout of button glyphs on the pad, in drawing order. */
 const BUTTON_LAYOUT: ReadonlyArray<{

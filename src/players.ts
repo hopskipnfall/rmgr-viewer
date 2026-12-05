@@ -1,4 +1,4 @@
-import type { PortIndex } from "@rmg-k/rmgr";
+import type { PortIndex } from "@hopskipnfall/rmgr";
 
 /** Classic Smash Bros. port colors: P1 red, P2 blue, P3 yellow, P4 green. */
 export const PORT_COLORS: Record<PortIndex, string> = {

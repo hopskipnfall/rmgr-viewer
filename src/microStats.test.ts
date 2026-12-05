@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { Frame, PortIndex, Replay } from "@rmg-k/rmgr";
+import type { Frame, PortIndex, Replay } from "@hopskipnfall/rmgr";
 import { computeMicroStats } from "./microStats.js";
 import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 
@@ -122,7 +122,7 @@ const UTILT = 199;
 const HITSTUN = 0x33; // Within isHitstunState's DamageFlyMid range
 const CAPTURE = 0x0ab; // CapturePulled
 
-// Character IDs (see @rmg-k/rmgr's CharacterId)
+// Character IDs (see @hopskipnfall/rmgr's CharacterId)
 const FOX = 1;
 const LINK = 5;
 const YOSHI = 6;

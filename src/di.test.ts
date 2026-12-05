@@ -14,7 +14,7 @@ import {
   type Replay,
   type Frame,
   type PortIndex,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 
 describe("calculateHitlagFrames and calculateDIFrames", () => {
   it("calculates U version standard hitlag frames correctly (+5 bonus)", () => {

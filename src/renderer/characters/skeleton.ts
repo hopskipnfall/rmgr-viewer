@@ -1,4 +1,4 @@
-import { isPikachuCharacter } from "@rmg-k/rmgr";
+import { isPikachuCharacter } from "@hopskipnfall/rmgr";
 import { PIKACHU_SKELETON } from "./skeletons/pikachu.js";
 // FOX_SKELETON is temporarily unregistered - confirmed visually broken (collapses into a tangle
 // near the ground when rendered) against Remix's own skeleton viewer. See fox.ts's doc comment for

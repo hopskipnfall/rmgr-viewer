@@ -1,8 +1,8 @@
 /**
  * One-time migration tool: converts existing old-format (`.rmgr` version 3
  * or 4) recordings to the new format-v5 spec (docs/RMGR_SPEC.md), using
- * `legacyReader.ts` (this directory - NOT part of `@rmg-k/rmgr`, which only
- * reads v5) to read the old files and `@rmg-k/rmgr`'s own `serializeReplay`
+ * `legacyReader.ts` (this directory - NOT part of `@hopskipnfall/rmgr`, which only
+ * reads v5) to read the old files and `@hopskipnfall/rmgr`'s own `serializeReplay`
  * to write the new ones.
  *
  * All existing recordings map to the `smash64` game family (every sample
@@ -39,7 +39,7 @@ import {
   type MatchSettings,
   type MatchStart,
   type Frame,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { parseLegacyReplay, type LegacyReplay } from "./legacyReader.ts";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
