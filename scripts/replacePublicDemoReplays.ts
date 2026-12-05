@@ -92,7 +92,7 @@ async function main() {
     const serializable: SerializableReplay = {
       gameFamily: n.replay.header.gameFamily,
       goodName: n.replay.header.goodName,
-      recorderSchemaVersion: n.replay.header.recorderSchemaVersion,
+      clientName: n.replay.header.clientName,
       // Anonymized identity, taken from the OLD file -- never the new file's real timestamp.
       recordedAtEpochMillis: o.replay.header.recordedAtEpochMillis,
       matchStart: {

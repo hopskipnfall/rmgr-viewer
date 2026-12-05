@@ -140,7 +140,7 @@ async function main(): Promise<void> {
     const out = await serializeReplay({
       gameFamily: replay.header.gameFamily,
       goodName: replay.header.goodName,
-      recorderSchemaVersion: replay.header.recorderSchemaVersion,
+      clientName: replay.header.clientName,
       recordedAtEpochMillis: shiftedEpochMillis,
       matchStart: { ...replay.matchStart, playerNames: renamedPlayerNames },
       matchSettings: replay.matchSettings,

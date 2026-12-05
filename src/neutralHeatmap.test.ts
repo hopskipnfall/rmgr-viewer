@@ -20,8 +20,10 @@ function makeMockReplay(frames: Frame[], seated: PortIndex[] = [0, 1]): Replay {
   return {
     header: {
       version: 5,
+      familyVersion: 0,
       gameFamily: "smash64",
       goodName: "Super Smash Bros. (U) (V1.0) [!]",
+      clientName: "",
       recorderSchemaVersion: 1,
       recordedAtEpochMillis: 1724300000000,
       uncompressedLength: 0,

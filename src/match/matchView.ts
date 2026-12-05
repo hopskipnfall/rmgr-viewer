@@ -5659,6 +5659,7 @@ export class MatchViewController {
     // pre-v7 `grounded` heuristic for those; only trust jumpsRemaining once
     // the file's own schema says the field is real.
     const hasReliableJumpsRemaining =
+      (this.currentReplay?.header.version ?? 0) >= 5 ||
       (this.currentReplay?.header.recorderSchemaVersion ?? 0) >= 7;
 
     for (const key of Object.keys(frame.ports)) {
@@ -5898,10 +5899,11 @@ export class MatchViewController {
         header?.version !== undefined ? `v${header.version}` : "—";
     }
     if (this.replayInfoSchemaVersion) {
+      const schemaOrFamilyVersion =
+        header?.recorderSchemaVersion ??
+        (header && header.familyVersion > 0 ? header.familyVersion : undefined);
       this.replayInfoSchemaVersion.textContent =
-        header?.recorderSchemaVersion !== undefined
-          ? `v${header.recorderSchemaVersion}`
-          : "—";
+        schemaOrFamilyVersion !== undefined ? `v${schemaOrFamilyVersion}` : "—";
     }
     if (this.replayInfoGameFamily) {
       this.replayInfoGameFamily.textContent = header?.gameFamily || "—";

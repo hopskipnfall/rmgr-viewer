@@ -128,7 +128,6 @@ function toSerializableReplay(legacy: LegacyReplay): SerializableReplay {
   return {
     gameFamily: SMASH_64_FAMILY,
     goodName: legacy.header.goodName,
-    recorderSchemaVersion: legacy.header.recorderSchemaVersion,
     recordedAtEpochMillis: legacy.header.recordedAtEpochMillis,
     matchStart: toMatchStart(legacy),
     matchSettings: toMatchSettings(legacy),

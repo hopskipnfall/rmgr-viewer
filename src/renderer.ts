@@ -370,7 +370,8 @@ export class StageRenderer {
     if (!marks) {
       marks = [];
       const hasReliableJumpsRemaining =
-        replay.header.recorderSchemaVersion >= 7;
+        replay.header.version >= 5 ||
+        (replay.header.recorderSchemaVersion ?? 0) >= 7;
       const ledges = stageLedges(replay.matchSettings?.stageId);
       if (hasReliableJumpsRemaining && ledges) {
         const [leftLedge, rightLedge] = ledges;
