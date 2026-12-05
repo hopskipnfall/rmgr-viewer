@@ -23,8 +23,10 @@ function makeMockReplay(frames: Frame[]): Replay {
   return {
     header: {
       version: 5,
+      familyVersion: 0,
       gameFamily: "smash64",
       goodName: "Super Smash Bros. (U) (V1.0) [!]",
+      clientName: "",
       recorderSchemaVersion: 1,
       recordedAtEpochMillis: 1724300000000,
       uncompressedLength: 0,
@@ -609,8 +611,10 @@ describe("computeKillCombos: recovery-classifier-confirmed hopeless kills", () =
     return {
       header: {
         version: 5,
+        familyVersion: 0,
         gameFamily: "smash64",
         goodName: "Super Smash Bros. (U) (V1.0) [!]",
+        clientName: "",
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,
         uncompressedLength: 0,

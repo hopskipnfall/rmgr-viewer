@@ -16,8 +16,10 @@ import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
 interface ReplayReport {
   file: string;
   version: number;
+  familyVersion: number;
   gameFamily: string;
-  recorderSchemaVersion: number;
+  clientName: string;
+  recorderSchemaVersion?: number;
   recordedAt: string;
   frameCount: number;
   itemFrames: number;
@@ -47,8 +49,12 @@ async function inspect(file: string): Promise<ReplayReport> {
   return {
     file: path.basename(file),
     version: replay.header.version,
+    familyVersion: replay.header.familyVersion,
     gameFamily: replay.header.gameFamily || "(unrecognized)",
-    recorderSchemaVersion: replay.header.recorderSchemaVersion,
+    clientName: replay.header.clientName,
+    ...(replay.header.recorderSchemaVersion !== undefined
+      ? { recorderSchemaVersion: replay.header.recorderSchemaVersion }
+      : {}),
     recordedAt: new Date(replay.header.recordedAtEpochMillis).toISOString(),
     frameCount: replay.frames.length,
     itemFrames,
@@ -86,9 +92,14 @@ async function main(): Promise<void> {
       continue;
     }
 
+    const versionDetail =
+      report.version >= 6
+        ? `family ${report.gameFamily} v${report.familyVersion}` +
+          (report.clientName ? `, client ${report.clientName}` : "")
+        : `family ${report.gameFamily}, recorder schema v${report.recorderSchemaVersion ?? 0}`;
     console.log(report.file);
     console.log(
-      `  format v${report.version}, family ${report.gameFamily}, recorder schema v${report.recorderSchemaVersion}, recorded ${report.recordedAt}`,
+      `  format v${report.version}, ${versionDetail}, recorded ${report.recordedAt}`,
     );
     console.log(`  ${report.frameCount} frames`);
     console.log(

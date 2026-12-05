@@ -7,7 +7,7 @@
     "convert": "node convert.ts"
   },
   "dependencies": {
-    "@hopskipnfall/rmgr": "^0.1.0"
+    "@hopskipnfall/rmgr": "^1.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",

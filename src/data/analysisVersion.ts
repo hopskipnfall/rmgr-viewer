@@ -67,7 +67,14 @@ export const ANALYSIS_VERSION = 17;
 //     projectile loop + stage collision, PK Thunder 2 wall-slide/bounce physics,
 //     underside ECB collision, and JumpAerialF/B + SpecialAirHi* gating.
 
-/** Matches replays by the versions in their file header. An unset field matches any value. */
+/**
+ * Matches replays by the versions in their file header. An unset field matches any value.
+ *
+ * For format v6+ files, `recorderSchemaVersion` holds `header.familyVersion` (v6 removed
+ * the v5-only `recorderSchemaVersion` header field). Always pair `recorderSchemaVersion`
+ * with `formatVersion` in `KNOWN_BAD_VERSIONS` entries so a v5 rule cannot accidentally
+ * match v6 files with the same family version.
+ */
 export interface VersionMatcher {
   formatVersion?: number;
   recorderSchemaVersion?: number;

@@ -369,10 +369,8 @@ export class StageRenderer {
     let marks = byPort.get(port);
     if (!marks) {
       marks = [];
-      const hasReliableJumpsRemaining =
-        replay.header.recorderSchemaVersion >= 7;
       const ledges = stageLedges(replay.matchSettings?.stageId);
-      if (hasReliableJumpsRemaining && ledges) {
+      if (ledges) {
         const [leftLedge, rightLedge] = ledges;
         for (let i = 1; i < replay.frames.length; i++) {
           const post = replay.frames[i]?.ports[port]?.state;

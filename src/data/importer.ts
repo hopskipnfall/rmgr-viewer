@@ -21,6 +21,7 @@ export interface ImportedGame {
   contentHash: string;
   /** `replay.header.version`. */
   formatVersion: number;
+  /** `replay.header.recorderSchemaVersion` for v5 files, or `replay.header.familyVersion` for v6+. */
   recorderSchemaVersion: number;
   meta: FileMeta;
 }
@@ -105,7 +106,8 @@ export async function importReplayFiles(
         summary: summarizeReplay(loaded, file),
         contentHash: await sha256Hex(bytes),
         formatVersion: replay.header.version,
-        recorderSchemaVersion: replay.header.recorderSchemaVersion,
+        recorderSchemaVersion:
+          replay.header.recorderSchemaVersion ?? replay.header.familyVersion,
         meta: file.meta,
       });
     } catch (err) {
