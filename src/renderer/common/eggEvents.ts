@@ -1,4 +1,4 @@
-import { ItemLinkId, WPKind, type Replay } from "@rmg-k/rmgr";
+import { ItemLinkId, WPKind, type Replay } from "@hopskipnfall/rmgr";
 import { stageBlastZone, DREAM_LAND_BLAST_ZONE } from "../../stageGeometry.js";
 
 export interface EggExplosionEvent {

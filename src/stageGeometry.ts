@@ -17,7 +17,7 @@
  * unchanged) - the Teeter-based method apparently had the same kind of
  * systematic offset on every platform, not just the ground.
  */
-import { StageId } from "@rmg-k/rmgr";
+import { StageId } from "@hopskipnfall/rmgr";
 
 export interface PlatformSpec {
   leftX: number;

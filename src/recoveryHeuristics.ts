@@ -8975,7 +8975,7 @@ export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI = 0x0ec;
 export const ACTION_STATE_PIKACHU_SPECIAL_AIR_HI_END = 0x0ed;
 
 // Per-character committed aerial Up-B states (identical in US and JP per
-// ssb-decomp-re `src/ft/ftchar/` and `@rmg-k/rmgr` lookups). Once a fighter
+// ssb-decomp-re `src/ft/ftchar/` and `@hopskipnfall/rmgr` lookups). Once a fighter
 // enters any of these states, Up-B has already launched/committed (`ProcInterrupt`
 // is NULL or steering-only, `jumps_used = jumps_max`, transitions directly into
 // `FallSpecial`), so simulating a fresh jump + delay + Up-B from scratch is

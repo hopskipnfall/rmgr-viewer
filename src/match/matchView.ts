@@ -5,7 +5,7 @@ import {
   type PortIndex,
   type Replay,
   type RemixSettingField,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { Camera, type CameraTrackingMode } from "../camera.js";
 import { ControllerPad } from "../controllerPad.js";
 import { PlaybackController, type FrameChangeReason } from "../playback.js";

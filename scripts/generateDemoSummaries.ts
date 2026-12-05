@@ -19,7 +19,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseReplay } from "@rmg-k/rmgr";
+import { parseReplay } from "@hopskipnfall/rmgr";
 import {
   serializeGameSummary,
   summarizeReplay,

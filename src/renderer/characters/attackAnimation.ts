@@ -3,7 +3,7 @@ import {
   isCaptainFalconCharacter,
   isKirbyCharacter,
   isPikachuCharacter,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 
 /**
  * Animated attacks (Debug panel's "Animation" toggle): rather than a new rendering system, this

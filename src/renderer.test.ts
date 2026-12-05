@@ -125,7 +125,7 @@ import {
   type InputFrame,
   type Replay,
   type ItemUpdate,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import {
   DREAM_LAND_BLAST_ZONE,
   DREAM_LAND_STAGE_ID,

@@ -1,10 +1,10 @@
-import type { PortIndex, Replay } from "@rmg-k/rmgr";
+import type { PortIndex, Replay } from "@hopskipnfall/rmgr";
 import {
   getSeatedPorts,
   isCaptureState,
   isDeadOrRespawningState,
   isLedgeState,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import {
   DREAM_LAND_RIGHT_SLOPE,
   DREAM_LAND_STAGE_ID,

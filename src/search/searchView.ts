@@ -1,4 +1,4 @@
-import type { PortIndex } from "@rmg-k/rmgr";
+import type { PortIndex } from "@hopskipnfall/rmgr";
 import { t } from "../i18n.js";
 import { characterName } from "../lookups.js";
 import type { GameSummary } from "../data/gameSummary.js";

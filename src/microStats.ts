@@ -8,7 +8,7 @@ import {
   isYoshiCharacter,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { isHitstunState } from "./edgeGuard.js";
 
 /**

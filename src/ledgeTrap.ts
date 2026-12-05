@@ -6,7 +6,7 @@ import {
   isLedgeState,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import {
   computeEdgeGuardEvents,
   isHitstunState,

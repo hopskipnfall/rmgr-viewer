@@ -1,4 +1,4 @@
-import { ActionStateId, type PortIndex, type Replay } from "@rmg-k/rmgr";
+import { ActionStateId, type PortIndex, type Replay } from "@hopskipnfall/rmgr";
 import { computeEdgeGuardEvents } from "../../edgeGuard.js";
 import { characterSize } from "../../characterSizes.js";
 import { isPikachuCharacter } from "./characterSpecials.js";

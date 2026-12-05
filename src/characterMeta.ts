@@ -9,7 +9,7 @@ import {
   isYoshiCharacter,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { getCharacterIconicColor } from "./characterSizes.js";
 
 export {

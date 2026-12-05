@@ -104,7 +104,7 @@ import {
   type ItemUpdate,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { Camera } from "./camera.js";
 import { stageLedges, type PlatformSpec } from "./stageGeometry.js";
 import {

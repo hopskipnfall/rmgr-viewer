@@ -7,7 +7,7 @@
     "convert": "node convert.ts"
   },
   "dependencies": {
-    "@rmg-k/rmgr": "file:../../../rmgr-ts"
+    "@hopskipnfall/rmgr": "^0.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",

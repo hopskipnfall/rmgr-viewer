@@ -8,7 +8,7 @@ import {
 } from "./edgeGuardData.js";
 import { EdgeGuardCanvas } from "./edgeGuardCanvas.js";
 import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
-import type { Replay } from "@rmg-k/rmgr";
+import type { Replay } from "@hopskipnfall/rmgr";
 import type { GameSummary } from "../data/gameSummary.js";
 
 import { recoveriesHash } from "../router.js";

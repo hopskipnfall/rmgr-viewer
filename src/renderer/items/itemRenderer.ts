@@ -6,7 +6,7 @@ import {
   type Frame,
   type ItemUpdate,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import type { Camera } from "../../camera.js";
 import {
   CHARGE_SHOT_FULL_CHARGE_RADIUS_WORLD,

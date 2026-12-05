@@ -11,7 +11,7 @@
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { parseReplay, type Replay } from "@rmg-k/rmgr";
+import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
 
 interface ReplayReport {
   file: string;

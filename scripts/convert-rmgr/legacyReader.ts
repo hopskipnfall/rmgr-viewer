@@ -2,7 +2,7 @@
  * Minimal, self-contained reader for the OLD (pre-v5) `.rmgr` format -
  * versions 3 and 4, the only versions this repo's own C++ recorder ever
  * actually wrote (see docs/RMGR_SPEC.md's history). This is NOT part of
- * `@rmg-k/rmgr` (that package only reads v5, matching the "total break, no
+ * `@hopskipnfall/rmgr` (that package only reads v5, matching the "total break, no
  * migration path" design) - it exists solely so `convert.ts` can read
  * existing old-format files to migrate them. Delete this once nothing on
  * disk still needs converting.

@@ -12,7 +12,7 @@ import {
   isShieldStunState,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { buildRecoveryMap, buildLedgeMap } from "./ledgeTrap.js";
 import { isHitstunState } from "./edgeGuard.js";
 import { computeRecoveryVerdictSpans } from "./recoveryVerdicts.js";

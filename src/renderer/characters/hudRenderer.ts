@@ -1,5 +1,5 @@
 import type { Camera } from "../../camera.js";
-import { type Frame, type PortIndex, type Replay } from "@rmg-k/rmgr";
+import { type Frame, type PortIndex, type Replay } from "@hopskipnfall/rmgr";
 import {
   getDeathDirection,
   isSamusCharacter,

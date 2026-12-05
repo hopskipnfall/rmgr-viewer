@@ -1,4 +1,4 @@
-import { parseReplay, type Replay } from "@rmg-k/rmgr";
+import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
 import type { ReplayFileSource } from "./data/replayFileSource.js";
 
 export interface LoadedReplay {

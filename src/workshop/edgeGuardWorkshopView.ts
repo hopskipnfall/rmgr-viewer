@@ -1,4 +1,4 @@
-import type { PortIndex } from "@rmg-k/rmgr";
+import type { PortIndex } from "@hopskipnfall/rmgr";
 import { t } from "../i18n.js";
 import { characterName, NA_ORIGINAL_12_IDS } from "../lookups.js";
 import { characterIconHtml } from "../characterIcons.js";

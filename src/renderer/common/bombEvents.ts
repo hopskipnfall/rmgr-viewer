@@ -1,4 +1,4 @@
-import { ITKind, ItemLinkId, WPKind, type Replay } from "@rmg-k/rmgr";
+import { ITKind, ItemLinkId, WPKind, type Replay } from "@hopskipnfall/rmgr";
 import { stageBlastZone, DREAM_LAND_BLAST_ZONE } from "../../stageGeometry.js";
 
 /** Samus's Charge Shot render scale at full charge: gfx_size 700 / 30 (RMGR_SPEC.md §5.3). */

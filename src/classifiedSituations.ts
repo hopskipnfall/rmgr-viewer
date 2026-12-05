@@ -18,7 +18,7 @@
  * See docs/superpowers/specs/2026-09-10-classifier-aware-recovery-stats.md for the design this
  * implements (phase 1: the correlation layer + validation, no UI yet).
  */
-import { isLedgeState, type PortIndex, type Replay } from "@rmg-k/rmgr";
+import { isLedgeState, type PortIndex, type Replay } from "@hopskipnfall/rmgr";
 import { computeEdgeGuardEvents, type EdgeGuardEvent } from "./edgeGuard.js";
 import {
   computeRecoveryVerdictSpans,

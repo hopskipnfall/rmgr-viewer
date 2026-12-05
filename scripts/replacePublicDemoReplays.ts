@@ -27,7 +27,7 @@ import {
   getSeatedPorts,
   type Replay,
   type SerializableReplay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 
 const OLD_DIR = "public/replays";
 const NEW_DIR = "replays/new public";

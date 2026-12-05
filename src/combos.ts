@@ -6,7 +6,7 @@ import {
   type ItemUpdate,
   type PortIndex,
   type Replay,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 import { isHitstunState } from "./edgeGuard.js";
 import {
   computeClassifiedSituations,

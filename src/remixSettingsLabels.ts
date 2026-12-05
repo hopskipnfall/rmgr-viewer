@@ -1,8 +1,8 @@
 /**
  * Human-readable field labels for Remix's Toggles.asm Gameplay/Stage
- * Settings (`RemixGameplaySettings`/`RemixStageSettings` from @rmg-k/rmgr,
+ * Settings (`RemixGameplaySettings`/`RemixStageSettings` from @hopskipnfall/rmgr,
  * recorder schema 3+ - RMGR_SPEC.md §5.1.1/§5.1.2). English only, matching
- * @rmg-k/rmgr's own `getRemixSettingValueName()`, which likewise has no
+ * @hopskipnfall/rmgr's own `getRemixSettingValueName()`, which likewise has no
  * translated value tables - these are Smash Remix's own in-game menu
  * terminology, not UI chrome, so they're left untranslated rather than
  * guessing at a Japanese localization the upstream project doesn't provide.
@@ -11,7 +11,7 @@ import type {
   RemixGameplaySettings,
   RemixSettingField,
   RemixStageSettings,
-} from "@rmg-k/rmgr";
+} from "@hopskipnfall/rmgr";
 
 export const REMIX_GAMEPLAY_SETTING_FIELD_ORDER: readonly (keyof RemixGameplaySettings)[] =
   [
