@@ -5947,7 +5947,11 @@ export class MatchViewController {
     if (this.replayInfoRegionRow) {
       const gameplaySettingsForRegion = matchSettings?.gameplaySettings;
       this.replayInfoRegionIsJapanese = gameplaySettingsForRegion
-        ? isJapaneseVersionGameplaySettings(gameplaySettingsForRegion)
+        ? isJapaneseVersionGameplaySettings(
+            gameplaySettingsForRegion,
+            matchSettings?.stageSettings,
+            matchSettings?.stageId,
+          )
         : null;
       this.replayInfoRegionRow.hidden =
         this.replayInfoRegionIsJapanese === null;
