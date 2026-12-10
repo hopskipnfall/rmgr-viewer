@@ -1589,10 +1589,7 @@ export class MatchViewController {
 
     this.addNoteBtn.addEventListener("click", () => {
       if (!this.currentReplay) return;
-      this.pendingFreeformNoteFrameIndex = Math.max(
-        0,
-        this.playback?.currentIndex ?? 0,
-      );
+      this.pendingFreeformNoteFrameIndex = this.playback?.currentIndex ?? 0;
       this.renderNeutralHitsPanel(this.currentReplay);
     });
 
@@ -4686,7 +4683,8 @@ export class MatchViewController {
     wrap.dataset.frameIndex = String(note.frameIndex);
     wrap.addEventListener("click", () => {
       this.dismissQuickAttackOverlay();
-      const seekTarget = Math.max(0, note.frameIndex - 60);
+      const minIdx = this.playback?.minIndex ?? 0;
+      const seekTarget = Math.max(minIdx, note.frameIndex - 60);
       this.playback?.seek(seekTarget);
       this.playback?.play();
     });
@@ -4698,7 +4696,7 @@ export class MatchViewController {
       timeCol.className = "neutral-time-col";
       const timeEl = document.createElement("span");
       timeEl.className = "situation-time";
-      timeEl.textContent = formatElapsed(note.frameIndex);
+      timeEl.textContent = formatSignedElapsed(note.frameIndex);
       const frameEl = document.createElement("span");
       frameEl.className = "situation-frame";
       frameEl.textContent = `${note.frameIndex}F`;

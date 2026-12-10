@@ -653,10 +653,22 @@ export class YouTubeSyncController {
   private currentReplayId: string | null = null;
   private linkData: VideoLinkData | null = null;
   private isSyncingFromReplay = false;
+  private syncFromReplayTimer: ReturnType<typeof setTimeout> | null = null;
   private isSyncingFromVideo = false;
   private videoHeldBeforeStart = false;
   private syncIntervalHandle: number | null = null;
   private lastPolledVideoTime = -1;
+
+  private beginSyncFromReplay(durationMs = 300): void {
+    this.isSyncingFromReplay = true;
+    if (this.syncFromReplayTimer !== null) {
+      clearTimeout(this.syncFromReplayTimer);
+    }
+    this.syncFromReplayTimer = setTimeout(() => {
+      this.syncFromReplayTimer = null;
+      this.isSyncingFromReplay = false;
+    }, durationMs);
+  }
 
   constructor(
     private readonly containerId: string,
@@ -875,7 +887,7 @@ export class YouTubeSyncController {
       // No "canvas-muted" branch needed here - createOrUpdatePlayer() never
       // creates a player at all in that mode (see its own doc comment), so
       // this.player is only ever non-null when a video-involved mode owns it.
-      this.isSyncingFromReplay = true;
+      this.beginSyncFromReplay();
       try {
         this.player.seekTo(targetTime, true);
         if (playing && !beforeVideoStart) {
@@ -888,22 +900,16 @@ export class YouTubeSyncController {
       } catch {
         // Player not ready
       }
-      setTimeout(() => {
-        this.isSyncingFromReplay = false;
-      }, 300);
     } else if (this.videoHeldBeforeStart && playing && !beforeVideoStart) {
       // Replay finished counting down to the video's 0.0s mark; start the video now.
       this.videoHeldBeforeStart = false;
-      this.isSyncingFromReplay = true;
+      this.beginSyncFromReplay();
       try {
         this.player.seekTo(targetTime, true);
         this.player.playVideo();
       } catch {
         // Player not ready
       }
-      setTimeout(() => {
-        this.isSyncingFromReplay = false;
-      }, 300);
     }
   }
 
@@ -928,7 +934,7 @@ export class YouTubeSyncController {
     // No "canvas-muted" branch needed here - createOrUpdatePlayer() never
     // creates a player at all in that mode (see its own doc comment), so
     // this.player is only ever non-null when a video-involved mode owns it.
-    this.isSyncingFromReplay = true;
+    this.beginSyncFromReplay();
     try {
       const beforeVideoStart = isReplayBeforeVideoStart(
         currentFrame,
@@ -955,9 +961,6 @@ export class YouTubeSyncController {
     } catch {
       // Ignore
     }
-    setTimeout(() => {
-      this.isSyncingFromReplay = false;
-    }, 300);
   }
 
   private seekVideoToFrame(frameIndex: number): void {
@@ -1045,7 +1048,7 @@ export class YouTubeSyncController {
           // yanking a correctly-seeked playlist clip back to frame 0 a
           // moment after it started. Catch up to wherever the replay
           // actually is right now before that can happen.
-          this.isSyncingFromReplay = true;
+          this.beginSyncFromReplay();
           try {
             if (this.linkData) {
               const targetTime = frameToVideoTime(
@@ -1057,9 +1060,6 @@ export class YouTubeSyncController {
           } catch {
             // Player not ready
           }
-          setTimeout(() => {
-            this.isSyncingFromReplay = false;
-          }, 300);
           this.startSyncLoop();
         },
         onStateChange: (event) => {
@@ -1097,11 +1097,8 @@ export class YouTubeSyncController {
             // Replay is in countdown before video 0.0s; hold video at 0.0s
             // instead of snapping the replay forward to GO.
             this.videoHeldBeforeStart = true;
-            this.isSyncingFromReplay = true;
+            this.beginSyncFromReplay();
             this.player.pauseVideo();
-            setTimeout(() => {
-              this.isSyncingFromReplay = false;
-            }, 300);
           } else {
             this.videoHeldBeforeStart = false;
             const targetFrame = videoTimeToFrame(
@@ -1125,6 +1122,31 @@ export class YouTubeSyncController {
       state === window.YT.PlayerState.PAUSED ||
       state === window.YT.PlayerState.ENDED
     ) {
+      if (
+        state === window.YT.PlayerState.PAUSED &&
+        this.videoHeldBeforeStart &&
+        this.player &&
+        this.linkData &&
+        this.isPlayerReady
+      ) {
+        try {
+          const videoTime = this.player.getCurrentTime();
+          const currentFrame = this.getCurrentReplayFrame();
+          if (
+            isReplayBeforeVideoStart(
+              currentFrame,
+              this.linkData.offsetSeconds,
+            ) &&
+            videoTime <= 0.05
+          ) {
+            // Delayed PAUSED echo from our own pre-video-start hold: ignore it
+            // so a slow YouTube iframe event never stops countdown playback.
+            return;
+          }
+        } catch {
+          // Ignore
+        }
+      }
       this.isSyncingFromVideo = true;
       this.videoHeldBeforeStart = false;
       if (this.player && this.linkData && this.isPlayerReady) {
@@ -1247,6 +1269,11 @@ export class YouTubeSyncController {
 
   private destroyPlayer(): void {
     this.stopSyncLoop();
+    if (this.syncFromReplayTimer !== null) {
+      clearTimeout(this.syncFromReplayTimer);
+      this.syncFromReplayTimer = null;
+    }
+    this.isSyncingFromReplay = false;
     this.isPlayerReady = false;
     this.videoHeldBeforeStart = false;
     if (this.player) {

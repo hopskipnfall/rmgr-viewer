@@ -969,7 +969,15 @@ describe("countdown frame support in YouTube sync", () => {
     vi.advanceTimersByTime(400);
     expect(seekRequests).toEqual([]);
 
-    // Once replay ticks to frame 0 (GO = 0.0s), held video starts playing
+    // A slow YouTube PAUSED echo arriving AFTER the 300ms isSyncingFromReplay
+    // window must NOT stop countdown playback or clear the pre-start hold
+    currentFrame = -90;
+    env.setPlayerTime(0);
+    env.triggerStateChange(2); // delayed PAUSED echo at 0.0s
+    expect(playRequests).toEqual([true]);
+    expect(seekRequests).toEqual([]);
+
+    // Once replay ticks to frame 0 (GO = 0.0s), held video still starts playing
     currentFrame = 0;
     controller.onReplayFrameChange(0, true, "tick");
     expect(env.mockPlayer.playVideo).toHaveBeenCalledTimes(1);
