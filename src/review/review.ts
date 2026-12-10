@@ -164,6 +164,12 @@ function drawFrame(index: number, snap: boolean): void {
 function onFrameChange(index: number, playing: boolean, reason: string): void {
   scrubberBar.setValue(index);
   drawFrame(index, reason !== "tick");
+  // While the desync panel is open, the saved frame follows the playhead so
+  // seeking to the real onset after pressing D changes what gets saved.
+  const dfInput = $<HTMLInputElement>("desyncFrame");
+  if (pendingDesync !== null && document.activeElement !== dfInput) {
+    dfInput.value = String(index);
+  }
   $("playBtn").textContent = playing ? "Pause" : "Play";
 }
 
@@ -318,7 +324,9 @@ async function commit(
   desyncFrame: number | null,
 ): Promise<void> {
   const e = entries[idx];
-  if (!e || busy || !replay) return;
+  if (!e || busy) return;
+  // A replay that failed to load can still be skipped or marked unsure.
+  if (!replay && label !== "skip" && label !== "unsure") return;
   busy = true;
   try {
     const line = await post({
@@ -342,7 +350,8 @@ async function commit(
 }
 
 function doLabel(label: LabelValue): void {
-  if (!replay || busy) return;
+  if (busy) return;
+  if (!replay && label !== "skip" && label !== "unsure") return;
   if (label === "desync") {
     if (pendingDesync !== null) {
       confirmDesync();
@@ -470,6 +479,20 @@ wire("dfNow", () => setDesyncFrame(playback?.currentIndex ?? 0));
 $<HTMLInputElement>("desyncFrame").addEventListener("change", () =>
   setDesyncFrame(desyncInputFrame()),
 );
+// Shortcuts are off while typing in the field, so Enter/Escape are handled
+// here and focus goes back to the page so G/D/U/S keep working.
+$<HTMLInputElement>("desyncFrame").addEventListener("keydown", (ev) => {
+  if (ev.key !== "Enter" && ev.key !== "Escape") return;
+  ev.preventDefault();
+  const input = ev.currentTarget as HTMLInputElement;
+  if (ev.key === "Enter") {
+    setDesyncFrame(desyncInputFrame());
+    input.blur();
+    confirmDesync();
+  } else {
+    input.blur();
+  }
+});
 document.querySelectorAll<HTMLButtonElement>("button.speed").forEach((b) =>
   b.addEventListener("click", () => {
     setSpeed(Number(b.dataset.speed));

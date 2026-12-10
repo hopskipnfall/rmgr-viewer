@@ -1,4 +1,4 @@
-"""python3 -I -m unittest review-server/test_tools.py  (run from the repo root)"""
+"""python3 -I review-server/test_tools.py  (run from the repo root)"""
 import importlib.util, json, os, tempfile, unittest
 
 here = os.path.dirname(os.path.abspath(__file__))
@@ -51,6 +51,11 @@ class T(unittest.TestCase):
         e = bq.load_entries(d)
         self.assertEqual(list(e), [("aaaaaaaaaaaa", 1)])
         self.assertEqual(e[("aaaaaaaaaaaa", 1)]["root"], "round4-out")
+
+
+    def test_border_ignores_zero_tolerance(self):
+        bq = load("build_queue")
+        self.assertIsNone(bq.border({"length_diff": 5, "expected_frames": 100, "tolerance": 0}))
 
 
 if __name__ == "__main__":

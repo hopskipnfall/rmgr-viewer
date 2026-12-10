@@ -11,14 +11,18 @@ export default defineConfig({
   server: {
     port: 5183,
   },
-  build: {
-    rollupOptions: {
-      // review.html is the self-hosted desync labelling queue (see
-      // review-server/); it is a separate page and never touches index.html.
-      input: {
-        main: resolve(__dirname, "index.html"),
-        review: resolve(__dirname, "review.html"),
-      },
-    },
-  },
+  // review.html is the self-hosted desync labelling queue (see
+  // review-server/). It is only built when REVIEW_BUILD=1, so it never ships
+  // with the public site or the desktop app.
+  build:
+    process.env.REVIEW_BUILD === "1"
+      ? {
+          rollupOptions: {
+            input: {
+              main: resolve(__dirname, "index.html"),
+              review: resolve(__dirname, "review.html"),
+            },
+          },
+        }
+      : {},
 });

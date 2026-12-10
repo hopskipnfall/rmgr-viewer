@@ -17,8 +17,6 @@ entries are left out because they prove nothing either way.
 import argparse, collections, json, os, re, sys
 
 HANDOFF = os.environ.get("HANDOFF_DIR")
-if not HANDOFF:
-    sys.exit("HANDOFF_DIR must point at the conversion output folder")
 
 
 def active_labels(path):
@@ -114,11 +112,15 @@ def confusion(rows):
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--labels", default=os.path.join(HANDOFF, "labels", "labels.jsonl"))
-    ap.add_argument("--md", default=os.path.join(HANDOFF, "LABELS.md"))
+    ap.add_argument("--labels", default=None, help="default: $HANDOFF_DIR/labels/labels.jsonl")
+    ap.add_argument("--md", default=None, help="default: $HANDOFF_DIR/LABELS.md")
     ap.add_argument("--fixture", help="write the regression fixture JSON here")
     ap.add_argument("--append-md", action="store_true", help="append new rows to LABELS.md")
     a = ap.parse_args(argv)
+    if (a.labels is None or a.md is None) and not HANDOFF:
+        ap.error("set HANDOFF_DIR or pass both --labels and --md")
+    a.labels = a.labels or os.path.join(HANDOFF, "labels", "labels.jsonl")
+    a.md = a.md or os.path.join(HANDOFF, "LABELS.md")
     rows = active_labels(a.labels)
     have = existing_keys(a.md)
     new = [r for r in rows if (r["session"], r["match"]) not in have]

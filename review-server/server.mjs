@@ -3,7 +3,7 @@
 // from an allow-list of folders, the queue JSON, and an append-only label log.
 // No dependencies. Bound to 127.0.0.1 only.
 //
-//   node review-server/server.mjs
+//   REVIEW_BUILD=1 npm run build && node review-server/server.mjs
 //   env: PORT (8790), HANDOFF_DIR, LABELS_FILE, QUEUE_FILE, DIST_DIR
 import http from "node:http";
 import fs from "node:fs";

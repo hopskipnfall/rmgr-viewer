@@ -15,8 +15,6 @@ When a (session, match) is in both folders, round4-out wins.
 import argparse, collections, glob, json, os, random, re, sys
 
 HANDOFF = os.environ.get("HANDOFF_DIR")
-if not HANDOFF:
-    sys.exit("HANDOFF_DIR must point at the conversion output folder")
 ROOTS = ["full-out", "round4-out"]  # later root wins on duplicates
 REASONS = ["length_mismatch", "unprovoked_deaths", "distance_shift", "aborted"]
 # stratum -> quota (per batch of ~60)
@@ -121,7 +119,7 @@ def strata_of(e):
 
 
 def border(e):
-    if e["length_diff"] is None or not e["expected_frames"]:
+    if e["length_diff"] is None or not e["expected_frames"] or not e["tolerance"]:
         return None
     return abs(abs(e["length_diff"]) - e["tolerance"]) / e["tolerance"]
 
@@ -148,7 +146,10 @@ def build(handoff, labels_file, size, batch, seed=None):
         if stratum not in why[k]:
             why[k].append(stratum)
 
-    for stratum, quota in QUOTAS:
+    for stratum, base_quota in QUOTAS:
+        # Quotas are set for a 60-entry batch; scale them so a smaller batch
+        # keeps the same mix of flagged and ok entries.
+        quota = max(1, round(base_quota * size / 60))
         mem = members(stratum)
         have = [k for k in mem if k in chosen]
         for k in have[:quota]:
@@ -191,6 +192,8 @@ def main(argv=None):
     ap.add_argument("--batch", type=int, default=None)
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
+    if not a.handoff:
+        ap.error("set HANDOFF_DIR or pass --handoff (the conversion output folder)")
     ldir = a.labels_dir or os.path.join(a.handoff, "labels")
     labels_file = os.path.join(ldir, "labels.jsonl")
     nums = [int(m.group(1)) for f in glob.glob(os.path.join(ldir, "queue-batch-*.json"))
