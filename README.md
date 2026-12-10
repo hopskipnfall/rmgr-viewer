@@ -50,6 +50,8 @@ A Tauri desktop build (macOS, Windows, Linux) points at a library folder and kee
 
 **Library folder.** Defaults to `~/Documents/Replays` (created on first launch). Use Change… in the sidebar to pick another folder; Rescan re-reads it. The folder is scanned on launch and watched while the app runs. Replays are read-only; renaming one outside the app keeps its notes.
 
+**Opening `.rmgr` files.** The installer associates `.rmgr` files with RMGR Viewer on macOS, Windows, and Linux (`.deb`). Opening a `.rmgr` file from Finder, File Explorer, or your file manager launches RMGR Viewer (or focuses the running window) and loads that game directly. Files outside your library folder open for playback without being added to your library stats.
+
 **Project file.** Notes, session and matchup comments, your identity, YouTube links and hand-set perspectives are saved to `rmgr-viewer-project.json` in the library folder (written atomically, with the last 3 backups as `.bak.1` to `.bak.3`), so they survive app updates and reinstalls. The stats cache stays inside the app and is rebuilt from your replays. Each library folder has its own project file.
 
 **Bringing over web data.** The desktop app has its own storage. In the web app use project export, then project import in the desktop app to carry over notes, comments and settings.

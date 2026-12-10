@@ -31,6 +31,28 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "fileAssociations": [
+      {
+        "ext": ["rmgr"],
+        "name": "RMGR Replay",
+        "description": "RMGR Replay File",
+        "mimeType": "application/x-rmgr",
+        "role": "Viewer",
+        "rank": "Owner",
+        "exportedType": {
+          "identifier": "dev.12cb.rmgr-viewer.rmgr",
+          "conformsTo": ["public.data"]
+        }
+      }
+    ],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "linux/rmgr-viewer.desktop",
+        "files": {
+          "/usr/share/mime/packages/rmgr-viewer.xml": "linux/rmgr-viewer.xml"
+        }
+      }
+    },
     "windows": {
       "wix": {
         "upgradeCode": "eed123ac-16a7-4677-846d-114af8b4dd21"
