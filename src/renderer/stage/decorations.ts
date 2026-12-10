@@ -597,7 +597,8 @@ export function drawStageMatureSakuraTree(
     const speed = 1.3 + (pi % 3) * 0.35;
     const restDistance = 350;
     const totalCycle = p.baseOffY + restDistance;
-    const progress = (anim * speed + pi * 211) % totalCycle;
+    const rawProgress = anim * speed + pi * 211;
+    const progress = ((rawProgress % totalCycle) + totalCycle) % totalCycle;
     const isGrounded = progress >= p.baseOffY;
     let worldX: number;
     let worldY: number;

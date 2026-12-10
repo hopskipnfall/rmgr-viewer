@@ -9,6 +9,20 @@ import {
 import { Camera, type CameraTrackingMode } from "../camera.js";
 import { ControllerPad } from "../controllerPad.js";
 import { PlaybackController, type FrameChangeReason } from "../playback.js";
+import {
+  extractPauseMarkers,
+  findPauseNearFrame,
+  formatElapsed,
+  formatPausingPlayer,
+  formatPlaybackFrameLabel,
+  formatScrubberPreviewLabel,
+  formatSignedElapsed,
+  getActivePauseForDisplay,
+  getDisplayFrameNumber,
+  getPlaybackFrame,
+  getPlaybackTimelineBounds,
+  type PauseMarker,
+} from "../playbackTimeline.js";
 import { PORT_LABELS, getPlayerColor } from "../players.js";
 import { collectHeatmapPoints } from "../neutralHeatmap.js";
 import { renderNeutralHeatmap } from "../neutralHeatmapRenderer.js";
@@ -149,13 +163,6 @@ interface PlayerPanel {
   panelEl: HTMLElement;
 }
 
-function formatElapsed(frameIndex: number): string {
-  const totalSeconds = frameIndex / 60;
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds.toFixed(2).padStart(5, "0")}`;
-}
-
 function escapeHtml(s: string): string {
   const div = document.createElement("div");
   div.textContent = s;
@@ -183,6 +190,8 @@ export class MatchViewController {
   private scrubberPreviewTooltip: HTMLElement;
   private scrubberPreviewCanvas: HTMLCanvasElement;
   private scrubberPreviewFrameLabel: HTMLElement;
+  private scrubberPreviewPauseLabel: HTMLElement | null;
+  private playbackStatusBadge: HTMLElement | null;
   private scrubberPreviewRenderer: StageRenderer | null = null;
   private scrubberPreviewCamera: Camera | null = null;
   private frameLabel: HTMLSpanElement;
@@ -435,6 +444,8 @@ export class MatchViewController {
   private currentLoaded: LoadedReplay | null = null;
   private panels: PlayerPanel[] = [];
   private playback: PlaybackController | null = null;
+  private pauseMarkers: PauseMarker[] = [];
+  private totalPlaybackFrames = 0;
   private lastFrame: Frame | undefined;
   private matchEvents: MatchEvent[] = [];
   private currentLogEvents: MatchEvent[] = [];
@@ -489,6 +500,10 @@ export class MatchViewController {
     this.scrubberPreviewFrameLabel = document.getElementById(
       "scrubberPreviewFrameLabel",
     ) as HTMLElement;
+    this.scrubberPreviewPauseLabel = document.getElementById(
+      "scrubberPreviewPauseLabel",
+    );
+    this.playbackStatusBadge = document.getElementById("playbackStatusBadge");
     this.scrubberBar = new ScrubberBar(
       this.scrubberBarEl,
       scrubberTimelineCanvas,
@@ -1210,6 +1225,7 @@ export class MatchViewController {
       (data) => {
         this.updateVideoSyncUI(data);
       },
+      () => this.playback?.minIndex ?? 0,
     );
 
     this.stageRenderer = new StageRenderer(this.stageCanvas);
@@ -1573,7 +1589,10 @@ export class MatchViewController {
 
     this.addNoteBtn.addEventListener("click", () => {
       if (!this.currentReplay) return;
-      this.pendingFreeformNoteFrameIndex = this.playback?.currentIndex ?? 0;
+      this.pendingFreeformNoteFrameIndex = Math.max(
+        0,
+        this.playback?.currentIndex ?? 0,
+      );
       this.renderNeutralHitsPanel(this.currentReplay);
     });
 
@@ -1992,6 +2011,10 @@ export class MatchViewController {
     const tr = t();
     // Rebuilds "Game 3 of 9" and the prev/next titles in the new language.
     this.renderSessionNav();
+    this.updatePlaybackStatusBadge(
+      this.playback?.currentIndex ?? 0,
+      this.playback?.isPlaying ?? false,
+    );
     if (!this.matchupLinkWrap.hidden) {
       this.matchupLinkBtn.textContent = tr.matchupViewLinkLabel;
     }
@@ -2429,7 +2452,7 @@ export class MatchViewController {
     return (
       !(this.playback?.isPlaying ?? false) &&
       !(this.playback?.isAnimatingJump ?? false) &&
-      index > 0
+      index > (this.playback?.minIndex ?? 0)
     );
   }
 
@@ -3170,9 +3193,19 @@ export class MatchViewController {
   }
 
   private renderMatchTimelinePanel(replay: Replay): void {
+    const bounds = getPlaybackTimelineBounds(replay);
+    const timelineOptions = {
+      countdownFrameCount: bounds.countdownCount,
+      pauseMarkers: this.pauseMarkers,
+      totalFrameCount: bounds.totalCount,
+    };
     const seated = getSeatedPorts(replay);
-    if (seated.length !== 2 || this.perspectivePort === null) {
-      this.scrubberBar.setClassifications([]);
+    if (
+      seated.length !== 2 ||
+      this.perspectivePort === null ||
+      bounds.ongoingCount === 0
+    ) {
+      this.scrubberBar.setClassifications([], [], timelineOptions);
       return;
     }
     const opponentPort = seated.find((p) => p !== this.perspectivePort)!;
@@ -3186,13 +3219,17 @@ export class MatchViewController {
       this.perspectivePort,
       opponentPort,
     );
-    this.scrubberBar.setClassifications(classifications, stockLossMarkers);
+    this.scrubberBar.setClassifications(
+      classifications,
+      stockLossMarkers,
+      timelineOptions,
+    );
   }
 
   private showScrubberPreview(frameIndex: number, clientX: number): void {
     const replay = this.currentReplay;
     if (!replay) return;
-    const frame = replay.frames[frameIndex];
+    const frame = getPlaybackFrame(replay, frameIndex);
     if (!frame) return;
 
     if (!this.scrubberPreviewRenderer) {
@@ -3237,10 +3274,40 @@ export class MatchViewController {
       this.perspectivePort,
     );
 
-    this.scrubberPreviewFrameLabel.textContent = `${formatElapsed(frameIndex)} (Frame ${frameIndex})`;
+    this.scrubberPreviewFrameLabel.textContent = formatScrubberPreviewLabel(
+      replay,
+      frameIndex,
+    );
+
+    const barRect = this.scrubberBarEl.getBoundingClientRect();
+    if (this.scrubberPreviewPauseLabel) {
+      const toleranceFrames = Math.max(
+        2,
+        Math.ceil(
+          (Math.max(1, this.totalPlaybackFrames) / Math.max(1, barRect.width)) *
+            6,
+        ),
+      );
+      const nearbyPause = findPauseNearFrame(
+        this.pauseMarkers,
+        frameIndex,
+        toleranceFrames,
+      );
+      if (nearbyPause) {
+        const who = formatPausingPlayer(replay, nearbyPause.pausingPort);
+        this.scrubberPreviewPauseLabel.textContent = t().scrubberPauseTooltip(
+          who,
+          nearbyPause.durationSeconds.toFixed(2),
+          nearbyPause.durationFrames,
+          nearbyPause.afterFrame,
+        );
+        this.scrubberPreviewPauseLabel.hidden = false;
+      } else {
+        this.scrubberPreviewPauseLabel.hidden = true;
+      }
+    }
 
     this.scrubberPreviewTooltip.hidden = false;
-    const barRect = this.scrubberBarEl.getBoundingClientRect();
     const tooltipWidth =
       this.scrubberPreviewTooltip.offsetWidth ||
       this.scrubberPreviewCanvas.width + 14;
@@ -5608,13 +5675,49 @@ export class MatchViewController {
     this.characterMetaWidget.hidden = true;
   }
 
+  private updatePlaybackStatusBadge(index: number, isPlaying: boolean): void {
+    const badge = this.playbackStatusBadge;
+    const replay = this.currentReplay;
+    if (!badge || !replay) return;
+
+    const tr = t();
+    if (index < 0) {
+      const displayFrame = getDisplayFrameNumber(replay, index);
+      badge.textContent = tr.countdownBadge(formatSignedElapsed(displayFrame));
+      badge.className = "status-countdown";
+      badge.hidden = false;
+      return;
+    }
+
+    const activePause = getActivePauseForDisplay(
+      this.pauseMarkers,
+      index,
+      isPlaying,
+    );
+    if (activePause) {
+      const who = formatPausingPlayer(replay, activePause.pausingPort);
+      badge.textContent = tr.pauseBadge(
+        who,
+        activePause.durationSeconds.toFixed(2),
+        activePause.durationFrames,
+      );
+      badge.className = "status-pause";
+      badge.hidden = false;
+      return;
+    }
+
+    badge.hidden = true;
+  }
+
   private onFrameChange(
     index: number,
     isPlaying: boolean,
     reason: FrameChangeReason,
   ): void {
     const previousFrame = this.lastFrame;
-    const frame = this.currentReplay?.frames[index];
+    const frame = this.currentReplay
+      ? getPlaybackFrame(this.currentReplay, index)
+      : undefined;
     this.renderFrame(frame, index, reason === "jump");
     if (reason === "tick") {
       this.playSfxForFrameChange(previousFrame, frame, index);
@@ -5623,9 +5726,10 @@ export class MatchViewController {
     this.scrubberBar.setValue(index);
     this.playPauseBtn.textContent = isPlaying ? "⏸" : "▶";
 
-    const totalFrames = this.currentReplay?.frames.length ?? 0;
-    const elapsed = formatElapsed(index);
-    this.frameLabel.textContent = `Frame ${index} / ${Math.max(0, totalFrames - 1)} (${elapsed})`;
+    this.frameLabel.textContent = this.currentReplay
+      ? formatPlaybackFrameLabel(this.currentReplay, index)
+      : "Frame 0 / 0 (0:00.00)";
+    this.updatePlaybackStatusBadge(index, isPlaying);
     this.updateEventLogHighlight(index);
     this.updateDILiveMonitor(index);
     this.updateNeutralHitsHighlight(index);
@@ -5646,7 +5750,7 @@ export class MatchViewController {
     frame: Frame | undefined,
     index: number,
   ): void {
-    if (!previousFrame || !frame) return;
+    if (!previousFrame || !frame || index < 0) return;
 
     // A linked YouTube video with its own audio playing (any mode besides
     // "canvas-muted") would double up with these sound effects - skip all
@@ -5739,6 +5843,9 @@ export class MatchViewController {
     this.matchupBaseline = matchupBaseline;
     const { replay } = loaded;
     this.currentReplay = replay;
+    this.pauseMarkers = extractPauseMarkers(replay);
+    const playbackBounds = getPlaybackTimelineBounds(replay);
+    this.totalPlaybackFrames = playbackBounds.totalCount;
     this.diEvents = extractAllHitsWithDI(replay);
     const edgeEvents = computeEdgeGuardEvents(replay);
     const ledgeEvents = computeLedgeTrapEvents(replay);
@@ -5815,16 +5922,17 @@ export class MatchViewController {
     const replayId = this.getReplayIdentifier(replay, loaded);
     this.youtubeSync.setReplay(replayId);
 
-    this.scrubberBar.setRange(Math.max(0, replay.frames.length - 1));
-    this.scrubberBar.setValue(0);
+    this.scrubberBar.setRange(playbackBounds.maxIndex, playbackBounds.minIndex);
+    this.scrubberBar.setValue(playbackBounds.minIndex);
     this.scrubberBar.resize();
 
     this.playback = new PlaybackController(
-      replay.frames.length,
+      playbackBounds.totalCount,
       (idx, isPlaying, reason) => this.onFrameChange(idx, isPlaying, reason),
+      playbackBounds.minIndex,
     );
     this.playback.setPlaybackSpeed(this.currentPlaybackSpeed);
-    this.onFrameChange(0, false, "jump");
+    this.onFrameChange(playbackBounds.minIndex, false, "jump");
   }
 
   public openSpeedMenu(): void {

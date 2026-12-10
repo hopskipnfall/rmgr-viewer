@@ -327,6 +327,7 @@ export class StageRenderer {
 
   /** Frames elapsed since the most recent spawn/respawn (any player), for the fading name/stock tag. */
   private getFramesSinceSpawn(replay: Replay, frameIndex: number): number {
+    if (frameIndex < 0) return 0;
     const spawnFrames = this.getSpawnFrames(replay);
     let lo = 0;
     let hi = spawnFrames.length - 1;
@@ -650,6 +651,8 @@ export class StageRenderer {
     }
 
     if (frame) {
+      const isOngoingFrame = frameIndex !== undefined && frameIndex >= 0;
+
       // Needs replay + frameIndex (not just this frame) to compute fade
       // in/out - see computeLedgeGrabCandidates()'s own doc comment.
       // LEDGE_GRAB_VISUALIZATION_ENABLED is checked here, at the call
@@ -657,13 +660,13 @@ export class StageRenderer {
       // that function's geometry logic stays fully unit-testable
       // regardless of the flag's current value.
       const ledgeGrabCandidates =
-        LEDGE_GRAB_VISUALIZATION_ENABLED && replay && frameIndex !== undefined
+        LEDGE_GRAB_VISUALIZATION_ENABLED && replay && isOngoingFrame
           ? computeLedgeGrabCandidates(replay, frameIndex, stageId)
           : [];
       this.drawLedgeGrabZoneHighlight(camera, stageId, ledgeGrabCandidates);
 
       const recoveryVerdict =
-        replay && frameIndex !== undefined
+        replay && isOngoingFrame
           ? (this.getRecoveryVerdictFrames(replay)[frameIndex] ?? null)
           : null;
       if (recoveryVerdict?.verdict === "dead-if-ledge-occupied") {
@@ -671,7 +674,7 @@ export class StageRenderer {
       }
 
       // Draw motion trails (Pikachu Quick Attack streaks, Fox Fire Fox streaks, Roll trails) before characters
-      if (replay && frameIndex !== undefined) {
+      if (replay && isOngoingFrame) {
         for (const key of Object.keys(frame.ports)) {
           const port = Number(key) as PortIndex;
           const portData = frame.ports[port];
@@ -689,9 +692,7 @@ export class StageRenderer {
       }
 
       const escapeGaps =
-        replay && frameIndex !== undefined
-          ? this.getComboEscapeGaps(replay)
-          : [];
+        replay && isOngoingFrame ? this.getComboEscapeGaps(replay) : [];
 
       for (const key of Object.keys(frame.ports)) {
         const port = Number(key) as PortIndex;
@@ -828,7 +829,7 @@ export class StageRenderer {
       }
 
       this.drawItemObjects(camera, frame.items ?? [], replay, frame, isPaused);
-      if (replay && frameIndex !== undefined) {
+      if (replay && isOngoingFrame) {
         this.drawBombExplosions(camera, frameIndex, replay);
         this.drawEggExplosions(camera, frameIndex, replay);
       }
@@ -836,7 +837,7 @@ export class StageRenderer {
       this.drawLedgeGrabDots(camera, ledgeGrabCandidates);
 
       // Draw Directional Influence (DI) shift vector and overhead badge during hitlag and early hitstun
-      if (replay && frameIndex !== undefined) {
+      if (replay && isOngoingFrame) {
         const diEvents = this.getDIEvents(replay);
         for (const hitDI of diEvents) {
           if (

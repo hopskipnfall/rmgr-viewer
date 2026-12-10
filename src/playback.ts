@@ -47,12 +47,26 @@ export class PlaybackController {
       playing: boolean,
       reason: FrameChangeReason,
     ) => void,
-  ) {}
+    private minFrameIndex = 0,
+  ) {
+    this.index = this.minFrameIndex;
+  }
 
-  setFrameCount(frameCount: number): void {
+  get minIndex(): number {
+    return this.minFrameIndex;
+  }
+
+  get maxIndex(): number {
+    return this.frameCount > 0
+      ? this.minFrameIndex + this.frameCount - 1
+      : this.minFrameIndex;
+  }
+
+  setFrameCount(frameCount: number, minIndex = 0): void {
     this.cancelAnimatedJump();
     this.frameCount = frameCount;
-    this.seek(0);
+    this.minFrameIndex = minIndex;
+    this.seek(minIndex);
   }
 
   get playbackSpeed(): number {
@@ -83,7 +97,7 @@ export class PlaybackController {
 
   seek(index: number): void {
     this.cancelAnimatedJump();
-    this.index = Math.max(0, Math.min(this.frameCount - 1, index));
+    this.index = Math.max(this.minFrameIndex, Math.min(this.maxIndex, index));
     if (this.playing) {
       this.lastTimestampMs = performance.now();
       this.accumulatedMs = 0;
@@ -94,9 +108,9 @@ export class PlaybackController {
   seekAndPlay(index: number): void {
     this.cancelAnimatedJump();
     if (this.frameCount === 0) return;
-    this.index = Math.max(0, Math.min(this.frameCount - 1, index));
-    if (this.index >= this.frameCount - 1) {
-      this.index = 0;
+    this.index = Math.max(this.minFrameIndex, Math.min(this.maxIndex, index));
+    if (this.index >= this.maxIndex) {
+      this.index = this.minFrameIndex;
     }
     this.playing = true;
     this.lastTimestampMs = performance.now();
@@ -143,8 +157,8 @@ export class PlaybackController {
       const activeAnim = this.fastForwardAnim;
       const wasPlaying = activeAnim.wasPlaying;
       const newTarget = Math.max(
-        0,
-        Math.min(this.frameCount - 1, activeAnim.targetFrame + deltaFrames),
+        this.minFrameIndex,
+        Math.min(this.maxIndex, activeAnim.targetFrame + deltaFrames),
       );
 
       if (newTarget === this.index) {
@@ -180,8 +194,8 @@ export class PlaybackController {
 
     const startFrame = this.index;
     const targetFrame = Math.max(
-      0,
-      Math.min(this.frameCount - 1, startFrame + deltaFrames),
+      this.minFrameIndex,
+      Math.min(this.maxIndex, startFrame + deltaFrames),
     );
     if (startFrame === targetFrame) return;
 
@@ -243,8 +257,8 @@ export class PlaybackController {
   play(): void {
     this.cancelAnimatedJump();
     if (this.playing || this.frameCount === 0) return;
-    if (this.index >= this.frameCount - 1) {
-      this.index = 0; // replay from the start if already at the end
+    if (this.index >= this.maxIndex) {
+      this.index = this.minFrameIndex; // replay from the start if already at the end
     }
     this.playing = true;
     this.lastTimestampMs = performance.now();
@@ -281,7 +295,7 @@ export class PlaybackController {
     let advanced = false;
     while (this.accumulatedMs >= msPerFrame) {
       this.accumulatedMs -= msPerFrame;
-      if (this.index >= this.frameCount - 1) {
+      if (this.index >= this.maxIndex) {
         this.pause();
         return;
       }
