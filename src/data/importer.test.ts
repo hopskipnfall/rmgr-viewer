@@ -61,6 +61,7 @@ describe("importReplayFiles", () => {
       matchEnd: parsedV5.matchEnd,
       matchResult: parsedV5.matchResult,
     });
+    const parsedV6 = await parseReplay(v6Bytes);
     const file = fromBrowserFile(
       new FileCtor([v6Bytes as Uint8Array<ArrayBuffer>], "v6-demo.rmgr", {
         lastModified: 5678,
@@ -72,7 +73,8 @@ describe("importReplayFiles", () => {
     expect(errors).toEqual([]);
     expect(games).toHaveLength(1);
     expect(games[0]!.formatVersion).toBe(6);
-    expect(games[0]!.recorderSchemaVersion).toBe(1);
+    expect(games[0]!.recorderSchemaVersion).toBe(parsedV6.header.familyVersion);
+    expect(games[0]!.recorderSchemaVersion).toBeGreaterThanOrEqual(3);
   });
 
   it("reports a file that fails to parse instead of returning it", async () => {

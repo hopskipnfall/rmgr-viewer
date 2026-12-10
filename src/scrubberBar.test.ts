@@ -102,4 +102,38 @@ describe("ScrubberBar", () => {
     expect(onSeek).not.toHaveBeenCalled();
     expect(onPreview).toHaveBeenLastCalledWith(null, 50);
   });
+
+  it("supports negative minIndex for countdown frames and maps positions accurately", () => {
+    const { bar, canvas, thumb } = createMockElements();
+    const onSeek = vi.fn();
+    const onPreview = vi.fn();
+
+    const scrubber = new ScrubberBar(bar, canvas, thumb, {
+      onSeek,
+      onPreview,
+    });
+    scrubber.setRange(100, -100);
+    expect(bar.setAttribute).toHaveBeenCalledWith("aria-valuemin", "-100");
+    expect(bar.setAttribute).toHaveBeenCalledWith("aria-valuemax", "100");
+
+    scrubber.setValue(-100);
+    expect(thumb.style.left).toBe("0%");
+
+    scrubber.setValue(0);
+    expect(thumb.style.left).toBe("50%");
+
+    // Click at left edge (x=0 -> -100)
+    bar.trigger("pointerdown", { pointerId: 1, clientX: 0 });
+    bar.trigger("pointerup", { pointerType: "mouse", clientX: 0 });
+    expect(onSeek).toHaveBeenLastCalledWith(-100);
+
+    // Click at midpoint (x=100 -> 0 = GO)
+    bar.trigger("pointerdown", { pointerId: 1, clientX: 100 });
+    bar.trigger("pointerup", { pointerType: "mouse", clientX: 100 });
+    expect(onSeek).toHaveBeenLastCalledWith(0);
+
+    // ArrowLeft steps into negative countdown
+    bar.trigger("keydown", { key: "ArrowLeft", preventDefault: vi.fn() });
+    expect(onSeek).toHaveBeenLastCalledWith(-1);
+  });
 });

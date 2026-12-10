@@ -311,4 +311,52 @@ describe("PlaybackController", () => {
       expect(onChange).toHaveBeenLastCalledWith(150, false, "jump");
     });
   });
+
+  describe("countdown negative minIndex support", () => {
+    it("starts at minIndex, clamps to [minIndex, maxIndex], and wraps back to minIndex on replay", () => {
+      const onChange = vi.fn();
+      // 180 countdown frames (-180..-1) + 100 ongoing frames (0..99) = 280 total
+      const controller = new PlaybackController(280, onChange, -180);
+      expect(controller.minIndex).toBe(-180);
+      expect(controller.maxIndex).toBe(99);
+      expect(controller.currentIndex).toBe(-180);
+
+      controller.seek(-250);
+      expect(controller.currentIndex).toBe(-180);
+
+      controller.seek(0); // GO
+      expect(controller.currentIndex).toBe(0);
+
+      controller.stepBackward();
+      expect(controller.currentIndex).toBe(-1);
+
+      controller.stepForward();
+      expect(controller.currentIndex).toBe(0);
+
+      controller.seek(500);
+      expect(controller.currentIndex).toBe(99);
+
+      // Replaying from the end restarts at countdown start (-180)
+      controller.play();
+      expect(controller.currentIndex).toBe(-180);
+      expect(controller.isPlaying).toBe(true);
+      controller.pause();
+    });
+
+    it("handles pre-GO abort range (minIndex = -60, maxIndex = -1)", () => {
+      const onChange = vi.fn();
+      const controller = new PlaybackController(60, onChange, -60);
+      expect(controller.minIndex).toBe(-60);
+      expect(controller.maxIndex).toBe(-1);
+      expect(controller.currentIndex).toBe(-60);
+
+      controller.seek(0);
+      expect(controller.currentIndex).toBe(-1);
+
+      controller.seekAndPlay(-1);
+      expect(controller.currentIndex).toBe(-60);
+      expect(controller.isPlaying).toBe(true);
+      controller.pause();
+    });
+  });
 });
