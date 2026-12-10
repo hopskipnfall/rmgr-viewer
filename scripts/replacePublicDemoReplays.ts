@@ -144,6 +144,9 @@ async function main() {
       },
       matchSettings: n.replay.matchSettings,
       frames: n.replay.frames,
+      countdownFrames: n.replay.countdownFrames,
+      pauses: n.replay.pauses,
+      hasPauseData: n.replay.hasPauseData,
       matchEnd: n.replay.matchEnd,
       matchResult: n.replay.matchResult,
     };

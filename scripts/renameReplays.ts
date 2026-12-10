@@ -189,6 +189,9 @@ async function main(): Promise<void> {
       matchStart: { ...replay.matchStart, playerNames: renamedPlayerNames },
       matchSettings: replay.matchSettings,
       frames: replay.frames,
+      countdownFrames: replay.countdownFrames,
+      pauses: replay.pauses,
+      hasPauseData: replay.hasPauseData,
       matchEnd: replay.matchEnd,
       matchResult: replay.matchResult,
     });
