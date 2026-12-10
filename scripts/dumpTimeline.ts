@@ -1,14 +1,23 @@
 /**
- * Compact text timeline dumper for manual/agent gameplay inspection (Phase B).
+ * Compact text timeline dumper for manual or automated gameplay inspection.
  *
  * Uses rmgr-viewer's real analysis modules (neutralHits, combos, edgeGuard, ledgeTrap)
- * and Phase A's gameplayProfile metrics/coherence annotations.
+ * and gameplayProfile's metrics/coherence annotations.
+ *
+ * Modes:
+ *   Default:               includes filename, all annotations, coherence & change-point summary.
+ *   --blind:               truly blind — omits filename, heuristic tags ([WHIFF_FAR],
+ *                          [SHIELD_NO_THREAT], [NO_RECOVERY]), coherence summary, and
+ *                          change-point summary.
+ *   --blind --annotated:   omits filename and change-point summary, but includes heuristic
+ *                          tags and coherence summary (alias: --with-heuristics).
  *
  * Usage:
- *   npx tsx scripts/dumpTimeline.ts <rmgr-path> [--blind] [--step 30] [--out <path>]
+ *   npx tsx scripts/dumpTimeline.ts <rmgr-path> [--blind] [--annotated|--with-heuristics] [--step 30] [--out <path>]
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   ButtonBit,
   getActionStateName,
@@ -16,7 +25,6 @@ import {
   getSeatedPorts,
   getStageName,
   hasButton,
-  isDeadOrRespawningState,
   parseReplay,
   type Frame,
   type InputFrame,
@@ -24,11 +32,10 @@ import {
   type Replay,
   type StateFrame,
 } from "@hopskipnfall/rmgr";
-import { computeNeutralHitEvents } from "../src/neutralHits.js";
-import { computeCombos } from "../src/combos.js";
-import { computeEdgeGuardEvents } from "../src/edgeGuard.js";
-import { computeLedgeTrapEvents } from "../src/ledgeTrap.js";
-import { analyzeCoherenceAndDeaths, analyzeReplay } from "./gameplayProfile.js";
+import {
+  analyzeReplayDetailed,
+  computeFrameSeparation,
+} from "./gameplayProfile.js";
 
 const BUTTON_LABELS: ReadonlyArray<readonly [number, string]> = [
   [ButtonBit.A, "A"],
@@ -46,6 +53,12 @@ const BUTTON_LABELS: ReadonlyArray<readonly [number, string]> = [
   [ButtonBit.DLeft, "DL"],
   [ButtonBit.DRight, "DR"],
 ];
+
+const HEURISTIC_TAGS = new Set<string>([
+  "WHIFF_FAR",
+  "SHIELD_NO_THREAT",
+  "NO_RECOVERY",
+]);
 
 function formatInput(inp: InputFrame | undefined): string {
   if (!inp) return "no-in";
@@ -78,41 +91,15 @@ function formatPlayerState(
   return `P${port + 1} (${x},${y} ${face} ${action} ${dmg} ${stk} ${ctrl})`;
 }
 
-function pairDistanceStr(
+function separationColStr(
   frame: Frame,
   seated: readonly PortIndex[],
   teamsEnabled: boolean,
   portTeam: readonly number[],
 ): string {
-  const alive: PortIndex[] = [];
-  for (const p of seated) {
-    const st = frame.ports[p]?.state;
-    if (st && !isDeadOrRespawningState(st.actionStateId)) {
-      alive.push(p);
-    }
-  }
-  if (alive.length < 2) return "dist=n/a";
-  if (seated.length === 2) {
-    const a = frame.ports[alive[0]!]!.state!;
-    const b = frame.ports[alive[1]!]!.state!;
-    return `dist=${Math.round(Math.hypot(a.positionX - b.positionX, a.positionY - b.positionY))}`;
-  }
-  let minD = Infinity;
-  for (let i = 0; i < alive.length; i++) {
-    for (let j = i + 1; j < alive.length; j++) {
-      const pi = alive[i]!;
-      const pj = alive[j]!;
-      if (teamsEnabled && portTeam[pi] === portTeam[pj]) continue;
-      const a = frame.ports[pi]!.state!;
-      const b = frame.ports[pj]!.state!;
-      const d = Math.hypot(
-        a.positionX - b.positionX,
-        a.positionY - b.positionY,
-      );
-      if (d < minD) minD = d;
-    }
-  }
-  return Number.isFinite(minD) ? `dist=${Math.round(minD)}` : "dist=n/a";
+  const label = seated.length === 2 ? "dist" : "meanOppDist";
+  const sep = computeFrameSeparation(frame, seated, teamsEnabled, portTeam);
+  return sep === null ? `${label}=n/a` : `${label}=${Math.round(sep)}`;
 }
 
 interface TimelineEvent {
@@ -131,41 +118,60 @@ function numStr(v: number | null, digits = 1): string {
   return v === null ? "n/a" : v.toFixed(digits);
 }
 
+function intStr(v: number | null): string {
+  return v === null ? "n/a" : String(v);
+}
+
+export interface TimelineOptions {
+  readonly blind?: boolean;
+  readonly annotated?: boolean;
+  readonly step?: number;
+}
+
 export function formatTimeline(
   replay: Replay,
   filePath: string,
-  options: { blind?: boolean; step?: number } = {},
+  options: TimelineOptions = {},
 ): string {
+  if (replay.header.gameFamily !== "smash64" || !replay.matchSettings) {
+    throw new Error(
+      `Unsupported replay gameFamily="${replay.header.gameFamily}" (expected "smash64" with matchSettings)`,
+    );
+  }
+
   const blind = Boolean(options.blind);
+  // Default includes heuristics when not blind; in --blind mode heuristics are
+  // suppressed unless --annotated / --with-heuristics is explicitly requested.
+  const includeHeuristics = options.annotated ?? !blind;
   const step = Math.max(1, options.step ?? 30);
   const frames = replay.frames;
   const goodName = replay.header.goodName;
   const ms = replay.matchSettings;
   const seated = getSeatedPorts(replay);
-  const teamsEnabled = Boolean(ms?.teamsEnabled);
-  const portTeam = ms?.portTeam ?? [0, 1, 2, 3];
+  const teamsEnabled = Boolean(ms.teamsEnabled);
+  const portTeam = ms.portTeam;
 
-  const profile = analyzeReplay(replay, filePath);
-  const coh = analyzeCoherenceAndDeaths(replay);
-  const neutralEvents = computeNeutralHitEvents(replay);
-  const combos = computeCombos(replay, 2);
-  const edgeGuardEvents = computeEdgeGuardEvents(replay);
-  const ledgeTrapEvents = computeLedgeTrapEvents(replay);
+  // Single analysis pass shared between event annotations and summary stats.
+  const {
+    row: profile,
+    coherence: coh,
+    neutralEvents,
+    combos,
+    edgeGuardEvents,
+    ledgeTrapEvents,
+  } = analyzeReplayDetailed(replay, filePath);
 
   // Starting stocks from frame 0 (stocksRemaining is 0-based in RMGR, so +1 for human display)
   const startStocks = seated.map((p) => {
     const s0 = frames[0]?.ports[p]?.state?.stocksRemaining;
     if (s0 !== undefined) return Math.max(0, s0 + 1);
-    return ms ? ms.stockCountSetting + 1 : 0;
+    return ms.stockCountSetting + 1;
   });
 
-  const stageLabel =
-    ms !== null ? getStageName(ms.stageId, { goodName }) : "Unknown";
+  const stageLabel = getStageName(ms.stageId, { goodName });
   const playerDesc = seated
     .map((p, idx) => {
-      const charName = ms
-        ? getCharacterName(ms.characterId[p], { goodName })
-        : "Unknown";
+      const charName = getCharacterName(ms.characterId[p], { goodName });
       const slot = replay.matchStart.slotType[p];
       const slotTag = slot === "human" ? "" : ` [${slot.toUpperCase()}]`;
       return `P${p + 1}=${charName}${slotTag} (${startStocks[idx]}stk)`;
@@ -184,7 +190,7 @@ export function formatTimeline(
   );
   lines.push("");
 
-  // Collect all inline events
+  // Collect inline events
   const events: TimelineEvent[] = [];
 
   for (const ev of neutralEvents) {
@@ -244,6 +250,7 @@ export function formatTimeline(
   }
 
   for (const ann of coh.annotations) {
+    if (!includeHeuristics && HEURISTIC_TAGS.has(ann.kind)) continue;
     events.push({
       frameIndex: ann.frameIndex,
       frame: ann.frame,
@@ -290,7 +297,7 @@ export function formatTimeline(
         ),
       )
       .join(" | ");
-    const distCol = pairDistanceStr(frame, seated, teamsEnabled, portTeam);
+    const distCol = separationColStr(frame, seated, teamsEnabled, portTeam);
     lines.push(`f=${fStr} (${secStr}s): ${playerCols} | ${distCol}`);
 
     // Emit events occurring in [idx, nextIdx)
@@ -300,7 +307,6 @@ export function formatTimeline(
       evIdx++;
     }
     if (bucket.length > 0) {
-      // Group verbose WHIFF_FAR / SHIELD_NO_THREAT if >2 occur in one step, then sort strictly chronologically
       const whiffs = bucket.filter((e) => e.tag === "WHIFF_FAR");
       const shields = bucket.filter((e) => e.tag === "SHIELD_NO_THREAT");
       const others = bucket.filter(
@@ -351,30 +357,35 @@ export function formatTimeline(
     }
   }
 
-  // Compact neutral gameplay summary footer (NO checker verdicts)
+  // Compact summary footer (truly blind mode omits coherence & change-point heuristics)
   lines.push("");
   lines.push("=== SUMMARY STATS ===");
   lines.push(
-    `Neutral: ${profile.neutral_count} (${numStr(profile.neutral_per_min)}/min, entropy=${numStr(profile.opening_move_entropy, 2)}, KO=${pctStr(profile.neutral_outcome_ko_rate)}, reset=${pctStr(profile.neutral_outcome_reset_rate)}, rev=${pctStr(profile.neutral_outcome_reversal_rate)})`,
+    `Neutral: ${intStr(profile.neutral_count)} (${numStr(profile.neutral_per_min)}/min, entropy=${numStr(profile.opening_move_entropy, 2)}, KO=${pctStr(profile.neutral_outcome_ko_rate)}, reset=${pctStr(profile.neutral_outcome_reset_rate)}, rev=${pctStr(profile.neutral_outcome_reversal_rate)})`,
   );
   lines.push(
-    `Combos (2+h): ${profile.combos_count} (${numStr(profile.combos_per_min)}/min, meanHits=${numStr(profile.mean_combo_hits, 2)}, meanDmg=${numStr(profile.mean_combo_damage, 1)}%, maxDmg=${profile.max_combo_damage}%, killCombos=${profile.kill_combos_count})`,
+    `Combos (2+h): ${intStr(profile.combos_count)} (${numStr(profile.combos_per_min)}/min, meanHits=${numStr(profile.mean_combo_hits, 2)}, meanDmg=${numStr(profile.mean_combo_damage, 1)}%, maxDmg=${numStr(profile.max_combo_damage, 0)}%, killCombos=${intStr(profile.kill_combos_count)})`,
+  );
+  const noRecSegment = includeHeuristics
+    ? ` | noRecoveryIntent=${intStr(profile.offstage_no_recovery_intent)}`
+    : "";
+  lines.push(
+    `Damage & Stocks: ${profile.damage_total}% (${numStr(profile.damage_per_min)}%/min) | stockLosses=${profile.stock_losses} | SDs=${profile.sd_count} (${pctStr(profile.sd_rate)})${noRecSegment} | maxDmgFreeGap=${profile.max_damage_free_gap_f}f`,
   );
   lines.push(
-    `Damage & Stocks: ${profile.damage_total}% (${numStr(profile.damage_per_min)}%/min) | stockLosses=${profile.stock_losses} | SDs=${profile.sd_count} (${pctStr(profile.sd_rate)}) | noRecoveryIntent=${profile.offstage_no_recovery_intent} | maxDmgFreeGap=${profile.max_damage_free_gap_f}f`,
+    `Situations & DI: edgeguards=${intStr(profile.edgeguards_count)} (${numStr(profile.edgeguards_per_min)}/min) | ledgetraps=${intStr(profile.ledgetraps_count)} (${numStr(profile.ledgetraps_per_min)}/min) | recViolations=${intStr(profile.recovery_violations)}/${intStr(profile.recovery_attempts)} | DI samples=${profile.di_sample_count} (active=${pctStr(profile.di_active_rate)}, eff=${numStr(profile.di_mean_efficiency, 1)}%)`,
   );
   lines.push(
-    `Situations & DI: edgeguards=${profile.edgeguards_count} (${numStr(profile.edgeguards_per_min)}/min) | ledgetraps=${profile.ledgetraps_count} (${numStr(profile.ledgetraps_per_min)}/min) | recViolations=${profile.recovery_violations}/${profile.recovery_attempts} | DI samples=${profile.di_sample_count} (active=${pctStr(profile.di_active_rate)}, eff=${numStr(profile.di_mean_efficiency, 1)}%)`,
+    `Spacing: sep median=${numStr(profile.sep_median, 0)} mean=${numStr(profile.sep_mean, 0)} p90=${numStr(profile.sep_p90, 0)} | far>2000=${pctStr(profile.frac_far_2000)} | tailFar>2000=${pctStr(profile.tail_frac_far_2000)} | allIdle=${pctStr(profile.frac_all_idle)}`,
   );
-  lines.push(
-    `Spacing: sep median=${numStr(profile.sep_median, 0)} mean=${numStr(profile.sep_mean, 0)} p90=${numStr(profile.sep_p90, 0)} | far>2000=${pctStr(profile.frac_far_2000)} | tailFar>2000=${pctStr(profile.tail_frac_far_2000)} | bothIdle=${pctStr(profile.frac_idle_both)}`,
-  );
-  lines.push(
-    `Coherence: attacks=${profile.attack_startups} aimed=${pctStr(profile.aimed_attack_rate)} farWhiff=${pctStr(profile.far_whiff_rate)} connect=${pctStr(profile.attack_connect_rate)} | shields=${profile.shield_startups} noThreat=${pctStr(profile.shield_no_threat_rate)} | min600fCoh=${pctStr(profile.coherence_min_window)} max600fFarWhiff=${pctStr(profile.far_whiff_max_window)} tailFarWhiff=${pctStr(profile.tail_far_whiff_rate)}`,
-  );
+  if (includeHeuristics) {
+    lines.push(
+      `Coherence: attacks=${profile.attack_startups} aimed=${pctStr(profile.aimed_attack_rate)} farWhiff=${pctStr(profile.far_whiff_rate)} connect=${pctStr(profile.attack_connect_rate)} | shields=${profile.shield_startups} noThreat=${pctStr(profile.shield_no_threat_rate)} | min600fCoh=${pctStr(profile.coherence_min_window)} max600fFarWhiff=${pctStr(profile.far_whiff_max_window)} tailFarWhiff=${pctStr(profile.tail_far_whiff_rate)}`,
+    );
+  }
   if (!blind) {
     lines.push(
-      `ChangePoint: cusumPeak=${profile.cusum_peak} | firstIncoherentFrame=${profile.first_incoherent_frame ?? "none"}`,
+      `ChangePoint: incoherenceScore=${profile.incoherence_score} | shortZeroCombatFallback=${profile.short_zero_combat_fallback} | firstIncoherentFrame=${profile.first_incoherent_frame ?? "none"}`,
     );
   }
 
@@ -385,6 +396,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   let rmgrPath: string | null = null;
   let blind = false;
+  let annotated: boolean | undefined;
   let step = 30;
   let outPath: string | null = null;
 
@@ -392,6 +404,8 @@ async function main(): Promise<void> {
     const a = args[i]!;
     if (a === "--blind") {
       blind = true;
+    } else if (a === "--annotated" || a === "--with-heuristics") {
+      annotated = true;
     } else if (a === "--step" && args[i + 1]) {
       step = Math.max(1, parseInt(args[++i]!, 10) || 30);
     } else if (a === "--out" && args[i + 1]) {
@@ -403,14 +417,20 @@ async function main(): Promise<void> {
 
   if (!rmgrPath) {
     console.error(
-      "Usage: npx tsx scripts/dumpTimeline.ts <rmgr-path> [--blind] [--step 30] [--out <path>]",
+      "Usage: npx tsx scripts/dumpTimeline.ts <rmgr-path> [--blind] [--annotated|--with-heuristics] [--step 30] [--out <path>]",
     );
     process.exit(1);
   }
 
   const bytes = readFileSync(rmgrPath);
   const replay = await parseReplay(new Uint8Array(bytes));
-  const text = formatTimeline(replay, rmgrPath, { blind, step });
+  if (replay.header.gameFamily !== "smash64" || !replay.matchSettings) {
+    console.error(
+      `Unsupported replay: gameFamily="${replay.header.gameFamily}" (expected "smash64" with matchSettings)`,
+    );
+    process.exit(1);
+  }
+  const text = formatTimeline(replay, rmgrPath, { blind, annotated, step });
 
   if (outPath) {
     writeFileSync(outPath, text, "utf8");
@@ -419,7 +439,13 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isEntrypoint =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isEntrypoint) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

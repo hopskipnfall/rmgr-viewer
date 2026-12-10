@@ -20,7 +20,8 @@
  * Run: npx tsx scripts/recoveryValidation.ts
  */
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   isLedgeState,
   parseReplay,
@@ -40,7 +41,7 @@ import {
   type RecoveryVerdict,
 } from "../src/recoveryHeuristics.js";
 
-interface ValidationResult {
+export interface ValidationResult {
   file: string;
   frame: number;
   frameIndex: number;
@@ -69,26 +70,18 @@ function listRmgrFiles(dir: string): string[] {
   }
 }
 
-async function processFile(
-  path: string,
+export function validateReplayRecoveries(
+  replay: Replay,
+  fileLabel: string,
   results: ValidationResult[],
   counts: Record<string, number>,
-) {
-  const bytes = readFileSync(path);
-  let replay: Replay;
-  try {
-    replay = await parseReplay(new Uint8Array(bytes));
-  } catch {
-    counts.parseErrors = (counts.parseErrors ?? 0) + 1;
-    return;
-  }
+  precomputedEvents?: readonly EdgeGuardEvent[],
+): void {
   if (replay.header.gameFamily !== "smash64" || !replay.matchSettings) return;
   if (replay.matchSettings.stageId !== DREAM_LAND_STAGE_ID) return;
 
-  const events = computeEdgeGuardEvents(replay);
+  const events = precomputedEvents ?? computeEdgeGuardEvents(replay);
   if (events.length === 0) return;
-
-  const fileLabel = path.split("/").pop()!;
 
   for (let i = 0; i < events.length; i++) {
     const entered = events[i]!;
@@ -219,6 +212,23 @@ async function processFile(
   }
 }
 
+async function processFile(
+  path: string,
+  results: ValidationResult[],
+  counts: Record<string, number>,
+) {
+  const bytes = readFileSync(path);
+  let replay: Replay;
+  try {
+    replay = await parseReplay(new Uint8Array(bytes));
+  } catch {
+    counts.parseErrors = (counts.parseErrors ?? 0) + 1;
+    return;
+  }
+  const fileLabel = path.split("/").pop()!;
+  validateReplayRecoveries(replay, fileLabel, results, counts);
+}
+
 async function main() {
   const dirs = ["replays/nue replays"];
   const files = dirs.flatMap((d) => listRmgrFiles(d));
@@ -276,4 +286,10 @@ async function main() {
   );
 }
 
-main();
+const isEntrypoint =
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+
+if (isEntrypoint) {
+  main();
+}
