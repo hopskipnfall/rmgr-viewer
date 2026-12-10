@@ -101,3 +101,41 @@ export function setScanning(scanning: boolean): void {
     if (btn) btn.disabled = scanning;
   }
 }
+
+let openErrorTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Surfaces a parse/load error for an OS-opened `.rmgr` file on any view. */
+export function showOpenFileError(message: string): void {
+  const status = el("libLoadStatus");
+  if (status) status.textContent = message;
+
+  let toast = el("desktopOpenErrorToast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "desktopOpenErrorToast";
+    toast.setAttribute("role", "alert");
+    toast.style.position = "fixed";
+    toast.style.right = "16px";
+    toast.style.bottom = "16px";
+    toast.style.zIndex = "9999";
+    toast.style.maxWidth = "420px";
+    toast.style.padding = "10px 14px";
+    toast.style.borderRadius = "8px";
+    toast.style.background = "var(--bg-surface, #1e1e24)";
+    toast.style.color = "var(--text-primary, #f5f5f5)";
+    toast.style.border = "1px solid var(--border-color, #555)";
+    toast.style.boxShadow = "0 4px 16px rgba(0, 0, 0, 0.35)";
+    toast.style.fontSize = "13px";
+    toast.style.cursor = "pointer";
+    toast.addEventListener("click", () => {
+      toast!.hidden = true;
+    });
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.hidden = false;
+  if (openErrorTimer) clearTimeout(openErrorTimer);
+  openErrorTimer = setTimeout(() => {
+    if (toast) toast.hidden = true;
+  }, 6000);
+}
