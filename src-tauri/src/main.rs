@@ -2,7 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
+    ffi::OsStr,
     path::{Path, PathBuf},
     sync::Mutex,
     time::UNIX_EPOCH,
@@ -21,6 +22,14 @@ struct OpenedFileInfo {
     mtime: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct OpenedPath {
+    /// Canonical path (symlinks resolved, Windows verbatim prefix stripped).
+    canonical: PathBuf,
+    /// Pre-canonical resolved absolute path (preserves symlinked subfolders inside a library root).
+    raw: PathBuf,
+}
+
 #[derive(Default)]
 struct OpenedFiles {
     inner: Mutex<OpenedFilesInner>,
@@ -31,22 +40,23 @@ struct OpenedFilesInner {
     frontend_ready: bool,
     pending: Vec<OpenedFileInfo>,
     allowed: HashSet<PathBuf>,
+    raw_paths: HashMap<PathBuf, PathBuf>,
 }
 
 impl OpenedFiles {
     /// Records OS-opened `.rmgr` files. Before the frontend drains pending files on startup,
     /// they are queued and `None` is returned; once the frontend is listening, `Some(files)`
     /// is returned so the caller can emit them immediately without duplicating delivery.
-    fn record(&self, paths: Vec<PathBuf>) -> Option<Vec<OpenedFileInfo>> {
+    fn record(&self, paths: Vec<OpenedPath>) -> Option<Vec<OpenedFileInfo>> {
         let mut seen = HashSet::new();
         let mut infos = Vec::new();
         let mut valid_paths = Vec::new();
-        for path in paths {
-            if !seen.insert(path.clone()) {
+        for opened in paths {
+            if !seen.insert(opened.canonical.clone()) {
                 continue;
             }
-            if let Some(info) = opened_file_info(&path) {
-                valid_paths.push(path);
+            if let Some(info) = opened_file_info(&opened.canonical) {
+                valid_paths.push(opened);
                 infos.push(info);
             }
         }
@@ -55,8 +65,9 @@ impl OpenedFiles {
         }
 
         let mut inner = self.inner.lock().unwrap();
-        for path in valid_paths {
-            inner.allowed.insert(path);
+        for opened in valid_paths {
+            inner.raw_paths.insert(opened.canonical.clone(), opened.raw);
+            inner.allowed.insert(opened.canonical);
         }
         if inner.frontend_ready {
             Some(infos)
@@ -74,6 +85,55 @@ impl OpenedFiles {
 
     fn is_allowed(&self, path: &Path) -> bool {
         self.inner.lock().unwrap().allowed.contains(path)
+    }
+
+    /// Reads an allowlisted `.rmgr` file, re-canonicalizing and re-checking the allowlist,
+    /// extension, and file type at read time to guard against symlink swaps.
+    fn read_allowed(&self, path: &Path) -> Result<Vec<u8>, String> {
+        if !self.is_allowed(path) {
+            return Err("File was not opened by the OS".to_string());
+        }
+        let canonical = canonicalize_normalized(path).map_err(|e| e.to_string())?;
+        if !self.is_allowed(&canonical) || !is_rmgr_path(&canonical) || !canonical.is_file() {
+            return Err("File is no longer an allowed .rmgr file".to_string());
+        }
+        std::fs::read(&canonical).map_err(|e| e.to_string())
+    }
+
+    /// If `path` is an allowlisted OS-opened file inside `root`, returns its forward-slash
+    /// relative path inside `root`. Checks canonicalized `root` against the canonical file path
+    /// (handling symlinked roots, macOS `/tmp` -> `/private/tmp`, and Windows mapped drives), and
+    /// falls back to comparing the pre-canonical opened path against `root` (handling symlinked
+    /// subfolders inside the library folder).
+    fn classify_in_root(&self, root: &Path, path: &Path) -> Option<String> {
+        let raw = {
+            let inner = self.inner.lock().unwrap();
+            if !inner.allowed.contains(path) {
+                return None;
+            }
+            inner.raw_paths.get(path).cloned()
+        };
+
+        let canonical_root = canonicalize_normalized(root).ok();
+        if let Some(ref canon_root) = canonical_root {
+            if let Some(rel) = relative_path_in_root(canon_root, path) {
+                return Some(rel);
+            }
+        }
+        if let Some(rel) = relative_path_in_root(root, path) {
+            return Some(rel);
+        }
+        if let Some(ref raw_path) = raw {
+            if let Some(rel) = relative_path_in_root(root, raw_path) {
+                return Some(rel);
+            }
+            if let Some(ref canon_root) = canonical_root {
+                if let Some(rel) = relative_path_in_root(canon_root, raw_path) {
+                    return Some(rel);
+                }
+            }
+        }
+        None
     }
 }
 
@@ -96,23 +156,83 @@ fn strip_windows_verbatim_str(path: &str) -> String {
     }
 }
 
-fn normalize_path(path: PathBuf) -> PathBuf {
-    let canonical = std::fs::canonicalize(&path).unwrap_or(path);
+fn canonicalize_normalized(path: &Path) -> std::io::Result<PathBuf> {
+    let canonical = std::fs::canonicalize(path)?;
     #[cfg(windows)]
     {
         if let Some(s) = canonical.to_str() {
-            return PathBuf::from(strip_windows_verbatim_str(s));
+            return Ok(PathBuf::from(strip_windows_verbatim_str(s)));
         }
     }
-    canonical
+    Ok(canonical)
 }
 
-fn parse_open_arg(arg: &str, cwd: Option<&Path>) -> Option<PathBuf> {
+fn relative_path_in_root(root: &Path, file: &Path) -> Option<String> {
+    if let Ok(rel) = file.strip_prefix(root) {
+        let parts: Vec<String> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        if !parts.is_empty() {
+            return Some(parts.join("/"));
+        }
+        return None;
+    }
+
+    // Fallback for Windows drive-letter or path-separator differences.
+    #[cfg(windows)]
+    {
+        let root_str = root.to_str()?;
+        let file_str = file.to_str()?;
+        let norm_root = root_str.replace('\\', "/").trim_end_matches('/').to_string();
+        let norm_file = file_str.replace('\\', "/");
+        if norm_root.is_empty() {
+            return None;
+        }
+        let prefix = format!("{norm_root}/");
+        if norm_file
+            .to_ascii_lowercase()
+            .starts_with(&prefix.to_ascii_lowercase())
+        {
+            let rel = &norm_file[prefix.len()..];
+            if !rel.is_empty() {
+                return Some(rel.to_string());
+            }
+        }
+    }
+
+    None
+}
+
+/// Validates that `raw` is a real `.rmgr` file both before and after resolving symlinks.
+fn validate_rmgr_path(raw: PathBuf) -> Option<OpenedPath> {
+    if !is_rmgr_path(&raw) {
+        return None;
+    }
+    let canonical = canonicalize_normalized(&raw).ok()?;
+    if !is_rmgr_path(&canonical) || !canonical.is_file() {
+        return None;
+    }
+    Some(OpenedPath { canonical, raw })
+}
+
+fn parse_open_arg(arg: &OsStr, cwd: Option<&Path>) -> Option<OpenedPath> {
     if arg.is_empty() {
         return None;
     }
-    let resolved = if arg.starts_with("file://") {
-        tauri::Url::parse(arg).ok()?.to_file_path().ok()?
+    let resolved = if let Some(s) = arg.to_str() {
+        if s.starts_with("file://") {
+            tauri::Url::parse(s).ok()?.to_file_path().ok()?
+        } else {
+            let p = PathBuf::from(arg);
+            if p.is_absolute() {
+                p
+            } else if let Some(dir) = cwd {
+                dir.join(p)
+            } else {
+                p
+            }
+        }
     } else {
         let p = PathBuf::from(arg);
         if p.is_absolute() {
@@ -123,16 +243,13 @@ fn parse_open_arg(arg: &str, cwd: Option<&Path>) -> Option<PathBuf> {
             p
         }
     };
-    if !is_rmgr_path(&resolved) || !resolved.is_file() {
-        return None;
-    }
-    Some(normalize_path(resolved))
+    validate_rmgr_path(resolved)
 }
 
-fn extract_rmgr_paths_from_args<I, S>(args: I, cwd: Option<&Path>) -> Vec<PathBuf>
+fn extract_rmgr_paths_from_args<I, S>(args: I, cwd: Option<&Path>) -> Vec<OpenedPath>
 where
     I: IntoIterator<Item = S>,
-    S: AsRef<str>,
+    S: AsRef<OsStr>,
 {
     args.into_iter()
         .skip(1)
@@ -144,12 +261,11 @@ where
     not(any(target_os = "macos", target_os = "ios", target_os = "android")),
     allow(dead_code)
 )]
-fn extract_rmgr_paths_from_urls(urls: &[tauri::Url]) -> Vec<PathBuf> {
+fn extract_rmgr_paths_from_urls(urls: &[tauri::Url]) -> Vec<OpenedPath> {
     urls.iter()
         .filter(|url| url.scheme() == "file")
         .filter_map(|url| url.to_file_path().ok())
-        .filter(|path| is_rmgr_path(path) && path.is_file())
-        .map(normalize_path)
+        .filter_map(validate_rmgr_path)
         .collect()
 }
 
@@ -158,7 +274,8 @@ fn opened_file_info(path: &Path) -> Option<OpenedFileInfo> {
     if !meta.is_file() {
         return None;
     }
-    let name = path.file_name()?.to_string_lossy().into_owned();
+    let path_str = path.to_str()?.to_string();
+    let name = path.file_name()?.to_str()?.to_string();
     let mtime = meta
         .modified()
         .ok()
@@ -166,7 +283,7 @@ fn opened_file_info(path: &Path) -> Option<OpenedFileInfo> {
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0);
     Some(OpenedFileInfo {
-        path: path.to_string_lossy().into_owned(),
+        path: path_str,
         name,
         size: meta.len(),
         mtime,
@@ -181,7 +298,7 @@ fn focus_main_window(app: &tauri::AppHandle) {
     }
 }
 
-fn handle_opened_paths(app: &tauri::AppHandle, paths: Vec<PathBuf>) {
+fn handle_opened_paths(app: &tauri::AppHandle, paths: Vec<OpenedPath>) {
     if paths.is_empty() {
         return;
     }
@@ -205,12 +322,20 @@ fn read_opened_file(
     state: tauri::State<'_, OpenedFiles>,
     path: String,
 ) -> Result<tauri::ipc::Response, String> {
-    let target = PathBuf::from(&path);
-    if !state.is_allowed(&target) {
-        return Err("File was not opened by the OS".to_string());
-    }
-    let bytes = std::fs::read(&target).map_err(|e| e.to_string())?;
+    let bytes = state.read_allowed(Path::new(&path))?;
     Ok(tauri::ipc::Response::new(bytes))
+}
+
+/// Returns the forward-slash path of an OS-opened file relative to `root` when it lives
+/// inside the library folder (canonicalizing `root` so symlinked roots and mapped drives
+/// match), or `None` when the file is outside `root` or not in the allowlist.
+#[tauri::command]
+fn classify_opened_file(
+    state: tauri::State<'_, OpenedFiles>,
+    root: String,
+    path: String,
+) -> Option<String> {
+    state.classify_in_root(Path::new(&root), Path::new(&path))
 }
 
 // NEVER change `identifier` ("dev.12cb.rmgr-viewer") in tauri.conf.json: the webview's
@@ -251,14 +376,12 @@ fn main() {
         .plugin(tauri_plugin_persisted_scope::init())
         .invoke_handler(tauri::generate_handler![
             take_opened_files,
-            read_opened_file
+            read_opened_file,
+            classify_opened_file
         ])
         .setup(|app| {
             let cwd = std::env::current_dir().ok();
-            let args: Vec<String> = std::env::args_os()
-                .map(|a| a.to_string_lossy().into_owned())
-                .collect();
-            let paths = extract_rmgr_paths_from_args(args, cwd.as_deref());
+            let paths = extract_rmgr_paths_from_args(std::env::args_os(), cwd.as_deref());
             handle_opened_paths(app.handle(), paths);
             Ok(())
         })
@@ -317,13 +440,16 @@ mod tests {
             dir.join("missing.rmgr").to_string_lossy().into_owned(),
         ];
 
-        let extracted = extract_rmgr_paths_from_args(args, Some(&dir));
+        let extracted: Vec<PathBuf> = extract_rmgr_paths_from_args(args, Some(&dir))
+            .into_iter()
+            .map(|p| p.canonical)
+            .collect();
         assert_eq!(
             extracted,
             vec![
-                normalize_path(abs_replay),
-                normalize_path(upper_replay),
-                normalize_path(rel_replay),
+                canonicalize_normalized(&abs_replay).unwrap(),
+                canonicalize_normalized(&upper_replay).unwrap(),
+                canonicalize_normalized(&rel_replay).unwrap(),
             ]
         );
         let _ = fs::remove_dir_all(&dir);
@@ -343,8 +469,11 @@ mod tests {
             tauri::Url::from_file_path(&replay).unwrap(),
         ];
 
-        let extracted = extract_rmgr_paths_from_urls(&urls);
-        assert_eq!(extracted, vec![normalize_path(replay)]);
+        let extracted: Vec<PathBuf> = extract_rmgr_paths_from_urls(&urls)
+            .into_iter()
+            .map(|p| p.canonical)
+            .collect();
+        assert_eq!(extracted, vec![canonicalize_normalized(&replay).unwrap()]);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -355,12 +484,17 @@ mod tests {
         let second = dir.join("second.rmgr");
         fs::write(&first, b"123").unwrap();
         fs::write(&second, b"4567").unwrap();
+        let first_opened = validate_rmgr_path(first.clone()).unwrap();
+        let second_opened = validate_rmgr_path(second.clone()).unwrap();
 
         let state = OpenedFiles::default();
         // Cold start: queued, not emitted. Duplicates in a batch collapse to one.
-        assert_eq!(state.record(vec![first.clone(), first.clone()]), None);
-        assert!(state.is_allowed(&first));
-        assert!(!state.is_allowed(&second));
+        assert_eq!(
+            state.record(vec![first_opened.clone(), first_opened.clone()]),
+            None
+        );
+        assert!(state.is_allowed(&first_opened.canonical));
+        assert!(!state.is_allowed(&second_opened.canonical));
 
         // Frontend startup drains pending files and flips ready = true.
         let pending = state.take_pending();
@@ -370,11 +504,13 @@ mod tests {
         assert!(state.take_pending().is_empty());
 
         // Warm open: returned immediately for emission instead of queued.
-        let emitted = state.record(vec![second.clone()]).expect("should emit");
+        let emitted = state
+            .record(vec![second_opened.clone()])
+            .expect("should emit");
         assert_eq!(emitted.len(), 1);
         assert_eq!(emitted[0].name, "second.rmgr");
         assert_eq!(emitted[0].size, 4);
-        assert!(state.is_allowed(&second));
+        assert!(state.is_allowed(&second_opened.canonical));
         assert!(state.take_pending().is_empty());
 
         let _ = fs::remove_dir_all(&dir);
@@ -394,5 +530,116 @@ mod tests {
             strip_windows_verbatim_str("/home/user/Replays/a.rmgr"),
             "/home/user/Replays/a.rmgr"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_to_non_rmgr_and_rechecks_on_read() {
+        use std::os::unix::fs::symlink;
+
+        let dir = temp_dir("symlink-sec");
+        let secret = dir.join("id_rsa");
+        let real_replay = dir.join("real.rmgr");
+        let evil_link = dir.join("evil.rmgr");
+        let good_link = dir.join("good.rmgr");
+        let unallowed = dir.join("other.rmgr");
+        fs::write(&secret, b"PRIVATE KEY").unwrap();
+        fs::write(&real_replay, b"RMGRDATA").unwrap();
+        fs::write(&unallowed, b"OTHER").unwrap();
+        symlink(&secret, &evil_link).unwrap();
+        symlink(&real_replay, &good_link).unwrap();
+
+        // Symlink to a non-.rmgr file is rejected from both CLI args and file:// URLs.
+        let args = vec![
+            "rmgr-viewer".to_string(),
+            evil_link.to_string_lossy().into_owned(),
+            good_link.to_string_lossy().into_owned(),
+        ];
+        let from_args = extract_rmgr_paths_from_args(args, None);
+        assert_eq!(from_args.len(), 1);
+        assert_eq!(
+            from_args[0].canonical,
+            canonicalize_normalized(&real_replay).unwrap()
+        );
+
+        let urls = vec![
+            tauri::Url::from_file_path(&evil_link).unwrap(),
+            tauri::Url::from_file_path(&good_link).unwrap(),
+        ];
+        let from_urls = extract_rmgr_paths_from_urls(&urls);
+        assert_eq!(from_urls.len(), 1);
+        assert_eq!(
+            from_urls[0].canonical,
+            canonicalize_normalized(&real_replay).unwrap()
+        );
+
+        // Allowlist enforcement + TOCTOU check on read_allowed.
+        let state = OpenedFiles::default();
+        let opened = validate_rmgr_path(real_replay.clone()).unwrap();
+        let allowed_path = opened.canonical.clone();
+        state.record(vec![opened]);
+
+        assert!(state.read_allowed(&unallowed).is_err());
+        assert_eq!(state.read_allowed(&allowed_path).unwrap(), b"RMGRDATA");
+
+        // Swap the allowlisted path with a symlink to a non-.rmgr file -> read must fail.
+        fs::remove_file(&real_replay).unwrap();
+        symlink(&secret, &real_replay).unwrap();
+        assert!(state.read_allowed(&allowed_path).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn classifies_opened_files_across_symlinked_roots_and_subfolders() {
+        use std::os::unix::fs::symlink;
+
+        let dir = temp_dir("classify");
+        let real_root = dir.join("real_replays");
+        let link_root = dir.join("link_replays");
+        let external_dir = dir.join("external_tourney");
+        let outside_dir = dir.join("downloads");
+        fs::create_dir_all(real_root.join("sub")).unwrap();
+        fs::create_dir_all(&external_dir).unwrap();
+        fs::create_dir_all(&outside_dir).unwrap();
+        symlink(&real_root, &link_root).unwrap();
+        symlink(&external_dir, real_root.join("tourney")).unwrap();
+
+        let in_root_file = real_root.join("sub").join("game.rmgr");
+        let in_sub_symlink_via_root = real_root.join("tourney").join("gf.rmgr");
+        let outside_file = outside_dir.join("friend.rmgr");
+        let unallowed_file = real_root.join("unopened.rmgr");
+        fs::write(&in_root_file, b"1").unwrap();
+        fs::write(&in_sub_symlink_via_root, b"2").unwrap();
+        fs::write(&outside_file, b"3").unwrap();
+        fs::write(&unallowed_file, b"4").unwrap();
+
+        let o1 = validate_rmgr_path(in_root_file).unwrap();
+        let o2 = validate_rmgr_path(in_sub_symlink_via_root).unwrap();
+        let o3 = validate_rmgr_path(outside_file).unwrap();
+
+        let state = OpenedFiles::default();
+        state.record(vec![o1.clone(), o2.clone(), o3.clone()]);
+
+        // Non-canonical (symlinked) library root still classifies canonical file inside it.
+        assert_eq!(
+            state.classify_in_root(&link_root, &o1.canonical),
+            Some("sub/game.rmgr".to_string())
+        );
+        // Symlinked subfolder inside the library root classifies via its pre-canonical path.
+        assert_eq!(
+            state.classify_in_root(&real_root, &o2.canonical),
+            Some("tourney/gf.rmgr".to_string())
+        );
+        // External file returns None.
+        assert_eq!(state.classify_in_root(&link_root, &o3.canonical), None);
+        // Unallowlisted file returns None (no filesystem oracle).
+        assert_eq!(
+            state.classify_in_root(&real_root, &unallowed_file),
+            None
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

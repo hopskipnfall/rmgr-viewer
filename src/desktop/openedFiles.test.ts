@@ -11,6 +11,7 @@ import {
 
 function makeAdapter(
   bytesByPath: Record<string, Uint8Array> = {},
+  classifyInRoot?: (root: string, path: string) => Promise<string | null>,
 ): OpenedFilesAdapter & { readOpenedFile: ReturnType<typeof vi.fn> } {
   return {
     takeOpenedFiles: vi.fn(async () => []),
@@ -18,6 +19,7 @@ function makeAdapter(
     readOpenedFile: vi.fn(
       async (path: string) => bytesByPath[path] ?? new Uint8Array(),
     ),
+    ...(classifyInRoot ? { classifyInRoot } : {}),
   };
 }
 
@@ -109,13 +111,14 @@ describe("fromOpenedFile", () => {
 describe("resolveOpenedReplayFiles", () => {
   it("imports files inside the library folder with root-relative sourcePath", async () => {
     const adapter = makeAdapter();
-    const importLibrarySources = vi.fn(async (sources: ReplayFileSource[]) =>
-      sources.map((s) => makeSummary("lib-game-1", s)),
-    );
+    const importLibrarySources = vi.fn(async (sources: ReplayFileSource[]) => ({
+      summaries: sources.map((s) => makeSummary("lib-game-1", s)),
+      errors: [],
+    }));
     const applyPerspectives = vi.fn(async () => {});
     const registerStandaloneSummary = vi.fn();
 
-    const id = await resolveOpenedReplayFiles(
+    const result = await resolveOpenedReplayFiles(
       [
         {
           path: "/docs/Replays/tourney/gf.rmgr",
@@ -134,7 +137,7 @@ describe("resolveOpenedReplayFiles", () => {
       },
     );
 
-    expect(id).toBe("lib-game-1");
+    expect(result).toEqual({ gameId: "lib-game-1", errors: [] });
     expect(importLibrarySources).toHaveBeenCalledTimes(1);
     expect(importLibrarySources.mock.calls[0]![0][0]!.meta).toEqual({
       sourcePath: "tourney/gf.rmgr",
@@ -145,13 +148,57 @@ describe("resolveOpenedReplayFiles", () => {
     expect(registerStandaloneSummary).not.toHaveBeenCalled();
   });
 
+  it("uses adapter.classifyInRoot for non-canonical library roots (e.g. symlinks or mapped drives)", async () => {
+    const classifyInRoot = vi.fn(async (root: string, path: string) =>
+      root === "/tmp/Replays" && path === "/private/tmp/Replays/sub/g.rmgr"
+        ? "sub/g.rmgr"
+        : null,
+    );
+    const adapter = makeAdapter({}, classifyInRoot);
+    const importLibrarySources = vi.fn(async (sources: ReplayFileSource[]) => ({
+      summaries: sources.map((s) => makeSummary("canon-game", s)),
+      errors: [],
+    }));
+
+    const result = await resolveOpenedReplayFiles(
+      [
+        {
+          path: "/private/tmp/Replays/sub/g.rmgr",
+          name: "g.rmgr",
+          size: 80,
+          mtime: 12,
+        },
+      ],
+      {
+        adapter,
+        getLibraryRoot: () => "/tmp/Replays",
+        importLibrarySources,
+        getLibrarySummaryById: () => undefined,
+        registerStandaloneSummary: vi.fn(),
+        applyPerspectives: vi.fn(async () => {}),
+      },
+    );
+
+    expect(classifyInRoot).toHaveBeenCalledWith(
+      "/tmp/Replays",
+      "/private/tmp/Replays/sub/g.rmgr",
+    );
+    expect(result).toEqual({ gameId: "canon-game", errors: [] });
+    expect(importLibrarySources.mock.calls[0]![0][0]!.meta.sourcePath).toBe(
+      "sub/g.rmgr",
+    );
+  });
+
   it("opens external files standalone without importing them into the library", async () => {
     const adapter = makeAdapter();
-    const importLibrarySources = vi.fn(async () => []);
+    const importLibrarySources = vi.fn(async () => ({
+      summaries: [],
+      errors: [],
+    }));
     const applyPerspectives = vi.fn(async () => {});
     const standalone: GameSummary[] = [];
 
-    const id = await resolveOpenedReplayFiles(
+    const result = await resolveOpenedReplayFiles(
       [
         {
           path: "/Users/me/Downloads/friend.rmgr",
@@ -174,7 +221,7 @@ describe("resolveOpenedReplayFiles", () => {
       },
     );
 
-    expect(id).toBe("ext-1");
+    expect(result).toEqual({ gameId: "ext-1", errors: [] });
     expect(importLibrarySources).not.toHaveBeenCalled();
     expect(applyPerspectives).not.toHaveBeenCalled();
     expect(standalone).toHaveLength(1);
@@ -187,7 +234,7 @@ describe("resolveOpenedReplayFiles", () => {
     const existing = makeSummary("shared-id", null);
     const registerStandaloneSummary = vi.fn();
 
-    const id = await resolveOpenedReplayFiles(
+    const result = await resolveOpenedReplayFiles(
       [
         {
           path: "/tmp/copy.rmgr",
@@ -199,7 +246,10 @@ describe("resolveOpenedReplayFiles", () => {
       {
         adapter,
         getLibraryRoot: () => "/docs/Replays",
-        importLibrarySources: vi.fn(async () => []),
+        importLibrarySources: vi.fn(async () => ({
+          summaries: [],
+          errors: [],
+        })),
         getLibrarySummaryById: (gid) =>
           gid === "shared-id" ? existing : undefined,
         registerStandaloneSummary,
@@ -211,7 +261,7 @@ describe("resolveOpenedReplayFiles", () => {
       },
     );
 
-    expect(id).toBe("shared-id");
+    expect(result).toEqual({ gameId: "shared-id", errors: [] });
     expect(existing.source?.name).toBe("copy.rmgr");
     expect(registerStandaloneSummary).not.toHaveBeenCalled();
   });
@@ -224,10 +274,10 @@ describe("resolveOpenedReplayFiles", () => {
       { path: "/tmp/MATCH.RMGR", name: "MATCH.RMGR", size: 20, mtime: 2 },
     ];
 
-    const id = await resolveOpenedReplayFiles(files, {
+    const result = await resolveOpenedReplayFiles(files, {
       adapter,
       getLibraryRoot: () => null,
-      importLibrarySources: vi.fn(async () => []),
+      importLibrarySources: vi.fn(async () => ({ summaries: [], errors: [] })),
       getLibrarySummaryById: () => undefined,
       registerStandaloneSummary: (s) => standalone.push(s),
       applyPerspectives: vi.fn(async () => {}),
@@ -237,7 +287,45 @@ describe("resolveOpenedReplayFiles", () => {
       }),
     });
 
-    expect(id).toBe("upper-1");
+    expect(result).toEqual({ gameId: "upper-1", errors: [] });
     expect(standalone).toHaveLength(1);
+  });
+
+  it("surfaces parse errors for corrupt replays", async () => {
+    const adapter = makeAdapter();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const result = await resolveOpenedReplayFiles(
+        [
+          {
+            path: "/tmp/corrupt.rmgr",
+            name: "corrupt.rmgr",
+            size: 8,
+            mtime: 1,
+          },
+        ],
+        {
+          adapter,
+          getLibraryRoot: () => "/docs/Replays",
+          importLibrarySources: vi.fn(async () => ({
+            summaries: [],
+            errors: [],
+          })),
+          getLibrarySummaryById: () => undefined,
+          registerStandaloneSummary: vi.fn(),
+          applyPerspectives: vi.fn(async () => {}),
+          parseExternalFiles: async () => ({
+            games: [],
+            errors: [{ fileName: "corrupt.rmgr", error: "invalid header" }],
+          }),
+        },
+      );
+      expect(result).toEqual({
+        gameId: null,
+        errors: [{ fileName: "corrupt.rmgr", error: "invalid header" }],
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

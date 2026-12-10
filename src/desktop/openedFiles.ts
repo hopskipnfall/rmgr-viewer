@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { GameSummary } from "../data/gameSummary.js";
-import { importReplayFiles } from "../data/importer.js";
+import { importReplayFiles, type ImportError } from "../data/importer.js";
 import type { ReplayFileSource } from "../data/replayFileSource.js";
 
 export interface OpenedFileInfo {
@@ -19,6 +19,12 @@ export interface OpenedFilesAdapter {
   takeOpenedFiles(): Promise<OpenedFileInfo[]>;
   onOpenedFiles(cb: (files: OpenedFileInfo[]) => void): Promise<() => void>;
   readOpenedFile(path: string): Promise<Uint8Array>;
+  /**
+   * Canonicalizes `root` on the OS side so symlinked library roots, macOS
+   * `/tmp` -> `/private/tmp`, symlinked subfolders, and Windows mapped drives
+   * classify accurately. Falls back to lexical `relativePathInRoot` if omitted.
+   */
+  classifyInRoot?(root: string, path: string): Promise<string | null>;
 }
 
 export const tauriOpenedFiles: OpenedFilesAdapter = {
@@ -29,6 +35,8 @@ export const tauriOpenedFiles: OpenedFilesAdapter = {
     const buffer = await invoke<ArrayBuffer>("read_opened_file", { path });
     return new Uint8Array(buffer);
   },
+  classifyInRoot: (root, path) =>
+    invoke<string | null>("classify_opened_file", { root, path }),
 };
 
 const isReplayName = (name: string): boolean =>
@@ -37,10 +45,10 @@ const isReplayName = (name: string): boolean =>
 const WINDOWS_PATH_RE = /^([a-zA-Z]:\/|\/\/)/;
 
 /**
- * If `filePath` is inside `root`, returns its forward-slash relative path
- * (matching `ReplayFileSource.meta.sourcePath` on desktop); otherwise `null`.
- * Compares Windows drive/UNC prefixes case-insensitively while preserving the
- * file's original relative casing.
+ * Lexical fallback: if `filePath` is inside `root`, returns its forward-slash
+ * relative path (matching `ReplayFileSource.meta.sourcePath` on desktop);
+ * otherwise `null`. Compares Windows drive/UNC prefixes case-insensitively
+ * while preserving the file's original relative casing.
  */
 export function relativePathInRoot(
   root: string,
@@ -78,37 +86,47 @@ export interface OpenReplayFilesDeps {
   adapter: OpenedFilesAdapter;
   /** Current library folder path, or `null` if unavailable/missing. */
   getLibraryRoot(): string | null;
-  /** Imports library-folder sources into the persistent library and returns their summaries. */
-  importLibrarySources(sources: ReplayFileSource[]): Promise<GameSummary[]>;
+  /** Imports library-folder sources into the persistent library and returns summaries + errors. */
+  importLibrarySources(sources: ReplayFileSource[]): Promise<{
+    summaries: GameSummary[];
+    errors: ImportError[];
+  }>;
   /** Looks up a summary already present in the library by game ID. */
   getLibrarySummaryById(id: string): GameSummary | undefined;
-  /** Stores an outside-library summary for this session only (without polluting the library). */
+  /** Stores an outside-library summary for this session only (without polluting library stats). */
   registerStandaloneSummary(summary: GameSummary): void;
   /** Re-applies hand-set perspectives from the library's project file. */
   applyPerspectives(): Promise<void>;
   /** Override for unit tests; defaults to `importReplayFiles`. */
   parseExternalFiles?: (sources: readonly ReplayFileSource[]) => Promise<{
     games: { summary: GameSummary }[];
-    errors: { fileName: string; error: string }[];
+    errors: ImportError[];
   }>;
+}
+
+export interface OpenReplayFilesResult {
+  gameId: string | null;
+  errors: ImportError[];
 }
 
 /**
  * Prepares OS-opened `.rmgr` files for playback and returns the game ID to open
- * (the first valid file in `files`), or `null` if none could be loaded.
+ * (the first valid file in `files`) alongside any parse errors.
  *
  * Files inside the library folder go through the normal library import path (hitting
  * the IndexedDB fast path when already cached); files outside the library folder are
  * matched against existing library entries by game ID or kept session-only so opening
  * a one-off replay (e.g. from Downloads) doesn't pollute library stats or leave a
- * missing-file entry behind after restart.
+ * missing-file entry behind after restart. (Match notes and video links are keyed by
+ * game ID so any notes added while viewing still reattach if the file is later moved
+ * into the library.)
  */
 export async function resolveOpenedReplayFiles(
   files: readonly OpenedFileInfo[],
   deps: OpenReplayFilesDeps,
-): Promise<string | null> {
+): Promise<OpenReplayFilesResult> {
   const rmgrFiles = files.filter((f) => isReplayName(f.name));
-  if (rmgrFiles.length === 0) return null;
+  if (rmgrFiles.length === 0) return { gameId: null, errors: [] };
 
   const root = deps.getLibraryRoot();
   const libraryItems: { index: number; source: ReplayFileSource }[] = [];
@@ -116,7 +134,12 @@ export async function resolveOpenedReplayFiles(
 
   for (let i = 0; i < rmgrFiles.length; i++) {
     const file = rmgrFiles[i]!;
-    const relPath = root ? relativePathInRoot(root, file.path) : null;
+    let relPath: string | null = null;
+    if (root) {
+      relPath = deps.adapter.classifyInRoot
+        ? await deps.adapter.classifyInRoot(root, file.path)
+        : relativePathInRoot(root, file.path);
+    }
     if (relPath !== null) {
       libraryItems.push({
         index: i,
@@ -130,23 +153,26 @@ export async function resolveOpenedReplayFiles(
     }
   }
 
+  const errors: ImportError[] = [];
   let firstLibraryId: string | null = null;
   if (libraryItems.length > 0) {
-    const summaries = await deps.importLibrarySources(
+    const result = await deps.importLibrarySources(
       libraryItems.map((item) => item.source),
     );
+    errors.push(...result.errors);
     await deps.applyPerspectives();
-    firstLibraryId = summaries[0]?.id ?? null;
+    firstLibraryId = result.summaries[0]?.id ?? null;
   }
 
   let firstExternalId: string | null = null;
   if (externalItems.length > 0) {
     const parseExternal = deps.parseExternalFiles ?? importReplayFiles;
-    const { games, errors } = await parseExternal(
+    const { games, errors: externalErrors } = await parseExternal(
       externalItems.map((item) => item.source),
     );
-    for (const err of errors) {
+    for (const err of externalErrors) {
       console.warn(`Could not open ${err.fileName}: ${err.error}`);
+      errors.push(err);
     }
     for (const { summary } of games) {
       const existing = deps.getLibrarySummaryById(summary.id);
@@ -162,8 +188,10 @@ export async function resolveOpenedReplayFiles(
 
   const firstLibIndex = libraryItems[0]?.index ?? Infinity;
   const firstExtIndex = externalItems[0]?.index ?? Infinity;
-  if (firstLibIndex <= firstExtIndex) {
-    return firstLibraryId ?? firstExternalId;
-  }
-  return firstExternalId ?? firstLibraryId;
+  const gameId =
+    firstLibIndex <= firstExtIndex
+      ? (firstLibraryId ?? firstExternalId)
+      : (firstExternalId ?? firstLibraryId);
+
+  return { gameId, errors };
 }

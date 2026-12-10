@@ -34,19 +34,25 @@
     "fileAssociations": [
       {
         "ext": ["rmgr"],
-        "name": "RMGR Replay",
+        "name": "RMGR.Replay",
         "description": "RMGR Replay File",
         "mimeType": "application/x-rmgr",
         "role": "Viewer",
         "rank": "Owner",
         "exportedType": {
           "identifier": "dev.12cb.rmgr-viewer.rmgr",
-          "conformsTo": ["public.data"]
+          "conformsTo": ["public.data", "public.content"]
         }
       }
     ],
     "linux": {
       "deb": {
+        "desktopTemplate": "linux/rmgr-viewer.desktop",
+        "files": {
+          "/usr/share/mime/packages/rmgr-viewer.xml": "linux/rmgr-viewer.xml"
+        }
+      },
+      "rpm": {
         "desktopTemplate": "linux/rmgr-viewer.desktop",
         "files": {
           "/usr/share/mime/packages/rmgr-viewer.xml": "linux/rmgr-viewer.xml"
