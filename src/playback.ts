@@ -40,6 +40,8 @@ export class PlaybackController {
   private speed = 1;
   private fastForwardAnim: FastForwardAnimation | null = null;
 
+  private startFrameIndex = 0;
+
   constructor(
     private frameCount: number,
     private readonly onChange: (
@@ -48,12 +50,25 @@ export class PlaybackController {
       reason: FrameChangeReason,
     ) => void,
     private minFrameIndex = 0,
+    initialIndex?: number,
   ) {
-    this.index = this.minFrameIndex;
+    this.startFrameIndex = this.resolveInitialIndex(initialIndex);
+    this.index = this.startFrameIndex;
+  }
+
+  private resolveInitialIndex(initialIndex?: number): number {
+    const defaultInitial =
+      this.minFrameIndex < 0 && this.maxIndex >= 0 ? 0 : this.minFrameIndex;
+    const requested = initialIndex ?? defaultInitial;
+    return Math.max(this.minFrameIndex, Math.min(this.maxIndex, requested));
   }
 
   get minIndex(): number {
     return this.minFrameIndex;
+  }
+
+  get initialIndex(): number {
+    return this.startFrameIndex;
   }
 
   get maxIndex(): number {
@@ -62,11 +77,12 @@ export class PlaybackController {
       : this.minFrameIndex;
   }
 
-  setFrameCount(frameCount: number, minIndex = 0): void {
+  setFrameCount(frameCount: number, minIndex = 0, initialIndex?: number): void {
     this.cancelAnimatedJump();
     this.frameCount = frameCount;
     this.minFrameIndex = minIndex;
-    this.seek(minIndex);
+    this.startFrameIndex = this.resolveInitialIndex(initialIndex);
+    this.seek(this.startFrameIndex);
   }
 
   get playbackSpeed(): number {
@@ -110,7 +126,7 @@ export class PlaybackController {
     if (this.frameCount === 0) return;
     this.index = Math.max(this.minFrameIndex, Math.min(this.maxIndex, index));
     if (this.index >= this.maxIndex) {
-      this.index = this.minFrameIndex;
+      this.index = this.startFrameIndex;
     }
     this.playing = true;
     this.lastTimestampMs = performance.now();
@@ -258,7 +274,7 @@ export class PlaybackController {
     this.cancelAnimatedJump();
     if (this.playing || this.frameCount === 0) return;
     if (this.index >= this.maxIndex) {
-      this.index = this.minFrameIndex; // replay from the start if already at the end
+      this.index = this.startFrameIndex; // replay from the start if already at the end
     }
     this.playing = true;
     this.lastTimestampMs = performance.now();

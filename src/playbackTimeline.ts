@@ -25,6 +25,8 @@ export interface PauseMarker {
 export interface PlaybackTimelineBounds {
   readonly minIndex: number;
   readonly maxIndex: number;
+  /** Initial resting position on replay load: `0` (GO) whenever ongoing frames exist, else `minIndex`. */
+  readonly initialIndex: number;
   readonly countdownCount: number;
   readonly ongoingCount: number;
   readonly totalCount: number;
@@ -42,9 +44,11 @@ export function getPlaybackTimelineBounds(
   const minIndex = countdownCount > 0 ? -countdownCount : 0;
   const maxIndex =
     ongoingCount > 0 ? ongoingCount - 1 : countdownCount > 0 ? -1 : 0;
+  const initialIndex = ongoingCount > 0 ? 0 : minIndex;
   return {
     minIndex,
     maxIndex,
+    initialIndex,
     countdownCount,
     ongoingCount,
     totalCount,

@@ -208,6 +208,7 @@ describe("playbackTimeline", () => {
     expect(getPlaybackTimelineBounds(replay)).toEqual({
       minIndex: 0,
       maxIndex: 599,
+      initialIndex: 0,
       countdownCount: 0,
       ongoingCount: 600,
       totalCount: 600,
@@ -224,6 +225,7 @@ describe("playbackTimeline", () => {
     expect(getPlaybackTimelineBounds(replay)).toEqual({
       minIndex: -180,
       maxIndex: 599,
+      initialIndex: 0,
       countdownCount: 180,
       ongoingCount: 600,
       totalCount: 780,
@@ -252,6 +254,7 @@ describe("playbackTimeline", () => {
     expect(getPlaybackTimelineBounds(replay)).toEqual({
       minIndex: -90,
       maxIndex: -1,
+      initialIndex: -90,
       countdownCount: 90,
       ongoingCount: 0,
       totalCount: 90,
@@ -268,6 +271,7 @@ describe("playbackTimeline", () => {
     expect(getPlaybackTimelineBounds(replay)).toEqual({
       minIndex: 0,
       maxIndex: 0,
+      initialIndex: 0,
       countdownCount: 0,
       ongoingCount: 0,
       totalCount: 0,

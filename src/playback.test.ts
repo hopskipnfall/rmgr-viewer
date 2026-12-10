@@ -313,32 +313,37 @@ describe("PlaybackController", () => {
   });
 
   describe("countdown negative minIndex support", () => {
-    it("starts at minIndex, clamps to [minIndex, maxIndex], and wraps back to minIndex on replay", () => {
+    it("opens at T=0 (GO) paused while keeping negative countdown frames reachable by stepping/seeking back", () => {
       const onChange = vi.fn();
       // 180 countdown frames (-180..-1) + 100 ongoing frames (0..99) = 280 total
       const controller = new PlaybackController(280, onChange, -180);
       expect(controller.minIndex).toBe(-180);
       expect(controller.maxIndex).toBe(99);
-      expect(controller.currentIndex).toBe(-180);
+      expect(controller.initialIndex).toBe(0);
+      expect(controller.currentIndex).toBe(0);
+      expect(controller.isPlaying).toBe(false);
+
+      // Countdown is reachable by stepping or seeking backward
+      controller.stepBackward();
+      expect(controller.currentIndex).toBe(-1);
 
       controller.seek(-250);
       expect(controller.currentIndex).toBe(-180);
 
-      controller.seek(0); // GO
-      expect(controller.currentIndex).toBe(0);
+      controller.seek(-90);
+      expect(controller.currentIndex).toBe(-90);
 
-      controller.stepBackward();
-      expect(controller.currentIndex).toBe(-1);
-
+      // Stepping forward crosses back into GO (0)
+      controller.seek(-1);
       controller.stepForward();
       expect(controller.currentIndex).toBe(0);
 
       controller.seek(500);
       expect(controller.currentIndex).toBe(99);
 
-      // Replaying from the end restarts at countdown start (-180)
+      // Replaying from the end restarts at T=0 (GO), not the start of countdown
       controller.play();
-      expect(controller.currentIndex).toBe(-180);
+      expect(controller.currentIndex).toBe(0);
       expect(controller.isPlaying).toBe(true);
       controller.pause();
     });
@@ -348,6 +353,7 @@ describe("PlaybackController", () => {
       const controller = new PlaybackController(60, onChange, -60);
       expect(controller.minIndex).toBe(-60);
       expect(controller.maxIndex).toBe(-1);
+      expect(controller.initialIndex).toBe(-60);
       expect(controller.currentIndex).toBe(-60);
 
       controller.seek(0);

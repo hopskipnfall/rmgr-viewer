@@ -2449,7 +2449,7 @@ export class MatchViewController {
     return (
       !(this.playback?.isPlaying ?? false) &&
       !(this.playback?.isAnimatingJump ?? false) &&
-      index > (this.playback?.minIndex ?? 0)
+      index !== (this.playback?.initialIndex ?? 0)
     );
   }
 
@@ -5917,20 +5917,22 @@ export class MatchViewController {
     this.buildEventLog();
     if (this.loadStatus) this.loadStatus.textContent = "";
 
-    const replayId = this.getReplayIdentifier(replay, loaded);
-    this.youtubeSync.setReplay(replayId);
-
     this.scrubberBar.setRange(playbackBounds.maxIndex, playbackBounds.minIndex);
-    this.scrubberBar.setValue(playbackBounds.minIndex);
+    this.scrubberBar.setValue(playbackBounds.initialIndex);
     this.scrubberBar.resize();
 
     this.playback = new PlaybackController(
       playbackBounds.totalCount,
       (idx, isPlaying, reason) => this.onFrameChange(idx, isPlaying, reason),
       playbackBounds.minIndex,
+      playbackBounds.initialIndex,
     );
     this.playback.setPlaybackSpeed(this.currentPlaybackSpeed);
-    this.onFrameChange(playbackBounds.minIndex, false, "jump");
+
+    const replayId = this.getReplayIdentifier(replay, loaded);
+    this.youtubeSync.setReplay(replayId);
+
+    this.onFrameChange(playbackBounds.initialIndex, false, "jump");
   }
 
   public openSpeedMenu(): void {
