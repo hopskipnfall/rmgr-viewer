@@ -1,3 +1,4 @@
+import { GoodName } from "@hopskipnfall/rmgr";
 import { describe, it, expect } from "vitest";
 import {
   classifyNeutralOpening,
@@ -973,7 +974,7 @@ describe("classifyNeutralOpening", () => {
       header: {
         version: 5,
         gameFamily: "smash64",
-        goodName: "Super Smash Bros. (U) (V1.0) [!]",
+        goodName: GoodName.SuperSmashBros_U,
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,
         uncompressedLength: 0,
@@ -1114,7 +1115,7 @@ describe("classifyNeutralOpening", () => {
       header: {
         version: 5,
         gameFamily: "smash64",
-        goodName: "Super Smash Bros. (U) (V1.0) [!]",
+        goodName: GoodName.SuperSmashBros_U,
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,
         uncompressedLength: 0,
@@ -1238,7 +1239,7 @@ describe("classifyNeutralOpening", () => {
       header: {
         version: 5,
         gameFamily: "smash64",
-        goodName: "Super Smash Bros. (U) (V1.0) [!]",
+        goodName: GoodName.SuperSmashBros_U,
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,
         uncompressedLength: 0,
@@ -1873,7 +1874,7 @@ describe("classifyNeutralOpening", () => {
       header: {
         version: 4,
         streamLength: frames.length,
-        goodName: "Super Smash Bros. (U) (V1.0) [!]",
+        goodName: GoodName.SuperSmashBros_U,
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,
         recordedAtNanosOffset: 0,
@@ -1993,7 +1994,7 @@ describe("classifyNeutralOpening", () => {
       header: {
         version: 4,
         streamLength: frames.length,
-        goodName: "Super Smash Bros. (U) (V1.0) [!]",
+        goodName: GoodName.SuperSmashBros_U,
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,
         recordedAtNanosOffset: 0,

@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  GoodName,
   parseReplay,
   serializeReplay,
   SMASH_64_FAMILY,
@@ -12,6 +13,7 @@ import {
   type Replay,
   type StateFrame,
 } from "@hopskipnfall/rmgr";
+import { PlaybackController } from "./playback.js";
 import { DEMO_REPLAY_FILENAMES } from "./data/demoReplayFiles.js";
 import { gameIdFor, summarizeReplay } from "./data/gameSummary.js";
 import { computeMicroStats } from "./microStats.js";
@@ -162,7 +164,7 @@ function makeReplay(opts: {
       version: 6,
       familyVersion: 4,
       gameFamily: SMASH_64_FAMILY,
-      goodName: "Super Smash Bros. (U) [!]",
+      goodName: GoodName.SuperSmashBros_U,
       clientName: "RMG-K test",
       recordedAtEpochMillis: 1700000000000,
       uncompressedLength: 1000,
@@ -621,5 +623,120 @@ describe("v4 countdown & pause regression safety", () => {
     expect(classifyMatchFrames(preGoAbort, 0, 1)).toEqual([]);
     expect(findStockLossFrames(preGoAbort, 0, 1)).toEqual([]);
     expect(computeRecoveryVerdictFrames(preGoAbort)).toEqual([]);
+  });
+  it("handles familyVersion 5 files: bigint itemToggles, UTF-8 names, JSON-safe summaries", async () => {
+    const base = makeReplay({ countdownCount: 120, ongoingCount: 300 });
+    const bytes = await serializeReplay({
+      gameFamily: base.header.gameFamily,
+      goodName: GoodName.SmashRemix2_0_1,
+      clientName: "v5 test",
+      recordedAtEpochMillis: base.header.recordedAtEpochMillis,
+      matchStart: {
+        ...base.matchStart,
+        playerNames: ["ジェイ", "Zoë", "", ""],
+      },
+      matchSettings: {
+        ...base.matchSettings!,
+        sceneFrameCounter: 7,
+        itemToggles: 0x1_0000_0001n,
+      },
+      frames: base.frames,
+      countdownFrames: base.countdownFrames,
+      pauses: base.pauses,
+      hasPauseData: true,
+      matchEnd: base.matchEnd,
+      matchResult: base.matchResult,
+    });
+    const replay = await parseReplay(bytes);
+
+    expect(replay.header.familyVersion).toBe(5);
+    expect(typeof replay.matchSettings?.itemToggles).toBe("bigint");
+    expect(replay.matchStart.playerNames.slice(0, 2)).toEqual([
+      "ジェイ",
+      "Zoë",
+    ]);
+    expect(getPlaybackTimelineBounds(replay).initialIndex).toBe(0);
+
+    const summary = summarizeReplay({
+      replay,
+      sourceName: "v5.rmgr",
+      recordedAt: new Date(replay.header.recordedAtEpochMillis),
+    });
+    // Summaries are persisted as JSON; they must not carry the bigint.
+    expect(() => JSON.stringify(summary)).not.toThrow();
+    expect(summary.frameCount).toBe(300);
+  });
+
+  describe("opening a replay with countdown frames", () => {
+    // matchView builds the controller from these bounds on every replay load,
+    // so this mirrors initial load, switching replays, and the OS open-file path.
+    function openController(replay: Replay, onChange = vi.fn()) {
+      const b = getPlaybackTimelineBounds(replay);
+      return new PlaybackController(
+        b.totalCount,
+        onChange,
+        b.minIndex,
+        b.initialIndex,
+      );
+    }
+
+    it("rests paused at T=0 (GO), not the first countdown frame", () => {
+      const replay = makeReplay({ countdownCount: 180, ongoingCount: 600 });
+      const controller = openController(replay);
+      expect(controller.currentIndex).toBe(0);
+      expect(controller.isPlaying).toBe(false);
+      expect(getPlaybackFrame(replay, controller.currentIndex)?.frame).toBe(0);
+    });
+
+    it("still opens at T=0 when the caller omits the initial index", () => {
+      const replay = makeReplay({ countdownCount: 180, ongoingCount: 600 });
+      const b = getPlaybackTimelineBounds(replay);
+      const controller = new PlaybackController(
+        b.totalCount,
+        vi.fn(),
+        b.minIndex,
+      );
+      expect(controller.currentIndex).toBe(0);
+    });
+
+    it("keeps the countdown reachable by stepping and scrubbing back", () => {
+      const replay = makeReplay({ countdownCount: 180, ongoingCount: 600 });
+      const controller = openController(replay);
+      controller.stepBackward();
+      expect(getPlaybackFrame(replay, controller.currentIndex)?.frame).toBe(-1);
+      controller.seek(-1000);
+      expect(controller.currentIndex).toBe(-180);
+      expect(getPlaybackFrame(replay, controller.currentIndex)?.frame).toBe(
+        -180,
+      );
+    });
+
+    it("returns to T=0 when switching to another replay or replaying from the end", () => {
+      vi.stubGlobal(
+        "requestAnimationFrame",
+        vi.fn(() => 1),
+      );
+      vi.stubGlobal("cancelAnimationFrame", vi.fn());
+      const first = makeReplay({ countdownCount: 180, ongoingCount: 600 });
+      const controller = openController(first);
+      controller.seek(-90);
+
+      const second = makeReplay({ countdownCount: 90, ongoingCount: 300 });
+      const b = getPlaybackTimelineBounds(second);
+      controller.setFrameCount(b.totalCount, b.minIndex, b.initialIndex);
+      expect(controller.currentIndex).toBe(0);
+      expect(controller.minIndex).toBe(-90);
+
+      controller.seek(controller.maxIndex);
+      controller.play();
+      expect(controller.currentIndex).toBe(0);
+      controller.pause();
+      vi.unstubAllGlobals();
+    });
+
+    it("opens a countdown-only (pre-GO abort) replay at its first frame", () => {
+      const replay = makeReplay({ countdownCount: 90, ongoingCount: 0 });
+      expect(openController(replay).currentIndex).toBe(-90);
+    });
   });
 });
