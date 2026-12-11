@@ -143,6 +143,10 @@ async function main() {
         slotType: n.replay.matchStart.slotType,
       },
       matchSettings: n.replay.matchSettings,
+      // Session settings, cheat codes and save data are deliberately not forwarded: this
+      // script publishes anonymized demos, and save memory is the recorder's own.
+      remixSettings: n.replay.remixSettings,
+      hasRemixSettings: n.replay.hasRemixSettings,
       frames: n.replay.frames,
       countdownFrames: n.replay.countdownFrames,
       pauses: n.replay.pauses,
