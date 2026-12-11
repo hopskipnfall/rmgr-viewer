@@ -480,10 +480,18 @@ function handlePickedFiles(files: ReplayFileSource[]): void {
   }
 }
 
-/** Returns the number of files that failed to import (1 if the whole import threw). */
-async function handleImport(files: ReplayFileSource[]): Promise<number> {
-  if (!files || files.length === 0) return 0;
+/** Returns failure count (1 if the whole import threw), attached summaries, and per-file errors. */
+async function handleImport(files: ReplayFileSource[]): Promise<{
+  failures: number;
+  summaries: GameSummary[];
+  errors: import("./data/importer.js").ImportError[];
+}> {
+  if (!files || files.length === 0) {
+    return { failures: 0, summaries: [], errors: [] };
+  }
   let failures: number;
+  let summaries: GameSummary[] = [];
+  let errors: import("./data/importer.js").ImportError[];
 
   // Elements are static markup in index.html's #homeShell/#librarySidebar
   // (Task 4 moved this out of LibraryViewController's dynamically-rendered
@@ -520,7 +528,6 @@ async function handleImport(files: ReplayFileSource[]): Promise<number> {
   };
 
   try {
-    let summaries: GameSummary[];
     let errorCount: number;
     let duplicateCount = 0;
     if (libraryStore) {
@@ -547,12 +554,14 @@ async function handleImport(files: ReplayFileSource[]): Promise<number> {
       staleEntries = result.staleEntries;
       staleMissingFromImport = staleEntries.length > 0;
       summaries = result.summaries;
+      errors = result.errors;
       errorCount = result.errors.length;
       duplicateCount = result.duplicateCount;
     } else {
       // No IndexedDB (e.g. a locked-down private window): session-only, as before.
       const result = await importReplayFiles(files, onProgress);
       summaries = result.games.map((g) => g.summary);
+      errors = result.errors;
       errorCount = result.errors.length;
     }
 
@@ -570,6 +579,12 @@ async function handleImport(files: ReplayFileSource[]): Promise<number> {
     if (libStatusEl) libStatusEl.textContent = messages.join(" ");
   } catch (err) {
     failures = 1;
+    errors = [
+      {
+        fileName: files[0]?.name ?? "replay",
+        error: (err as Error).message || String(err),
+      },
+    ];
     if (libStatusEl)
       libStatusEl.textContent = `Import failed: ${(err as Error).message}`;
   } finally {
@@ -583,11 +598,36 @@ async function handleImport(files: ReplayFileSource[]): Promise<number> {
       if (libProgressWrap) libProgressWrap.hidden = true;
     }, 1500);
   }
-  return failures;
+  return { failures, summaries, errors };
 }
+
+/**
+ * Session-only summaries for OS-opened `.rmgr` files outside the desktop
+ * library folder that don't match an existing library game by ID.
+ */
+const standaloneSummaries = new Map<string, GameSummary>();
 
 let currentMatchSummary: GameSummary | null = null;
 let currentMatchupRoute: { myChar: number; oppChar: number } | null = null;
+
+function refreshCurrentMatchSessionSummaries(): void {
+  if (!currentMatchSummary || matchViewEl.hidden) return;
+  const librarySummary = libraryController.getSummaryById(
+    currentMatchSummary.id,
+  );
+  if (!librarySummary) {
+    matchController.setSessionSummaries([currentMatchSummary]);
+    return;
+  }
+  const identity = libraryController.getIdentity();
+  const allSummaries = libraryController.getSummaries();
+  const ownSession = groupGamesIntoSessions(allSummaries, identity).find(
+    (session) => session.games.some((g) => g.id === librarySummary.id),
+  );
+  matchController.setSessionSummaries(
+    ownSession ? [...ownSession.games] : allSummaries,
+  );
+}
 
 function computeMatchupBaselineForPort(
   summary: GameSummary,
@@ -866,7 +906,8 @@ async function handleRouteChange(route: Route): Promise<void> {
   } else if (route.view === "match") {
     // Show Match View
     currentMatchupRoute = null;
-    const summary = libraryController.getSummaryById(route.id);
+    const librarySummary = libraryController.getSummaryById(route.id);
+    const summary = librarySummary ?? standaloneSummaries.get(route.id);
     if (!summary) {
       // Game not found (e.g. reload or invalid ID) — gracefully fallback to library (§6.1)
       navigateToLibrary();
@@ -909,20 +950,24 @@ async function handleRouteChange(route: Route): Promise<void> {
 
       matchController.setIdentity(identity);
       matchController.setCurrentReplayId(summary.id);
-      // Scope to just this game's own session cluster, not the whole
-      // library - propagateVideoLinkToSession's realtime check requires
-      // every consecutive pair in the list it's given to look continuous,
-      // and unrelated sessions recorded on other days (with their own
-      // internal timing quirks) can make that check fail for the entire
-      // set, silently falling back to giving every game an identical
-      // offset instead of one relative to this session's own timestamps.
-      const allSummaries = libraryController.getSummaries();
-      const ownSession = groupGamesIntoSessions(allSummaries, identity).find(
-        (session) => session.games.some((g) => g.id === summary.id),
-      );
-      matchController.setSessionSummaries(
-        ownSession ? [...ownSession.games] : allSummaries,
-      );
+      if (librarySummary) {
+        // Scope to just this game's own session cluster, not the whole
+        // library - propagateVideoLinkToSession's realtime check requires
+        // every consecutive pair in the list it's given to look continuous,
+        // and unrelated sessions recorded on other days (with their own
+        // internal timing quirks) can make that check fail for the entire
+        // set, silently falling back to giving every game an identical
+        // offset instead of one relative to this session's own timestamps.
+        const allSummaries = libraryController.getSummaries();
+        const ownSession = groupGamesIntoSessions(allSummaries, identity).find(
+          (session) => session.games.some((g) => g.id === summary.id),
+        );
+        matchController.setSessionSummaries(
+          ownSession ? [...ownSession.games] : allSummaries,
+        );
+      } else {
+        matchController.setSessionSummaries([summary]);
+      }
       matchController.loadMatch(loaded, initialPort, matchupBaseline);
       matchController.activate();
 
@@ -1011,15 +1056,21 @@ async function handleRouteChange(route: Route): Promise<void> {
 }
 
 /**
- * Desktop only: resolve the library folder, scan it, and watch it. Plugin
- * code is dynamic-imported so it never enters the web bundle's initial chunk.
+ * Desktop only: wire OS file-open events, resolve the library folder, scan it,
+ * and watch it. Plugin code is dynamic-imported so it never enters the web
+ * bundle's initial chunk.
+ *
+ * Resolves once any initial OS-opened `.rmgr` file has been prepared and
+ * navigated to (or immediately on a normal launch), while the full library
+ * folder scan and watcher continue in the background.
  */
 async function startDesktopLibrary(): Promise<void> {
-  const [folder, adapter, ui, projectSync] = await Promise.all([
+  const [folder, adapter, ui, projectSync, opened] = await Promise.all([
     import("./desktop/libraryFolder.js"),
     import("./desktop/fsAdapter.js"),
     import("./desktop/desktopUi.js"),
     import("./desktop/projectSync.js"),
+    import("./desktop/openedFiles.js"),
   ]);
   const fs = adapter.tauriFs;
   const sync = new projectSync.ProjectSync({
@@ -1041,6 +1092,7 @@ async function startDesktopLibrary(): Promise<void> {
     libraryController.render();
   };
   let stopWatcher: (() => void) | null = null;
+  let currentLibraryRoot: string | null = null;
 
   const unmatchAll = (): void => {
     for (const s of libraryController.getSummaries()) {
@@ -1048,29 +1100,20 @@ async function startDesktopLibrary(): Promise<void> {
     }
   };
 
-  let scanning = false;
-  const scanAndWatch = async (): Promise<void> => {
-    if (scanning) return;
-    scanning = true;
-    ui.setScanning(true);
-    try {
-      await scanAndWatchUnguarded();
-    } finally {
-      scanning = false;
-      ui.setScanning(false);
-    }
-  };
-
-  const scanAndWatchUnguarded = async (): Promise<void> => {
+  const prepareRoot = async (): Promise<
+    import("./desktop/libraryFolder.js").RootState
+  > => {
     stopWatcher?.();
     stopWatcher = null;
     const state = await folder.resolveRoot(fs);
     ui.setLibraryFolderPath(state.root);
     ui.setFolderMissingBanner(state.kind === "missing");
     if (state.kind === "missing") {
+      currentLibraryRoot = null;
       await sync.detach();
-      return;
+      return state;
     }
+    currentLibraryRoot = state.root;
     if (await sync.attach(state.root)) {
       // localStorage now holds this library's project data: re-read what was cached at startup.
       libraryController.setIdentity(loadIdentity());
@@ -1079,14 +1122,20 @@ async function startDesktopLibrary(): Promise<void> {
         libraryController.getIdentity(),
       );
     }
-    await handleImport(await folder.scanLibrary(fs, state.root));
+    return state;
+  };
+
+  const scanAndWatchRoot = async (root: string): Promise<void> => {
+    await handleImport(await folder.scanLibrary(fs, root));
     await applyPerspectives();
-    stopWatcher = await folder.startWatcher(fs, state.root, {
+    refreshCurrentMatchSessionSummaries();
+    stopWatcher = await folder.startWatcher(fs, root, {
       onSource: async (source) => {
-        if ((await handleImport([source])) > 0) {
+        if ((await handleImport([source])).failures > 0) {
           throw new Error(`could not import ${source.name}`);
         }
         await applyPerspectives();
+        refreshCurrentMatchSessionSummaries();
       },
       onRemove: (sourcePath) => {
         for (const s of libraryController.getSummaries()) {
@@ -1099,12 +1148,109 @@ async function startDesktopLibrary(): Promise<void> {
     });
   };
 
+  let scanning = false;
+  let activeScan: Promise<void> = Promise.resolve();
+
+  const runGuardedScan = (
+    body: () => Promise<void>,
+    alreadyHoldingGuard = false,
+  ): Promise<void> => {
+    if (!alreadyHoldingGuard) {
+      if (scanning) return activeScan;
+      scanning = true;
+      ui.setScanning(true);
+    }
+    const task = (async () => {
+      try {
+        await body();
+      } finally {
+        scanning = false;
+        ui.setScanning(false);
+      }
+    })();
+    activeScan = task.catch(() => {});
+    return task;
+  };
+
+  const scanAndWatch = (): Promise<void> =>
+    runGuardedScan(async () => {
+      const state = await prepareRoot();
+      if (state.kind === "ok") {
+        await scanAndWatchRoot(state.root);
+      }
+    });
+
   const changeFolder = async (): Promise<void> => {
+    if (scanning) return;
     const picked = await fs.pickDirectory();
     if (!picked) return;
+    await activeScan;
     await fs.saveRoot(picked);
     unmatchAll();
     await scanAndWatch();
+  };
+
+  // Serialize OS open-file batches so warm opens never race with initial root
+  // resolution or with each other.
+  let openQueue: Promise<void> = Promise.resolve();
+  let rootReadyResolve!: () => void;
+  const rootReady = new Promise<void>((resolve) => {
+    rootReadyResolve = resolve;
+  });
+
+  const openFiles = (
+    files: readonly import("./desktop/openedFiles.js").OpenedFileInfo[],
+    opts: { replaceInitialHash?: boolean } = {},
+  ): Promise<void> => {
+    if (files.length === 0) return Promise.resolve();
+    const task = openQueue.then(async () => {
+      await rootReady;
+      try {
+        const { gameId, errors } = await opened.resolveOpenedReplayFiles(
+          files,
+          {
+            adapter: opened.tauriOpenedFiles,
+            getLibraryRoot: () => currentLibraryRoot,
+            importLibrarySources: async (sources) => {
+              const res = await handleImport(sources);
+              return { summaries: res.summaries, errors: res.errors };
+            },
+            getLibrarySummaryById: (id) => libraryController.getSummaryById(id),
+            registerStandaloneSummary: (summary) => {
+              standaloneSummaries.set(summary.id, summary);
+            },
+            applyPerspectives,
+          },
+        );
+        if (errors.length > 0) {
+          const first = errors[0]!;
+          ui.showOpenFileError(t().failedToLoad(first.fileName, first.error));
+        }
+        if (gameId) {
+          const targetHash = `#/match/${encodeURIComponent(gameId)}`;
+          if (opts.replaceInitialHash) {
+            // Cold start runs before onRoute() is registered: replaceState updates
+            // location.hash synchronously without queueing a duplicate hashchange.
+            window.history.replaceState(null, "", targetHash);
+          } else if (window.location.hash !== targetHash) {
+            navigateToMatch(gameId);
+          } else if (matchViewEl.hidden || currentMatchSummary?.id !== gameId) {
+            void handleRouteChange({ view: "match", id: gameId });
+          }
+        }
+      } catch (err) {
+        console.warn("Could not open replay file:", err);
+        const firstName = files[0]?.name ?? "replay";
+        ui.showOpenFileError(
+          t().failedToLoad(
+            firstName,
+            err instanceof Error ? err.message : String(err),
+          ),
+        );
+      }
+    });
+    openQueue = task.catch(() => {});
+    return task;
   };
 
   desktopLibrary = { rescan: scanAndWatch };
@@ -1112,7 +1258,54 @@ async function startDesktopLibrary(): Promise<void> {
     onRescan: () => void scanAndWatch(),
     onChangeFolder: () => void changeFolder(),
   });
-  await scanAndWatch();
+
+  // Hold the scanning guard across startup prepareRoot() and the initial scan so
+  // Rescan / Change… cannot race with startup root resolution.
+  scanning = true;
+  ui.setScanning(true);
+
+  let initialFiles: import("./desktop/openedFiles.js").OpenedFileInfo[] = [];
+  try {
+    // Subscribe to warm open events BEFORE draining startup files so no event
+    // can slip through the gap or be delivered twice.
+    await opened.tauriOpenedFiles.onOpenedFiles((files) => {
+      void openFiles(files);
+    });
+    initialFiles = await opened.tauriOpenedFiles.takeOpenedFiles();
+  } catch (err) {
+    console.warn("Desktop file-open listener unavailable:", err);
+  }
+
+  if (initialFiles.length > 0) {
+    let state: import("./desktop/libraryFolder.js").RootState | undefined;
+    try {
+      state = await prepareRoot();
+    } catch (err) {
+      console.warn("Desktop library folder unavailable:", err);
+    } finally {
+      rootReadyResolve();
+    }
+    await openFiles(initialFiles, { replaceInitialHash: true });
+    void runGuardedScan(async () => {
+      if (state?.kind === "ok") {
+        await scanAndWatchRoot(state.root);
+      }
+    }, true).catch((err) => console.warn("Desktop library scan failed:", err));
+  } else {
+    void runGuardedScan(async () => {
+      let state: import("./desktop/libraryFolder.js").RootState | undefined;
+      try {
+        state = await prepareRoot();
+      } catch (err) {
+        console.warn("Desktop library folder unavailable:", err);
+      } finally {
+        rootReadyResolve();
+      }
+      if (state?.kind === "ok") {
+        await scanAndWatchRoot(state.root);
+      }
+    }, true).catch((err) => console.warn("Desktop library scan failed:", err));
+  }
 }
 
 async function init(): Promise<void> {
@@ -1677,10 +1870,14 @@ async function init(): Promise<void> {
   }
 
   if (isTauri()) {
-    // After demo setup so a real scan replaces demo mode, not the reverse. Not awaited.
-    void startDesktopLibrary().catch((err) =>
-      console.warn("Desktop library folder unavailable:", err),
-    );
+    // After demo setup so a real scan replaces demo mode, not the reverse.
+    // Awaits only initial OS-opened file handling (if any); normal launches
+    // return immediately while the library folder scan runs in the background.
+    try {
+      await startDesktopLibrary();
+    } catch (err) {
+      console.warn("Desktop library folder unavailable:", err);
+    }
   }
 
   // 5. Connect Router. onRoute() fires its callback once synchronously

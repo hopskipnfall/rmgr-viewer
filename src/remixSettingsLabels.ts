@@ -12,6 +12,7 @@ import type {
   RemixSettingField,
   RemixStageSettings,
 } from "@hopskipnfall/rmgr";
+import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
 
 export const REMIX_GAMEPLAY_SETTING_FIELD_ORDER: readonly (keyof RemixGameplaySettings)[] =
   [
@@ -107,26 +108,44 @@ export function remixSettingFieldLabel(field: RemixSettingField): string {
   return REMIX_SETTING_FIELD_LABELS[field] ?? field;
 }
 
+/** `whispyMode` value for Japanese (`0`=Normal, `1`=Japanese, `2`=Super, `3`=Hyper). */
+export const REMIX_WHISPY_MODE_JAPANESE = 1;
+
 /**
- * Whether `gameplaySettings` matches Remix's "Japanese" preset - confirmed
- * 2026-09-22 (Jonn) by diffing a default-NA-settings replay against one
- * recorded with the Japanese preset enabled: exactly these 5 gameplay
- * fields flip to their Japanese value, deliberately excluding
- * `japaneseSounds` (a cosmetic audio toggle, not part of the preset's
- * gameplay identity) and both stage settings the same diff also found
- * (`whispyMode`, `pokemonAnnouncer` - stage-specific, not "is this a
- * Japanese-version game"). A game that matches this only means the BASE
- * game rules are the Japanese release's - the characters being played
- * could still be non-Japanese-region IDs, independent of this preset.
+ * Whether a match's settings are equivalent to the Japanese release.
+ *
+ * Gameplay: matches Remix's "Japanese" preset - confirmed 2026-09-22 (Jonn)
+ * by diffing a default-NA-settings replay against one recorded with the
+ * Japanese preset enabled: exactly these 5 gameplay fields flip to their
+ * Japanese value. `japaneseSounds` is deliberately excluded (a cosmetic
+ * audio toggle, not part of the preset's gameplay identity).
+ *
+ * Stage: the same diff also flipped `whispyMode` (to 1 = Japanese; Remix's
+ * Toggles.asm sets `whispy_mode.JAPANESE` in the Japanese profile) and
+ * `pokemonAnnouncer`. Whispy Woods behaves differently in the Japanese
+ * release, so `whispyMode` is required to be Japanese, but only when the
+ * match is on Dream Land (`stageId` === DREAM_LAND_STAGE_ID); on any other
+ * stage it has no effect and is ignored. `pokemonAnnouncer` stays excluded
+ * (audio only, no gameplay effect). If `stageId` is unknown, the Whispy
+ * check is skipped; if the match is on Dream Land but `stageSettings` is
+ * missing, the result is `false` (can't confirm).
+ *
+ * A game that matches this only means the BASE game rules are the Japanese
+ * release's - the characters being played could still be non-Japanese-region
+ * IDs, independent of this preset.
  */
 export function isJapaneseVersionGameplaySettings(
   gameplaySettings: RemixGameplaySettings,
+  stageSettings: RemixStageSettings | undefined,
+  stageId: number | undefined,
 ): boolean {
-  return (
+  const gameplayIsJapanese =
     gameplaySettings.hitlag === 1 &&
     gameplaySettings.di === 1 &&
     gameplaySettings.japaneseStunSleep === 1 &&
     gameplaySettings.momentumSlide === 1 &&
-    gameplaySettings.shieldStun === 1
-  );
+    gameplaySettings.shieldStun === 1;
+  if (!gameplayIsJapanese) return false;
+  if (stageId !== DREAM_LAND_STAGE_ID) return true;
+  return stageSettings?.whispyMode === REMIX_WHISPY_MODE_JAPANESE;
 }
