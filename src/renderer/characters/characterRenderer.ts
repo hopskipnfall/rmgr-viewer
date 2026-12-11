@@ -6,6 +6,7 @@ export interface RecoveryJumpMark {
   readonly jumpsRemaining: number;
 }
 import type { Camera } from "../../camera.js";
+import { getPlaybackFrame } from "../../playbackTimeline.js";
 import type { PortIndex, Replay } from "@hopskipnfall/rmgr";
 import {
   type BackgroundTheme,
@@ -1591,7 +1592,7 @@ export function drawPlayer(
   if (attack) {
     const joystick =
       replay && frameIndex !== undefined
-        ? replay.frames[frameIndex]?.ports[port]?.input
+        ? getPlaybackFrame(replay, frameIndex)?.ports[port]?.input
         : null;
     const angleable = canAngleAttack(post.characterId, attack);
 

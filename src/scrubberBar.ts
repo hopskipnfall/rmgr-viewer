@@ -1,5 +1,8 @@
 import type { FrameClassification, StockLossMarker } from "./matchTimeline.js";
-import { renderMatchTimeline } from "./matchTimelineRenderer.js";
+import {
+  renderMatchTimeline,
+  type MatchTimelineRenderOptions,
+} from "./matchTimelineRenderer.js";
 
 export interface ScrubberBarCallbacks {
   /** Fires when scrubbing/dragging starts on the bar (pointerdown). */
@@ -29,10 +32,12 @@ export interface ScrubberBarCallbacks {
  * once per drag, not on every intermediate frame.
  */
 export class ScrubberBar {
+  private minIndex = 0;
   private maxIndex = 0;
   private value = 0;
   private classifications: readonly FrameClassification[] = [];
   private stockLossMarkers: readonly StockLossMarker[] = [];
+  private renderOptions: MatchTimelineRenderOptions | undefined;
   private dragging = false;
 
   constructor(
@@ -44,24 +49,29 @@ export class ScrubberBar {
     this.wireEvents();
   }
 
-  setRange(maxIndex: number): void {
-    this.maxIndex = Math.max(0, maxIndex);
+  setRange(maxIndex: number, minIndex = 0): void {
+    this.minIndex = minIndex;
+    this.maxIndex = Math.max(minIndex, maxIndex);
+    this.bar.setAttribute("aria-valuemin", String(this.minIndex));
     this.bar.setAttribute("aria-valuemax", String(this.maxIndex));
   }
 
   setValue(index: number): void {
-    this.value = Math.max(0, Math.min(this.maxIndex, index));
+    this.value = Math.max(this.minIndex, Math.min(this.maxIndex, index));
     this.bar.setAttribute("aria-valuenow", String(this.value));
-    const fraction = this.maxIndex > 0 ? this.value / this.maxIndex : 0;
+    const span = this.maxIndex - this.minIndex;
+    const fraction = span > 0 ? (this.value - this.minIndex) / span : 0;
     this.thumb.style.left = `${fraction * 100}%`;
   }
 
   setClassifications(
     classifications: readonly FrameClassification[],
     stockLossMarkers: readonly StockLossMarker[] = [],
+    options?: MatchTimelineRenderOptions,
   ): void {
     this.classifications = classifications;
     this.stockLossMarkers = stockLossMarkers;
+    this.renderOptions = options;
     this.redrawTimeline();
   }
 
@@ -83,6 +93,7 @@ export class ScrubberBar {
       this.canvas,
       this.classifications,
       this.stockLossMarkers,
+      this.renderOptions,
     );
   }
 
@@ -90,7 +101,8 @@ export class ScrubberBar {
     const rect = this.bar.getBoundingClientRect();
     const fraction = rect.width > 0 ? (clientX - rect.left) / rect.width : 0;
     const clamped = Math.max(0, Math.min(1, fraction));
-    return Math.round(clamped * this.maxIndex);
+    const span = this.maxIndex - this.minIndex;
+    return this.minIndex + Math.round(clamped * span);
   }
 
   private wireEvents(): void {
@@ -142,7 +154,7 @@ export class ScrubberBar {
     this.bar.addEventListener("keydown", (e) => {
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        const index = Math.max(0, this.value - 1);
+        const index = Math.max(this.minIndex, this.value - 1);
         this.setValue(index);
         this.callbacks.onSeek(index);
       } else if (e.key === "ArrowRight") {

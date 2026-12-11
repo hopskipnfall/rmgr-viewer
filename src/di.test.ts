@@ -1,3 +1,4 @@
+import { GoodName } from "@hopskipnfall/rmgr";
 import { describe, it, expect } from "vitest";
 import {
   calculateDIFrames,
@@ -261,7 +262,7 @@ describe("calculateHitDI and extractAllHitsWithDI", () => {
       header: {
         version: 5,
         gameFamily: "smash64",
-        goodName: "Super Smash Bros. (U) (V1.0) [!]",
+        goodName: GoodName.SuperSmashBros_U,
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,
         uncompressedLength: 0,

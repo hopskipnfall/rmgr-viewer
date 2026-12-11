@@ -1,3 +1,4 @@
+import { GoodName } from "@hopskipnfall/rmgr";
 import { describe, it, expect } from "vitest";
 import {
   ActionStateId,
@@ -25,7 +26,7 @@ function makeMockReplay(frames: Frame[]): Replay {
       version: 5,
       familyVersion: 0,
       gameFamily: "smash64",
-      goodName: "Super Smash Bros. (U) (V1.0) [!]",
+      goodName: GoodName.SuperSmashBros_U,
       clientName: "",
       recorderSchemaVersion: 1,
       recordedAtEpochMillis: 1724300000000,
@@ -613,7 +614,7 @@ describe("computeKillCombos: recovery-classifier-confirmed hopeless kills", () =
         version: 5,
         familyVersion: 0,
         gameFamily: "smash64",
-        goodName: "Super Smash Bros. (U) (V1.0) [!]",
+        goodName: GoodName.SuperSmashBros_U,
         clientName: "",
         recorderSchemaVersion: 1,
         recordedAtEpochMillis: 1724300000000,

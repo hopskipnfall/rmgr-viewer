@@ -159,7 +159,13 @@ export function getFoxFlightAngle(
   port?: PortIndex,
   post?: { positionX: number; positionY: number; facingDirection: 1 | -1 },
 ): number | null {
-  if (!replay || frameIndex === undefined || port === undefined || !post) {
+  if (
+    !replay ||
+    frameIndex === undefined ||
+    frameIndex < 0 ||
+    port === undefined ||
+    !post
+  ) {
     return null;
   }
 

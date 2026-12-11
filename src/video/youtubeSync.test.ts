@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   parseYouTubeTimestamp,
   parseYouTubeUrl,
   frameToVideoTime,
   videoTimeToFrame,
+  isReplayBeforeVideoStart,
   formatVideoTime,
   loadVideoLink,
   saveVideoLink,
@@ -754,5 +755,233 @@ describe("unlinkVideoFromSession", () => {
   it("is a no-op for a source game with no link at all", () => {
     const result = unlinkVideoFromSession("nonexistent-game", []);
     expect(result.updatedCount).toBe(0);
+  });
+});
+
+describe("countdown frame support in YouTube sync", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("maps negative countdown frames cleanly in frameToVideoTime, videoTimeToFrame, and isReplayBeforeVideoStart", () => {
+    // Normal case: video starts before GO (offsetSeconds = 10s), countdown = -180..-1
+    expect(frameToVideoTime(-180, 10)).toBe(7);
+    expect(frameToVideoTime(-90, 10)).toBe(8.5);
+    expect(isReplayBeforeVideoStart(-180, 10)).toBe(false);
+
+    expect(videoTimeToFrame(7, 10, -180)).toBe(-180);
+    expect(videoTimeToFrame(8.5, 10, -180)).toBe(-90);
+    // Clamps to minFrame when video time is earlier than countdown start
+    expect(videoTimeToFrame(2, 10, -180)).toBe(-180);
+    // Default minFrame = 0 preserves v3 behavior
+    expect(videoTimeToFrame(7, 10)).toBe(0);
+
+    // Pre-video case: video starts at GO (offsetSeconds = 0s), countdown = -180..-1
+    expect(frameToVideoTime(-180, 0)).toBe(0);
+    expect(isReplayBeforeVideoStart(-180, 0)).toBe(true);
+    expect(isReplayBeforeVideoStart(0, 0)).toBe(false);
+    expect(videoTimeToFrame(0, 0, -180)).toBe(0);
+  });
+
+  function setupMockYouTubePlayer(initialTime: number) {
+    let playerTime = initialTime;
+    let playerState = 2; // PAUSED
+    let onReadyCb: (() => void) | undefined;
+    let onStateChangeCb: ((e: { data: number }) => void) | undefined;
+
+    const mockPlayer = {
+      playVideo: vi.fn(() => {
+        playerState = 1;
+      }),
+      pauseVideo: vi.fn(() => {
+        playerState = 2;
+      }),
+      seekTo: vi.fn((seconds: number) => {
+        playerTime = seconds;
+      }),
+      getCurrentTime: vi.fn(() => playerTime),
+      getPlayerState: vi.fn(() => playerState),
+      setPlaybackRate: vi.fn(),
+      destroy: vi.fn(),
+    };
+
+    const YT = {
+      PlayerState: {
+        UNSTARTED: -1,
+        ENDED: 0,
+        PLAYING: 1,
+        PAUSED: 2,
+        BUFFERING: 3,
+        CUED: 5,
+      },
+      Player: vi.fn(
+        (
+          _elId: string,
+          opts: {
+            events?: {
+              onReady?: () => void;
+              onStateChange?: (e: { data: number }) => void;
+            };
+          },
+        ) => {
+          onReadyCb = opts.events?.onReady;
+          onStateChangeCb = opts.events?.onStateChange;
+          return mockPlayer;
+        },
+      ),
+    };
+
+    const container = { innerHTML: "" } as unknown as HTMLElement;
+    vi.stubGlobal("document", {
+      getElementById: (id: string) =>
+        id === "yt-countdown-test" ? container : null,
+      getElementsByTagName: () => [],
+    });
+    vi.stubGlobal("window", {
+      YT,
+      location: { protocol: "https:", origin: "https://example.com" },
+      setInterval: globalThis.setInterval.bind(globalThis),
+      clearInterval: globalThis.clearInterval.bind(globalThis),
+    });
+
+    return {
+      mockPlayer,
+      setPlayerTime: (t: number) => {
+        playerTime = t;
+      },
+      setPlayerState: (s: number) => {
+        playerState = s;
+      },
+      triggerReady: () => onReadyCb?.(),
+      triggerStateChange: (s: number) => {
+        playerState = s;
+        onStateChangeCb?.({ data: s });
+      },
+    };
+  }
+
+  it("preserves negative countdown frames during PLAYING, sync loop, and paused video scrubbing when video covers countdown", () => {
+    vi.useFakeTimers();
+    const env = setupMockYouTubePlayer(7);
+    let currentFrame = -180;
+    const seekRequests: number[] = [];
+    const playRequests: boolean[] = [];
+
+    const controller = new YouTubeSyncController(
+      "yt-countdown-test",
+      () => currentFrame,
+      (frame) => {
+        seekRequests.push(frame);
+        currentFrame = frame;
+      },
+      (playing) => playRequests.push(playing),
+      () => {},
+      () => {},
+      () => -180,
+    );
+
+    controller.setLinkData(
+      {
+        videoId: "dQw4w9WgXcQ",
+        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        offsetSeconds: 10, // GO = 10s, countdown -180 = 7s
+        viewMode: "video-pip",
+      },
+      false,
+    );
+    env.triggerReady();
+    vi.advanceTimersByTime(350);
+
+    // Pressing play on YouTube at 7.0s (frame -180) must NOT snap replay to 0
+    env.setPlayerTime(7.0);
+    env.triggerStateChange(1); // PLAYING
+    expect(seekRequests).toEqual([]);
+    expect(playRequests).toEqual([true]);
+    vi.advanceTimersByTime(350);
+
+    // Sync loop at 7.1s (frame -174) keeps countdown smoothly without snapping to 0
+    env.setPlayerTime(7.1);
+    vi.advanceTimersByTime(200);
+    expect(seekRequests).toEqual([]);
+
+    // Pausing and scrubbing video to 8.5s seeks replay into countdown frame -90
+    env.setPlayerTime(7.1);
+    env.triggerStateChange(2); // PAUSED
+    vi.advanceTimersByTime(350);
+    seekRequests.length = 0;
+
+    env.setPlayerTime(8.5);
+    vi.advanceTimersByTime(200);
+    expect(seekRequests).toEqual([-90]);
+
+    controller.destroy();
+  });
+
+  it("holds video at 0.0s instead of snapping replay to GO when countdown precedes video start", () => {
+    vi.useFakeTimers();
+    const env = setupMockYouTubePlayer(0);
+    let currentFrame = -180;
+    const seekRequests: number[] = [];
+    const playRequests: boolean[] = [];
+
+    const controller = new YouTubeSyncController(
+      "yt-countdown-test",
+      () => currentFrame,
+      (frame) => {
+        seekRequests.push(frame);
+        currentFrame = frame;
+      },
+      (playing) => playRequests.push(playing),
+      () => {},
+      () => {},
+      () => -180,
+    );
+
+    controller.setLinkData(
+      {
+        videoId: "dQw4w9WgXcQ",
+        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        offsetSeconds: 0, // Video begins at GO; countdown -180..-1 is before 0.0s
+        viewMode: "video-pip",
+      },
+      false,
+    );
+    env.triggerReady();
+    vi.advanceTimersByTime(350);
+    env.mockPlayer.playVideo.mockClear();
+    env.mockPlayer.pauseVideo.mockClear();
+
+    // Starting replay playback at -180 holds video paused at 0.0s
+    controller.onReplayFrameChange(-180, true, "jump");
+    expect(env.mockPlayer.seekTo).toHaveBeenLastCalledWith(0, true);
+    expect(env.mockPlayer.pauseVideo).toHaveBeenCalledTimes(1);
+    expect(env.mockPlayer.playVideo).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(350);
+
+    // Even if YT fires PLAYING at 0.0s or sync loop ticks while replay is at -120,
+    // replay must NOT be snapped forward to 0
+    currentFrame = -120;
+    env.setPlayerTime(0);
+    env.triggerStateChange(1); // PLAYING
+    expect(seekRequests).toEqual([]);
+    expect(playRequests).toEqual([true]);
+    vi.advanceTimersByTime(400);
+    expect(seekRequests).toEqual([]);
+
+    // A slow YouTube PAUSED echo arriving AFTER the 300ms isSyncingFromReplay
+    // window must NOT stop countdown playback or clear the pre-start hold
+    currentFrame = -90;
+    env.setPlayerTime(0);
+    env.triggerStateChange(2); // delayed PAUSED echo at 0.0s
+    expect(playRequests).toEqual([true]);
+    expect(seekRequests).toEqual([]);
+
+    // Once replay ticks to frame 0 (GO = 0.0s), held video still starts playing
+    currentFrame = 0;
+    controller.onReplayFrameChange(0, true, "tick");
+    expect(env.mockPlayer.playVideo).toHaveBeenCalledTimes(1);
+
+    controller.destroy();
   });
 });

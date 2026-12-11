@@ -559,6 +559,14 @@ export interface Translations {
   replayInfoRegionLabel: string;
   replayInfoRegionJapanese: string;
   replayInfoRegionStandard: string;
+  countdownBadge: (elapsed: string) => string;
+  pauseBadge: (who: string, secondsStr: string, frames: number) => string;
+  scrubberPauseTooltip: (
+    who: string,
+    secondsStr: string,
+    frames: number,
+    afterFrame: number,
+  ) => string;
   finalStocksDetail: (stocks: number) => string;
   gameResultWin: (winnerStocks: number) => string;
   gameResultLoss: (winnerStocks: number) => string;
@@ -1291,6 +1299,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     replayInfoRegionLabel: "Region",
     replayInfoRegionJapanese: "🇯🇵 Japanese",
     replayInfoRegionStandard: "Standard/NA",
+    countdownBadge: (elapsed) => `COUNTDOWN · ${elapsed}`,
+    pauseBadge: (who, secondsStr, frames) =>
+      `⏸ Pause · ${who} · ${secondsStr}s (${frames}F)`,
+    scrubberPauseTooltip: (who, secondsStr, frames, afterFrame) =>
+      `⏸ ${who} paused · ${secondsStr}s (${frames}F) @ F${afterFrame}`,
     finalStocksDetail: (stocks) => `Stocks Remaining: ${stocks}`,
     gameResultWin: (stocks) => `W · ${stocks} left`,
     gameResultLoss: (stocks) => `L · ${stocks} left`,
@@ -2015,6 +2028,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     replayInfoRegionLabel: "リージョン",
     replayInfoRegionJapanese: "🇯🇵 日本版",
     replayInfoRegionStandard: "標準/北米版",
+    countdownBadge: (elapsed) => `カウントダウン · ${elapsed}`,
+    pauseBadge: (who, secondsStr, frames) =>
+      `⏸ ポーズ · ${who} · ${secondsStr}秒 (${frames}F)`,
+    scrubberPauseTooltip: (who, secondsStr, frames, afterFrame) =>
+      `⏸ ${who} ポーズ · ${secondsStr}秒 (${frames}F) @ F${afterFrame}`,
     finalStocksDetail: (stocks) => `残ストック: ${stocks}`,
     gameResultWin: (stocks) => `勝 · 残${stocks}`,
     gameResultLoss: (stocks) => `敗 · 残${stocks}`,

@@ -1,3 +1,4 @@
+import { GoodName } from "@hopskipnfall/rmgr";
 import { describe, it, expect } from "vitest";
 import type { Frame, PortIndex, Replay } from "@hopskipnfall/rmgr";
 import { collectHeatmapPoints } from "./neutralHeatmap.js";
@@ -22,7 +23,7 @@ function makeMockReplay(frames: Frame[], seated: PortIndex[] = [0, 1]): Replay {
       version: 5,
       familyVersion: 0,
       gameFamily: "smash64",
-      goodName: "Super Smash Bros. (U) (V1.0) [!]",
+      goodName: GoodName.SuperSmashBros_U,
       clientName: "",
       recorderSchemaVersion: 1,
       recordedAtEpochMillis: 1724300000000,

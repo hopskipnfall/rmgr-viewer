@@ -187,6 +187,18 @@ export function parseYouTubeUrl(input: string): ParsedYouTubeUrl | null {
 }
 
 /**
+ * Returns true when `frameIndex` (e.g. a pre-GO countdown frame) falls before
+ * the start of the linked YouTube video (`offsetSeconds + frameIndex / 60 < 0`),
+ * meaning the video cannot seek any earlier than `0.0s`.
+ */
+export function isReplayBeforeVideoStart(
+  frameIndex: number,
+  offsetSeconds: number,
+): boolean {
+  return offsetSeconds + frameIndex / 60 < 0;
+}
+
+/**
  * Converts a replay frame index to corresponding YouTube video time in seconds.
  */
 export function frameToVideoTime(
@@ -197,13 +209,16 @@ export function frameToVideoTime(
 }
 
 /**
- * Converts a YouTube video time in seconds to the corresponding replay frame index.
+ * Converts a YouTube video time in seconds to the corresponding replay frame index,
+ * clamped below at `minFrame` (default `0`, or `-countdownCount` when a replay has
+ * pre-GO countdown frames).
  */
 export function videoTimeToFrame(
   videoTime: number,
   offsetSeconds: number,
+  minFrame = 0,
 ): number {
-  return Math.max(0, Math.round((videoTime - offsetSeconds) * 60));
+  return Math.max(minFrame, Math.round((videoTime - offsetSeconds) * 60));
 }
 
 /**
@@ -638,9 +653,22 @@ export class YouTubeSyncController {
   private currentReplayId: string | null = null;
   private linkData: VideoLinkData | null = null;
   private isSyncingFromReplay = false;
+  private syncFromReplayTimer: ReturnType<typeof setTimeout> | null = null;
   private isSyncingFromVideo = false;
+  private videoHeldBeforeStart = false;
   private syncIntervalHandle: number | null = null;
   private lastPolledVideoTime = -1;
+
+  private beginSyncFromReplay(durationMs = 300): void {
+    this.isSyncingFromReplay = true;
+    if (this.syncFromReplayTimer !== null) {
+      clearTimeout(this.syncFromReplayTimer);
+    }
+    this.syncFromReplayTimer = setTimeout(() => {
+      this.syncFromReplayTimer = null;
+      this.isSyncingFromReplay = false;
+    }, durationMs);
+  }
 
   constructor(
     private readonly containerId: string,
@@ -649,6 +677,7 @@ export class YouTubeSyncController {
     private readonly onPlayStateChangeRequest: (playing: boolean) => void,
     private readonly onViewModeChange: (mode: VideoViewMode) => void,
     private readonly onLinkDataChange: (data: VideoLinkData | null) => void,
+    private readonly getMinReplayFrame: () => number = () => 0,
   ) {
     this.ensureYouTubeApiLoaded();
   }
@@ -849,25 +878,38 @@ export class YouTubeSyncController {
       frameIndex,
       this.linkData.offsetSeconds,
     );
+    const beforeVideoStart = isReplayBeforeVideoStart(
+      frameIndex,
+      this.linkData.offsetSeconds,
+    );
 
     if (reason === "jump") {
       // No "canvas-muted" branch needed here - createOrUpdatePlayer() never
       // creates a player at all in that mode (see its own doc comment), so
       // this.player is only ever non-null when a video-involved mode owns it.
-      this.isSyncingFromReplay = true;
+      this.beginSyncFromReplay();
       try {
         this.player.seekTo(targetTime, true);
-        if (playing) {
+        if (playing && !beforeVideoStart) {
+          this.videoHeldBeforeStart = false;
           this.player.playVideo();
         } else {
+          this.videoHeldBeforeStart = playing && beforeVideoStart;
           this.player.pauseVideo();
         }
       } catch {
         // Player not ready
       }
-      setTimeout(() => {
-        this.isSyncingFromReplay = false;
-      }, 300);
+    } else if (this.videoHeldBeforeStart && playing && !beforeVideoStart) {
+      // Replay finished counting down to the video's 0.0s mark; start the video now.
+      this.videoHeldBeforeStart = false;
+      this.beginSyncFromReplay();
+      try {
+        this.player.seekTo(targetTime, true);
+        this.player.playVideo();
+      } catch {
+        // Player not ready
+      }
     }
   }
 
@@ -892,9 +934,14 @@ export class YouTubeSyncController {
     // No "canvas-muted" branch needed here - createOrUpdatePlayer() never
     // creates a player at all in that mode (see its own doc comment), so
     // this.player is only ever non-null when a video-involved mode owns it.
-    this.isSyncingFromReplay = true;
+    this.beginSyncFromReplay();
     try {
-      if (playing) {
+      const beforeVideoStart = isReplayBeforeVideoStart(
+        currentFrame,
+        this.linkData.offsetSeconds,
+      );
+      if (playing && !beforeVideoStart) {
+        this.videoHeldBeforeStart = false;
         const targetTime = frameToVideoTime(
           currentFrame,
           this.linkData.offsetSeconds,
@@ -905,14 +952,15 @@ export class YouTubeSyncController {
         }
         this.player.playVideo();
       } else {
+        this.videoHeldBeforeStart = playing && beforeVideoStart;
+        if (beforeVideoStart) {
+          this.player.seekTo(0, true);
+        }
         this.player.pauseVideo();
       }
     } catch {
       // Ignore
     }
-    setTimeout(() => {
-      this.isSyncingFromReplay = false;
-    }, 300);
   }
 
   private seekVideoToFrame(frameIndex: number): void {
@@ -977,7 +1025,15 @@ export class YouTubeSyncController {
         modestbranding: 1,
         rel: 0,
         origin,
-        start: Math.max(0, Math.floor(this.linkData.offsetSeconds)),
+        start: Math.max(
+          0,
+          Math.floor(
+            frameToVideoTime(
+              this.getCurrentReplayFrame(),
+              this.linkData.offsetSeconds,
+            ),
+          ),
+        ),
       },
       events: {
         onReady: () => {
@@ -992,7 +1048,7 @@ export class YouTubeSyncController {
           // yanking a correctly-seeked playlist clip back to frame 0 a
           // moment after it started. Catch up to wherever the replay
           // actually is right now before that can happen.
-          this.isSyncingFromReplay = true;
+          this.beginSyncFromReplay();
           try {
             if (this.linkData) {
               const targetTime = frameToVideoTime(
@@ -1004,9 +1060,6 @@ export class YouTubeSyncController {
           } catch {
             // Player not ready
           }
-          setTimeout(() => {
-            this.isSyncingFromReplay = false;
-          }, 300);
           this.startSyncLoop();
         },
         onStateChange: (event) => {
@@ -1033,13 +1086,29 @@ export class YouTubeSyncController {
       if (this.player && this.linkData && this.isPlayerReady) {
         try {
           const videoTime = this.player.getCurrentTime();
-          const targetFrame = videoTimeToFrame(
-            videoTime,
-            this.linkData.offsetSeconds,
-          );
           const currentFrame = this.getCurrentReplayFrame();
-          if (Math.abs(currentFrame - targetFrame) > 15) {
-            this.onFrameSeekRequest(targetFrame);
+          if (
+            isReplayBeforeVideoStart(
+              currentFrame,
+              this.linkData.offsetSeconds,
+            ) &&
+            videoTime <= 0.05
+          ) {
+            // Replay is in countdown before video 0.0s; hold video at 0.0s
+            // instead of snapping the replay forward to GO.
+            this.videoHeldBeforeStart = true;
+            this.beginSyncFromReplay();
+            this.player.pauseVideo();
+          } else {
+            this.videoHeldBeforeStart = false;
+            const targetFrame = videoTimeToFrame(
+              videoTime,
+              this.linkData.offsetSeconds,
+              this.getMinReplayFrame(),
+            );
+            if (Math.abs(currentFrame - targetFrame) > 15) {
+              this.onFrameSeekRequest(targetFrame);
+            }
           }
         } catch {
           // Ignore
@@ -1053,15 +1122,50 @@ export class YouTubeSyncController {
       state === window.YT.PlayerState.PAUSED ||
       state === window.YT.PlayerState.ENDED
     ) {
+      if (
+        state === window.YT.PlayerState.PAUSED &&
+        this.videoHeldBeforeStart &&
+        this.player &&
+        this.linkData &&
+        this.isPlayerReady
+      ) {
+        try {
+          const videoTime = this.player.getCurrentTime();
+          const currentFrame = this.getCurrentReplayFrame();
+          if (
+            isReplayBeforeVideoStart(
+              currentFrame,
+              this.linkData.offsetSeconds,
+            ) &&
+            videoTime <= 0.05
+          ) {
+            // Delayed PAUSED echo from our own pre-video-start hold: ignore it
+            // so a slow YouTube iframe event never stops countdown playback.
+            return;
+          }
+        } catch {
+          // Ignore
+        }
+      }
       this.isSyncingFromVideo = true;
+      this.videoHeldBeforeStart = false;
       if (this.player && this.linkData && this.isPlayerReady) {
         try {
           const videoTime = this.player.getCurrentTime();
-          const targetFrame = videoTimeToFrame(
-            videoTime,
-            this.linkData.offsetSeconds,
-          );
-          this.onFrameSeekRequest(targetFrame);
+          const currentFrame = this.getCurrentReplayFrame();
+          if (!(
+            isReplayBeforeVideoStart(
+              currentFrame,
+              this.linkData.offsetSeconds,
+            ) && videoTime <= 0.05
+          )) {
+            const targetFrame = videoTimeToFrame(
+              videoTime,
+              this.linkData.offsetSeconds,
+              this.getMinReplayFrame(),
+            );
+            this.onFrameSeekRequest(targetFrame);
+          }
         } catch {
           // Ignore
         }
@@ -1088,9 +1192,22 @@ export class YouTubeSyncController {
         const state = this.player.getPlayerState();
         const videoTime = this.player.getCurrentTime();
         const currentReplayFrame = this.getCurrentReplayFrame();
+        if (
+          isReplayBeforeVideoStart(
+            currentReplayFrame,
+            this.linkData.offsetSeconds,
+          ) &&
+          videoTime <= 0.05
+        ) {
+          // Video is pinned at 0.0s while the replay is still in pre-video
+          // countdown; don't snap the replay forward.
+          this.lastPolledVideoTime = videoTime;
+          return;
+        }
         const expectedReplayFrame = videoTimeToFrame(
           videoTime,
           this.linkData.offsetSeconds,
+          this.getMinReplayFrame(),
         );
         const frameDiff = Math.abs(currentReplayFrame - expectedReplayFrame);
 
@@ -1152,7 +1269,13 @@ export class YouTubeSyncController {
 
   private destroyPlayer(): void {
     this.stopSyncLoop();
+    if (this.syncFromReplayTimer !== null) {
+      clearTimeout(this.syncFromReplayTimer);
+      this.syncFromReplayTimer = null;
+    }
+    this.isSyncingFromReplay = false;
     this.isPlayerReady = false;
+    this.videoHeldBeforeStart = false;
     if (this.player) {
       try {
         this.player.destroy();
