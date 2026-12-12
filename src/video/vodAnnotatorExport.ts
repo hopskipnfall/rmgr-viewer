@@ -10,7 +10,7 @@
  */
 import type { NeutralHitEvent } from "../neutralHits.js";
 import type { MatchNote } from "../notes.js";
-import { frameToVideoTime } from "./youtubeSync.js";
+import { frameToVideoTime, type VideoPauseSpan } from "./youtubeSync.js";
 
 export const VOD_ANNOTATOR_BASE_URL =
   "https://hopskipnfall.github.io/vod-annotator/editor";
@@ -26,6 +26,8 @@ export interface VodMemo {
 export interface VodExportInput {
   videoId: string;
   offsetSeconds: number;
+  /** In-game pauses, so timestamps after a pause land where the video shows them. */
+  pauses?: readonly VideoPauseSpan[];
   perspectivePort: number;
   events: readonly NeutralHitEvent[];
   notes: readonly MatchNote[];
@@ -40,7 +42,7 @@ function roundTenth(seconds: number): number {
 /** Wins/losses from `perspectivePort` plus every note, sorted by video time. Events not involving the perspective port are skipped. */
 export function buildVodMemos(input: VodExportInput): VodMemo[] {
   const at = (frameIndex: number) =>
-    roundTenth(frameToVideoTime(frameIndex, input.offsetSeconds));
+    roundTenth(frameToVideoTime(frameIndex, input.offsetSeconds, input.pauses));
   const memos: VodMemo[] = [];
   for (const e of input.events) {
     const isWin = e.attackerPort === input.perspectivePort;

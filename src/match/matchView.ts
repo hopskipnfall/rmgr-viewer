@@ -1226,6 +1226,7 @@ export class MatchViewController {
         this.updateVideoSyncUI(data);
       },
       () => this.playback?.minIndex ?? 0,
+      () => this.pauseMarkers,
     );
 
     this.stageRenderer = new StageRenderer(this.stageCanvas);
@@ -4150,6 +4151,7 @@ export class MatchViewController {
     const memos = buildVodMemos({
       videoId,
       offsetSeconds,
+      pauses: this.pauseMarkers,
       perspectivePort: this.perspectivePort,
       events: this.neutralHitEvents,
       notes: this.matchNotes,
