@@ -7033,6 +7033,15 @@
       .stat-combo-hits.in-combo {
         color: #ff9f43;
       }
+      .input-note {
+        margin-top: 4px;
+        font-size: 10px;
+        color: #ff9f43;
+      }
+      .camera-mode-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
       canvas.controller-pad {
         display: block;
         border-radius: 6px;
@@ -8474,6 +8483,24 @@
               </div>
               <div id="ledgeTrapList" class="situation-list"></div>
             </section>
+            <div id="inputViewRow" class="camera-mode-row" role="radiogroup">
+              <button
+                id="inputViewRawBtn"
+                class="camera-mode-btn active"
+                type="button"
+                aria-pressed="true"
+              >
+                Raw input
+              </button>
+              <button
+                id="inputViewAppliedBtn"
+                class="camera-mode-btn"
+                type="button"
+                aria-pressed="false"
+              >
+                Game-applied input
+              </button>
+            </div>
             <div id="players"></div>
             <section id="diWidget" class="situation-widget" hidden>
               <div class="situation-widget-header">

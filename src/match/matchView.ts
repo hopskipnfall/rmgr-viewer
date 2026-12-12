@@ -8,6 +8,13 @@ import {
 } from "@hopskipnfall/rmgr";
 import { Camera, type CameraTrackingMode } from "../camera.js";
 import { ControllerPad } from "../controllerPad.js";
+import {
+  getStoredInputViewMode,
+  rawCoverage,
+  selectDisplayedInput,
+  storeInputViewMode,
+  type InputViewMode,
+} from "../inputView.js";
 import { PlaybackController, type FrameChangeReason } from "../playback.js";
 import {
   extractPauseMarkers,
@@ -161,6 +168,7 @@ interface PlayerPanel {
   port: PortIndex;
   pad: ControllerPad;
   panelEl: HTMLElement;
+  noteEl: HTMLElement;
 }
 
 function escapeHtml(s: string): string {
@@ -337,6 +345,9 @@ export class MatchViewController {
   private cameraPanelBodyEl: HTMLElement;
   private cameraModeDefaultBtn: HTMLButtonElement;
   private cameraModeOriginalBtn: HTMLButtonElement;
+  private inputViewRawBtn: HTMLButtonElement;
+  private inputViewAppliedBtn: HTMLButtonElement;
+  private inputViewMode: InputViewMode = getStoredInputViewMode();
   private cameraLockBtn: HTMLButtonElement;
   private cameraControls: HTMLElement;
   private cameraZoomOutBtn: HTMLButtonElement;
@@ -857,6 +868,19 @@ export class MatchViewController {
     this.cameraModeOriginalBtn = document.getElementById(
       "cameraModeOriginalBtn",
     ) as HTMLButtonElement;
+    this.inputViewRawBtn = document.getElementById(
+      "inputViewRawBtn",
+    ) as HTMLButtonElement;
+    this.inputViewAppliedBtn = document.getElementById(
+      "inputViewAppliedBtn",
+    ) as HTMLButtonElement;
+    this.inputViewRawBtn.addEventListener("click", () => {
+      this.setInputViewMode("raw");
+    });
+    this.inputViewAppliedBtn.addEventListener("click", () => {
+      this.setInputViewMode("applied");
+    });
+    this.applyInputViewMode();
     this.cameraLockBtn = document.getElementById(
       "cameraLockBtn",
     ) as HTMLButtonElement;
@@ -2039,6 +2063,9 @@ export class MatchViewController {
       this.cameraModeOriginalBtn.textContent = tr.cameraModeOriginalBtn;
       this.cameraModeOriginalBtn.title = tr.cameraModeOriginalTitle;
     }
+    this.inputViewRawBtn.textContent = tr.inputViewRawBtn;
+    this.inputViewAppliedBtn.textContent = tr.inputViewAppliedBtn;
+    this.updateInputViewTitles();
     if (this.cameraLockBtn && this.camera) this.updateCameraLockUI();
     if (this.cameraZoomOutBtn)
       this.cameraZoomOutBtn.title = tr.cameraZoomOutTitle;
@@ -2402,6 +2429,65 @@ export class MatchViewController {
     this.syncCameraZoomSlider();
   }
 
+  /** Syncs the input-view buttons with the current mode (no persistence, no rerender). */
+  private applyInputViewMode(): void {
+    const mode = this.inputViewMode;
+    this.inputViewRawBtn.classList.toggle("active", mode === "raw");
+    this.inputViewRawBtn.setAttribute("aria-pressed", String(mode === "raw"));
+    this.inputViewAppliedBtn.classList.toggle("active", mode === "applied");
+    this.inputViewAppliedBtn.setAttribute(
+      "aria-pressed",
+      String(mode === "applied"),
+    );
+  }
+
+  /** Switches the pad display between raw and game-applied input and remembers the choice. */
+  private setInputViewMode(mode: InputViewMode): void {
+    this.inputViewMode = mode;
+    this.applyInputViewMode();
+    storeInputViewMode(mode);
+    this.rerenderCurrentFrame();
+  }
+
+  /** Help tooltips, and disabling the toggle when the replay has no raw input at all. */
+  private updateInputViewTitles(): void {
+    const tr = t();
+    const noRaw =
+      this.currentReplay !== null && rawCoverage(this.currentReplay) === "none";
+    this.inputViewRawBtn.disabled = noRaw;
+    this.inputViewAppliedBtn.disabled = noRaw;
+    const title = noRaw ? tr.inputViewNoRawTitle : tr.inputViewHelp;
+    this.inputViewRawBtn.title = title;
+    this.inputViewAppliedBtn.title = title;
+  }
+
+  private renderPanelPad(panel: PlayerPanel, frame: Frame | undefined): void {
+    const replay = this.currentReplay;
+    const recorded = frame?.ports[panel.port]?.input;
+    if (!replay) {
+      panel.pad.render(recorded);
+      return;
+    }
+    const shown = selectDisplayedInput(replay, recorded, this.inputViewMode);
+    panel.pad.render(shown.input);
+    const tr = t();
+    let text = "";
+    let title = "";
+    if (shown.note === "processed-source") {
+      text = tr.inputNoteProcessed;
+      title = tr.inputNoteProcessedTitle;
+    } else if (shown.note === "applied-unavailable") {
+      text = tr.inputNoteUnavailable;
+      title = tr.inputNoteUnavailableTitle;
+    } else if (shown.cpuPadOnly) {
+      text = tr.inputNoteCpu;
+      title = tr.inputNoteCpuTitle;
+    }
+    panel.noteEl.textContent = text;
+    panel.noteEl.title = title;
+    panel.noteEl.hidden = text === "";
+  }
+
   private updatePlayerPanelColors(): void {
     for (const panel of this.panels) {
       panel.panelEl.style.setProperty(
@@ -2426,6 +2512,7 @@ export class MatchViewController {
       panel.innerHTML = `
         <div class="player-name">${escapeHtml(name)} <span class="character">— ${escapeHtml(characterName(characterId))} (${escapeHtml(PORT_LABELS[port])})</span></div>
         <canvas class="controller-pad" width="140" height="84"></canvas>
+        <div class="input-note" hidden></div>
       `;
       this.playersEl.appendChild(panel);
 
@@ -2436,8 +2523,10 @@ export class MatchViewController {
         port,
         pad: new ControllerPad(padCanvas),
         panelEl: panel,
+        noteEl: panel.querySelector(".input-note") as HTMLElement,
       };
     });
+    this.updateInputViewTitles();
   }
 
   /**
@@ -2531,8 +2620,7 @@ export class MatchViewController {
     }
 
     for (const panel of this.panels) {
-      const portData = frame?.ports[panel.port];
-      panel.pad.render(portData?.input);
+      this.renderPanelPad(panel, frame);
     }
   }
 
