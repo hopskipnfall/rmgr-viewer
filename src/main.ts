@@ -79,11 +79,11 @@ import { SessionViewController } from "./session/sessionView.js";
 import {
   hasVideoLink,
   loadVideoLink,
-  migrateVideoLink,
   propagateVideoLinkToSession,
   saveVideoLink,
   type VideoLinkData,
 } from "./video/youtubeSync.js";
+import { migrateUserDataIds } from "./data/idMigration.js";
 import { loadMatchNotes, saveMatchNotes, type MatchNote } from "./notes.js";
 import { loadSessionComment, saveSessionComment } from "./sessionComments.js";
 import {
@@ -548,9 +548,7 @@ async function handleImport(files: ReplayFileSource[]): Promise<{
           }
         },
       );
-      for (const { id, legacyId } of result.newIds) {
-        migrateVideoLink(legacyId, id);
-      }
+      migrateUserDataIds(result.newIds);
       staleEntries = result.staleEntries;
       staleMissingFromImport = staleEntries.length > 0;
       summaries = result.summaries;

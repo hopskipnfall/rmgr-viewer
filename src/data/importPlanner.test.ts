@@ -111,6 +111,13 @@ describe("pickPreferred", () => {
     expect(pickPreferred(newer, v(5, 1))).toBe(newer);
   });
 
+  it("breaks a format/schema tie by the newer lastModified (edited copy wins)", () => {
+    const original = { ...v(7, 1), meta: { lastModified: 100 } };
+    const edited = { ...v(7, 1), meta: { lastModified: 200 } };
+    expect(pickPreferred(original, edited)).toBe(edited);
+    expect(pickPreferred(edited, original)).toBe(edited);
+  });
+
   it("keeps the first on a tie", () => {
     const first = v(5, 1);
     expect(pickPreferred(first, v(5, 1))).toBe(first);

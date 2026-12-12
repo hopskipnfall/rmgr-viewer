@@ -258,7 +258,13 @@ export class ProjectSync {
       // Overrides are keyed by id; project files written before fileVersion 2 used the content
       // hash. Look up both, and re-key a legacy hit by id so it survives the next edit.
       let port = this.perspectives[entry.id];
-      if (port === undefined) {
+      if (port !== undefined) {
+        // Drop a leftover legacy hash key for an entry already keyed by id.
+        if (entry.contentHash in this.perspectives) {
+          delete this.perspectives[entry.contentHash];
+          rekeyed = true;
+        }
+      } else {
         port = this.perspectives[entry.contentHash];
         if (port !== undefined) {
           delete this.perspectives[entry.contentHash];

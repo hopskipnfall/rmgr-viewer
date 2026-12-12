@@ -3,10 +3,13 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { IDBFactory } from "fake-indexeddb";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYSIS_VERSION } from "./analysisVersion.js";
 import { DEMO_REPLAY_FILENAMES } from "./demoReplayFiles.js";
 import { fromBrowserFile, type ReplayFileSource } from "./replayFileSource.js";
+import { migrateUserDataIds } from "./idMigration.js";
+import { loadMatchNotes, saveMatchNotes } from "../notes.js";
+import { loadVideoLink, saveVideoLink } from "../video/youtubeSync.js";
 import { rewriteReplay, TEST_FILE_ID } from "./replayFixtures.js";
 import * as importer from "./importer.js";
 import { openLibraryStore, type LibraryStore } from "./libraryStore.js";
@@ -186,7 +189,47 @@ describe("setManualPerspective", () => {
   });
 });
 
+class MemStorage {
+  private m = new Map<string, string>();
+  get length() {
+    return this.m.size;
+  }
+  key(i: number) {
+    return [...this.m.keys()][i] ?? null;
+  }
+  getItem(k: string) {
+    return this.m.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.m.set(k, v);
+  }
+  removeItem(k: string) {
+    this.m.delete(k);
+  }
+  clear() {
+    this.m.clear();
+  }
+}
+
+const note = {
+  id: "n1",
+  frameIndex: 3,
+  text: "keep me",
+  createdAt: 1,
+  updatedAt: 1,
+};
+const link = { videoId: "abc123", offsetSeconds: 0 } as unknown as Parameters<
+  typeof saveVideoLink
+>[1];
+
 describe("v7 files identified by fileId", () => {
+  beforeEach(() => {
+    vi.stubGlobal("localStorage", new MemStorage());
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   const v7 = (
     names?: [string, string, string, string],
     path = "v7.rmgr",
@@ -219,6 +262,8 @@ describe("v7 files identified by fileId", () => {
     const first = await importIntoLibrary(store, [await v7()]);
     const id = first.summaries[0]!.id;
     await setManualPerspective(store, id, 1);
+    saveMatchNotes(id, [note]);
+    saveVideoLink(id, link);
     const before = (await store.getAll())[0]!;
 
     const edited = await v7(
@@ -236,5 +281,44 @@ describe("v7 files identified by fileId", () => {
     expect(all[0]!.manualPerspectivePort).toBe(1);
     expect(again.newIds).toEqual([]);
     expect(again.summaries[0]!.manualPerspectivePort).toBe(1);
+    expect(loadMatchNotes(id)).toHaveLength(1);
+    expect(loadVideoLink(id)?.videoId).toBe("abc123");
+  });
+
+  it("a v6 file re-imported as the v7 version of the same match keeps perspective, note and video link", async () => {
+    const store = await freshStore();
+    const v6Bytes = await rewriteReplay(BYTES[0]!, { fileId: null });
+    const first = await importIntoLibrary(store, [
+      src([v6Bytes as Uint8Array<ArrayBuffer>], "v6.rmgr", { lastModified: 1 }),
+    ]);
+    const oldId = first.summaries[0]!.id;
+    expect(oldId.startsWith("g_")).toBe(true);
+    await setManualPerspective(store, oldId, 0);
+    saveMatchNotes(oldId, [note]);
+    saveVideoLink(oldId, link);
+
+    const second = await importIntoLibrary(store, [await v7()]);
+    migrateUserDataIds(second.newIds);
+
+    const newId = `f_${TEST_FILE_ID}`;
+    expect(second.newIds).toEqual([
+      expect.objectContaining({ id: newId, previousId: oldId }),
+    ]);
+    const all = await store.getAll();
+    expect(all.map((e) => e.id)).toEqual([newId]);
+    expect(all[0]!.manualPerspectivePort).toBe(0);
+    expect(loadMatchNotes(newId)).toHaveLength(1);
+    expect(loadMatchNotes(oldId)).toEqual([]);
+    expect(loadVideoLink(newId)?.videoId).toBe("abc123");
+    expect(loadVideoLink(oldId)).toBeNull();
+  });
+
+  it("two same-fileId copies in one import keep the more recently modified one", async () => {
+    const store = await freshStore();
+    const original = await v7(undefined, "original.rmgr", 1000);
+    const edited = await v7(["Fixed", "Names", "", ""], "edited.rmgr", 2000);
+    const result = await importIntoLibrary(store, [edited, original]);
+    expect(result.duplicateCount).toBe(1);
+    expect((await store.getAll())[0]!.sourcePath).toBe("edited.rmgr");
   });
 });

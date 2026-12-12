@@ -6,6 +6,7 @@ import {
 } from "./analysisVersion.js";
 import {
   deserializeGameSummary,
+  gameIdFor,
   legacyGameId,
   serializeGameSummary,
   type GameSummary,
@@ -78,8 +79,12 @@ export interface PersistImportResult {
   errors: ImportError[];
   /** Extra files dropped because another file in this import was the same game. */
   duplicateCount: number;
-  /** Games added for the first time, with their old filename-based id for migrating video links. */
-  newIds: { id: string; legacyId: string }[];
+  /**
+   * Games added for the first time, with their old filename-based id for migrating video links.
+   * `previousId` is set when a v7 file replaced the entry of the same match recorded as v6 (the
+   * timestamp id): its notes and video link move to `id`, and the old entry is deleted.
+   */
+  newIds: { id: string; legacyId: string; previousId?: string }[];
 }
 
 function legacyIdFor(game: ImportedGame): string {
@@ -164,7 +169,8 @@ export async function importIntoLibrary(
 
   // 3. Decide and write each parsed game.
   const writes: StoredGame[] = [];
-  const newIds: { id: string; legacyId: string }[] = [];
+  const newIds: PersistImportResult["newIds"] = [];
+  const supersededIds: string[] = [];
   for (const [id, game] of preferred) {
     if (attachedIds.has(id)) {
       duplicateCount++; // same game already attached via the fast path
@@ -172,22 +178,42 @@ export async function importIntoLibrary(
     }
     const current = byId.get(id);
     const decision = decideEntry(current, game);
-    const perspective = current?.manualPerspectivePort ?? null;
+    // A v6 file re-saved as v7 gets a new `f_` id; carry the old timestamp-id entry over.
+    let previous: StoredGame | undefined;
+    if (decision === "add" && id.startsWith("f_")) {
+      const oldId = gameIdFor(
+        game.summary.recordedAt.getTime(),
+        game.summary.frameCount,
+      );
+      if (!preferred.has(oldId) && !attachedIds.has(oldId)) {
+        previous = byId.get(oldId);
+      }
+    }
+    const perspective =
+      current?.manualPerspectivePort ?? previous?.manualPerspectivePort ?? null;
     if (decision === "touch") {
       writes.push({ ...current!, ...game.meta });
     } else {
       writes.push(entryFromImport(game, perspective));
-      if (decision === "add") newIds.push({ id, legacyId: legacyIdFor(game) });
+      if (decision === "add") {
+        newIds.push({
+          id,
+          legacyId: legacyIdFor(game),
+          ...(previous ? { previousId: previous.id } : {}),
+        });
+        if (previous) supersededIds.push(previous.id);
+      }
     }
     if (perspective !== null) game.summary.manualPerspectivePort = perspective;
     summaries.push(game.summary);
     attachedIds.add(id);
   }
   await store.putMany(writes);
+  for (const oldId of supersededIds) await store.delete(oldId);
 
   const writtenIds = new Set(writes.map((w) => w.id));
   const staleEntries = existing.filter(
-    (e) => isStale(e) && !writtenIds.has(e.id),
+    (e) => isStale(e) && !writtenIds.has(e.id) && !supersededIds.includes(e.id),
   );
 
   // The game set a cached search ran over just changed.

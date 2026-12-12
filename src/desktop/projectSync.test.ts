@@ -318,6 +318,34 @@ describe("project sync", () => {
     expect(await sync.applyPerspectives()).toEqual([{ id: "f_abc", port: 0 }]);
   });
 
+  it("drops a leftover content-hash key once the entry is keyed by id", async () => {
+    const text = JSON.parse(
+      await serializeProjectFile(
+        buildProjectFile(
+          [],
+          { displayName: "", aliases: new Set() },
+          {},
+          {},
+          {},
+          {},
+          {
+            f_abc: 1,
+            hashX: 1,
+          },
+        ),
+      ).text(),
+    );
+    fs.files.set(pathA, enc(JSON.stringify(text)));
+    const store = await make(true);
+    await sync.attach(A);
+    await store!.putMany([game("f_abc", "hashX", 1)]);
+    await sync.applyPerspectives();
+    await sync.flush();
+    expect(
+      parseProjectFile(dec(fs.files.get(pathA)!)).perspectiveOverrides,
+    ).toEqual({ f_abc: 1 });
+  });
+
   it("setPerspective keys by id, dropping any legacy hash key", async () => {
     const store = await make(true);
     await sync.attach(A);
