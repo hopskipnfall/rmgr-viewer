@@ -1,11 +1,18 @@
 import { ANALYSIS_VERSION } from "../data/analysisVersion.js";
 import type { PlaylistClip } from "../playlist.js";
 import type { SearchRouteCriteria } from "../router.js";
+import type { VideoPauseSpan } from "../video/youtubeSync.js";
 
 /** What one completed search produced. */
 export interface CachedSearch {
   readonly results: PlaylistClip[];
   readonly unloadedCount: number;
+  /**
+   * In-game pauses of each searched game that has any, captured while the
+   * replay was already loaded for the search, so clip export can map frames
+   * to video time without re-reading replays.
+   */
+  readonly pausesByGame: ReadonlyMap<string, readonly VideoPauseSpan[]>;
 }
 
 /**

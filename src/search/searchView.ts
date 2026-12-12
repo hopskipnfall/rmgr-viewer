@@ -9,13 +9,14 @@ import {
   computeEdgeGuardClips,
   type PlaylistClip,
 } from "../playlist.js";
+import { extractPauseMarkers } from "../playbackTimeline.js";
 import type { LoadedReplay } from "../replaySource.js";
 import { navigateToSearch, type SearchRouteCriteria } from "../router.js";
 import { openStartingAreaModal } from "./startingAreaModal.js";
 import { clipVideoRanges } from "./ffmpegClips.js";
 import { searchCache, searchCacheKey } from "./searchCache.js";
 import { openFfmpegModal } from "./ffmpegModal.js";
-import { loadVideoLink } from "../video/youtubeSync.js";
+import { loadVideoLink, type VideoPauseSpan } from "../video/youtubeSync.js";
 
 const JUMP_COUNT_OPTIONS = [1, 2, 3, 4, 5];
 /** Combos search: distinct attacks (see countAttacks); one attack is just a single move, so 2 is the floor. */
@@ -71,6 +72,9 @@ export class SearchViewController {
   };
 
   private results: PlaylistClip[] = [];
+  /** In-game pauses of the games behind `results` (only games that paused), for pause-aware clip export. */
+  private pausesByGame: ReadonlyMap<string, readonly VideoPauseSpan[]> =
+    new Map();
   private searching = false;
   /** Games searched so far / to search, for the progress bar. */
   private progress: { done: number; total: number } = { done: 0, total: 0 };
@@ -357,6 +361,7 @@ export class SearchViewController {
         this.results,
         session.videoId,
         loadVideoLink,
+        (gameId) => this.pausesByGame.get(gameId) ?? [],
       );
       if (ranges.length > 0) {
         const videoId = session.videoId;
@@ -435,6 +440,7 @@ export class SearchViewController {
     const cached = searchCache.get(cacheKey);
     if (cached) {
       this.results = [...cached.results];
+      this.pausesByGame = cached.pausesByGame;
       this.unloadedCount = cached.unloadedCount;
       this.searching = false;
       this.renderResultsList();
@@ -442,6 +448,7 @@ export class SearchViewController {
     }
 
     const results: PlaylistClip[] = [];
+    const pausesByGame = new Map<string, readonly VideoPauseSpan[]>();
     this.progress = { done: 0, total: games.length };
     this.renderResultsList();
     for (const summary of games) {
@@ -453,6 +460,10 @@ export class SearchViewController {
       try {
         const loaded = await this.loadReplay(summary);
         if (token !== this.searchToken) return; // a newer search superseded this one
+        const pauses = extractPauseMarkers(loaded.replay).map(
+          ({ frameIndex, durationFrames }) => ({ frameIndex, durationFrames }),
+        );
+        if (pauses.length > 0) pausesByGame.set(summary.id, pauses);
         results.push(
           ...(isCombos
             ? computeComboClips(
@@ -497,8 +508,13 @@ export class SearchViewController {
     }
 
     if (token !== this.searchToken) return; // superseded: don't cache a partial run
-    searchCache.set(cacheKey, { results, unloadedCount: this.unloadedCount });
+    searchCache.set(cacheKey, {
+      results,
+      unloadedCount: this.unloadedCount,
+      pausesByGame,
+    });
     this.results = results;
+    this.pausesByGame = pausesByGame;
     this.searching = false;
     this.renderResultsList();
   }
