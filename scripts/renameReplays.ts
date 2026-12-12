@@ -99,8 +99,8 @@ function renamePlayers(
 }
 
 /**
- * `serializeReplay` in `@hopskipnfall/rmgr` 1.0+ always writes format v6 with
- * the full `smash64` family v1 layout, zero-filling any optional fields absent
+ * `serializeReplay` in `@hopskipnfall/rmgr` always writes the full `smash64`
+ * family v1 layout (format v6, or v7 when given a `fileId`), zero-filling any optional fields absent
  * from legacy v5 schema-1 inputs (`scaleX`, `scaleY`, `characterSpecific`,
  * `shieldHealth`, `specialHitStatus`, `knockbackResist`, and item `scaleX`/
  * `scaleY`). The viewer treats `undefined` as "not recorded, use fallback" and
@@ -185,6 +185,8 @@ async function main(): Promise<void> {
       gameFamily: replay.header.gameFamily,
       goodName: replay.header.goodName,
       clientName: replay.header.clientName,
+      // Keep the file's identity (null keeps a v6 file as v6).
+      fileId: replay.header.fileId,
       recordedAtEpochMillis: shiftedEpochMillis,
       matchStart: { ...replay.matchStart, playerNames: renamedPlayerNames },
       matchSettings: replay.matchSettings,

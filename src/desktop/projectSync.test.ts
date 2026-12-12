@@ -167,7 +167,8 @@ describe("project sync", () => {
     const file = parseProjectFile(dec(fs.files.get(pathA)!));
     expect(file.notes["g1"]).toHaveLength(1);
     expect(file.sessionComments["s1"]).toBe("session note");
-    expect(file.perspectiveOverrides).toEqual({ hash1: 1 });
+    // Keyed by the stable id, not the content hash, so metadata edits keep it.
+    expect(file.perspectiveOverrides).toEqual({ g1: 1 });
     expect(file.games).toEqual([]);
   });
 
@@ -294,7 +295,103 @@ describe("project sync", () => {
     expect(JSON.parse(storage.getItem("rmgr_notes_g1")!)[0].text).toBe("in A");
   });
 
-  it("applies saved perspective overrides to games imported later, by content hash", async () => {
+  it("applies saved perspective overrides to games imported later, by stable id", async () => {
+    const withOverride = serializeProjectFile(
+      buildProjectFile(
+        [],
+        { displayName: "", aliases: new Set() },
+        {},
+        {},
+        {},
+        {},
+        { f_abc: 0 },
+      ),
+    );
+    fs.files.set(pathA, enc(await withOverride.text()));
+    const store = await make(true);
+    await sync.attach(A);
+    await store!.putMany([game("f_abc", "hash-before-edit", null)]);
+    expect(await sync.applyPerspectives()).toEqual([{ id: "f_abc", port: 0 }]);
+
+    // A metadata edit changes the hash but not the id: the override still applies.
+    await store!.putMany([game("f_abc", "hash-after-edit", null)]);
+    expect(await sync.applyPerspectives()).toEqual([{ id: "f_abc", port: 0 }]);
+  });
+
+  it("drops a leftover content-hash key once the entry is keyed by id", async () => {
+    const text = JSON.parse(
+      await serializeProjectFile(
+        buildProjectFile(
+          [],
+          { displayName: "", aliases: new Set() },
+          {},
+          {},
+          {},
+          {},
+          {
+            f_abc: 1,
+            hashX: 1,
+          },
+        ),
+      ).text(),
+    );
+    fs.files.set(pathA, enc(JSON.stringify(text)));
+    const store = await make(true);
+    await sync.attach(A);
+    await store!.putMany([game("f_abc", "hashX", 1)]);
+    await sync.applyPerspectives();
+    await sync.flush();
+    expect(
+      parseProjectFile(dec(fs.files.get(pathA)!)).perspectiveOverrides,
+    ).toEqual({ f_abc: 1 });
+  });
+
+  it("setPerspective keys by id, dropping any legacy hash key", async () => {
+    const store = await make(true);
+    await sync.attach(A);
+    await store!.putMany([game("f_abc", "hashX", null)]);
+    await sync.setPerspective("f_abc", 1);
+    await sync.flush();
+    expect(
+      parseProjectFile(dec(fs.files.get(pathA)!)).perspectiveOverrides,
+    ).toEqual({ f_abc: 1 });
+    await sync.setPerspective("f_abc", null);
+    await sync.flush();
+    expect(
+      parseProjectFile(dec(fs.files.get(pathA)!)).perspectiveOverrides,
+    ).toEqual({});
+  });
+
+  it("still reads fileVersion 1 project files keyed by content hash, and re-keys them by id", async () => {
+    const legacy = JSON.parse(
+      await serializeProjectFile(
+        buildProjectFile(
+          [],
+          { displayName: "", aliases: new Set() },
+          {},
+          {},
+          {},
+          {},
+          { hashX: 0 },
+        ),
+      ).text(),
+    );
+    legacy.fileVersion = 1;
+    fs.files.set(pathA, enc(JSON.stringify(legacy)));
+    const store = await make(true);
+    await sync.attach(A);
+    await store!.putMany([game("renamed", "hashX", null)]);
+    expect(await sync.applyPerspectives()).toEqual([
+      { id: "renamed", port: 0 },
+    ]);
+    expect((await store!.getAll())[0]!.manualPerspectivePort).toBe(0);
+    await sync.flush();
+    expect(
+      parseProjectFile(dec(fs.files.get(pathA)!)).perspectiveOverrides,
+    ).toEqual({ renamed: 0 });
+  });
+
+  it("applies legacy hash-keyed overrides (fileVersion 2 file still holding an unmatched hash key)", async () => {
     const withOverride = serializeProjectFile(
       buildProjectFile(
         [],

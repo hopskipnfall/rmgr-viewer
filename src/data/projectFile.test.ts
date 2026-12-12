@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildProjectFile,
+  FILE_VERSION,
   identityOf,
   mergeProjectFile,
   parseProjectFile,
@@ -386,6 +387,23 @@ describe("perspectiveOverrides and schema version", () => {
     expect(
       parseProjectFile(JSON.stringify(legacy)).perspectiveOverrides,
     ).toEqual({});
+  });
+
+  it("writes the current fileVersion and still parses fileVersion 1 files", async () => {
+    const text = await serializeProjectFile(
+      buildProjectFile([], { displayName: "", aliases: new Set() }, {}),
+    ).text();
+    expect(JSON.parse(text).fileVersion).toBe(FILE_VERSION);
+    expect(FILE_VERSION).toBeGreaterThanOrEqual(2);
+
+    const v1 = {
+      ...JSON.parse(text),
+      fileVersion: 1,
+      perspectiveOverrides: { h: 1 },
+    };
+    const parsed = parseProjectFile(JSON.stringify(v1));
+    expect(parsed.fileVersion).toBe(1);
+    expect(parsed.perspectiveOverrides).toEqual({ h: 1 });
   });
 
   it("raises ProjectFileTooNewError for a newer fileVersion", () => {

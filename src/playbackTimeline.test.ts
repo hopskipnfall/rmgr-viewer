@@ -162,6 +162,7 @@ function makeReplay(opts: {
   return {
     header: {
       version: 6,
+      fileId: null,
       familyVersion: 4,
       gameFamily: SMASH_64_FAMILY,
       goodName: GoodName.SuperSmashBros_U,
@@ -402,6 +403,7 @@ describe("v4 countdown & pause regression safety", () => {
 
     const v4Bytes = await serializeReplay({
       gameFamily: baseReplay.header.gameFamily,
+      fileId: null,
       goodName: baseReplay.header.goodName,
       clientName: "RMG-K v4 test",
       recordedAtEpochMillis: baseReplay.header.recordedAtEpochMillis,
@@ -628,6 +630,7 @@ describe("v4 countdown & pause regression safety", () => {
     const base = makeReplay({ countdownCount: 120, ongoingCount: 300 });
     const bytes = await serializeReplay({
       gameFamily: base.header.gameFamily,
+      fileId: null,
       goodName: GoodName.SmashRemix2_0_1,
       clientName: "v5 test",
       recordedAtEpochMillis: base.header.recordedAtEpochMillis,

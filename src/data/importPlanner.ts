@@ -49,13 +49,21 @@ export function decideEntry(
 /**
  * Of two parsed files with the same game id (e.g. an original and a fixed
  * re-export in the same folder), the one to keep: the newer file format,
- * then the newer recorder schema. Ties keep `a`.
+ * then the newer recorder schema, then the more recently modified file (an edited copy beats
+ * its original). Remaining ties keep `a`.
  */
 export function pickPreferred<
-  T extends { formatVersion: number; recorderSchemaVersion: number },
+  T extends {
+    formatVersion: number;
+    recorderSchemaVersion: number;
+    meta?: { lastModified: number };
+  },
 >(a: T, b: T): T {
   if (b.formatVersion !== a.formatVersion) {
     return b.formatVersion > a.formatVersion ? b : a;
   }
-  return b.recorderSchemaVersion > a.recorderSchemaVersion ? b : a;
+  if (b.recorderSchemaVersion !== a.recorderSchemaVersion) {
+    return b.recorderSchemaVersion > a.recorderSchemaVersion ? b : a;
+  }
+  return (b.meta?.lastModified ?? 0) > (a.meta?.lastModified ?? 0) ? b : a;
 }

@@ -42,6 +42,19 @@ export function loadMatchNotes(gameId: string): MatchNote[] {
   }
 }
 
+/**
+ * Moves the notes saved under one game id to another (a v6 game re-recorded as v7 gets a new id).
+ * Never overwrites: if `toId` already has notes, `fromId`'s are left alone.
+ */
+export function migrateMatchNotes(fromId: string, toId: string): void {
+  if (!fromId || !toId || fromId === toId) return;
+  if (loadMatchNotes(toId).length > 0) return;
+  const notes = loadMatchNotes(fromId);
+  if (notes.length === 0) return;
+  saveMatchNotes(toId, notes);
+  saveMatchNotes(fromId, []);
+}
+
 /** Overwrites the full note list for a game. An empty list removes the storage entry entirely. */
 export function saveMatchNotes(
   gameId: string,

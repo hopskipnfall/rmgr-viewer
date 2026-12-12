@@ -14,7 +14,7 @@ import type { LibraryStore, StoredGame } from "./libraryStore.js";
 /** Marker so an unrelated JSON file can't be imported by accident. */
 const KIND = "rmgr-viewer-project";
 /** This file format's own version, independent of ANALYSIS_VERSION. */
-export const FILE_VERSION = 1;
+export const FILE_VERSION = 2;
 
 /**
  * An exported project: everything the app knows about a library except the
@@ -46,8 +46,11 @@ export interface ProjectFile {
    * as stored in localStorage by matchupComments.ts. */
   readonly matchupComments: Readonly<Record<string, string>>;
   /**
-   * Hand-set "which port is me" overrides, keyed by replay content hash (so renaming or moving a
-   * file never orphans one). Optional in older files: an additive field, so FILE_VERSION stays 1.
+   * Hand-set "which port is me" overrides, keyed by the game's stable id (`f_<fileId>` for v7
+   * replays, else the timestamp+frames id), so renaming, moving or metadata-editing a file never
+   * orphans one. FILE_VERSION 1 files keyed these by content hash instead; they are still read
+   * and re-keyed by id as the matching games are seen (see ProjectSync.applyPerspectives()).
+   * Version 2 exists so an older app, which would silently ignore id keys, refuses the file.
    */
   readonly perspectiveOverrides: Readonly<Record<string, PortIndex>>;
 }

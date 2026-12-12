@@ -51,8 +51,8 @@ async function load(dir: string, filename: string): Promise<Loaded> {
 }
 
 /**
- * `serializeReplay` in `@hopskipnfall/rmgr` 1.0+ always writes format v6 with
- * the full `smash64` family v1 layout, zero-filling any optional fields absent
+ * `serializeReplay` in `@hopskipnfall/rmgr` always writes the full `smash64`
+ * family v1 layout (format v6, or v7 when given a `fileId`), zero-filling any optional fields absent
  * from legacy v5 schema-1 inputs (`scaleX`, `scaleY`, `characterSpecific`,
  * `shieldHealth`, `specialHitStatus`, `knockbackResist`, and item `scaleX`/
  * `scaleY`). The viewer treats `undefined` as "not recorded, use fallback" and
@@ -135,6 +135,9 @@ async function main() {
       gameFamily: n.replay.header.gameFamily,
       goodName: n.replay.header.goodName,
       clientName: n.replay.header.clientName,
+      // Keep the OLD demo file's identity (null keeps a v6 demo as v6), so each demo's library id
+      // and anything keyed by it stay stable across the replacement.
+      fileId: o.replay.header.fileId,
       // Anonymized identity, taken from the OLD file -- never the new file's real timestamp.
       recordedAtEpochMillis: o.replay.header.recordedAtEpochMillis,
       matchStart: {

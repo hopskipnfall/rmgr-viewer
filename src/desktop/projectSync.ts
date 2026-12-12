@@ -229,14 +229,18 @@ export class ProjectSync {
     return this.writer?.flush() ?? Promise.resolve();
   }
 
-  /** Records a hand-set perspective, keyed by the game's content hash. */
+  /**
+   * Records a hand-set perspective, keyed by the game's stable id (so a metadata edit, which
+   * changes the content hash, never orphans it). Any legacy content-hash key is dropped.
+   */
   async setPerspective(gameId: string, port: PortIndex | null): Promise<void> {
     const entry = (await this.deps.store?.getAll())?.find(
       (e) => e.id === gameId,
     );
     if (!entry) return;
-    if (port === null) delete this.perspectives[entry.contentHash];
-    else this.perspectives[entry.contentHash] = port;
+    delete this.perspectives[entry.contentHash];
+    if (port === null) delete this.perspectives[entry.id];
+    else this.perspectives[entry.id] = port;
     this.writer?.schedule();
   }
 
@@ -249,14 +253,32 @@ export class ProjectSync {
     if (!store) return [];
     const changed: { id: string; port: PortIndex }[] = [];
     const updates = [];
+    let rekeyed = false;
     for (const entry of await store.getAll()) {
-      const port = this.perspectives[entry.contentHash];
+      // Overrides are keyed by id; project files written before fileVersion 2 used the content
+      // hash. Look up both, and re-key a legacy hit by id so it survives the next edit.
+      let port = this.perspectives[entry.id];
+      if (port !== undefined) {
+        // Drop a leftover legacy hash key for an entry already keyed by id.
+        if (entry.contentHash in this.perspectives) {
+          delete this.perspectives[entry.contentHash];
+          rekeyed = true;
+        }
+      } else {
+        port = this.perspectives[entry.contentHash];
+        if (port !== undefined) {
+          delete this.perspectives[entry.contentHash];
+          this.perspectives[entry.id] = port;
+          rekeyed = true;
+        }
+      }
       if (port !== undefined && entry.manualPerspectivePort !== port) {
         updates.push({ ...entry, manualPerspectivePort: port });
         changed.push({ id: entry.id, port });
       }
     }
     if (updates.length > 0) await store.putMany(updates);
+    if (rekeyed) this.writer?.schedule();
     return changed;
   }
 
@@ -265,7 +287,7 @@ export class ProjectSync {
     const result: Record<string, PortIndex> = {};
     for (const entry of (await this.deps.store?.getAll()) ?? []) {
       if (entry.manualPerspectivePort !== null) {
-        result[entry.contentHash] = entry.manualPerspectivePort;
+        result[entry.id] = entry.manualPerspectivePort;
       }
     }
     return result;

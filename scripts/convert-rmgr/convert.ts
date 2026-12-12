@@ -128,6 +128,9 @@ function toSerializableReplay(legacy: LegacyReplay): SerializableReplay {
   return {
     gameFamily: SMASH_64_FAMILY,
     goodName: legacy.header.goodName,
+    // Legacy files have no stable id. null keeps the output v6, so ids stay the timestamp+frame
+    // fallback that existing data was keyed by (omitting it would mint a new random id per run).
+    fileId: null,
     recordedAtEpochMillis: legacy.header.recordedAtEpochMillis,
     matchStart: toMatchStart(legacy),
     matchSettings: toMatchSettings(legacy),
