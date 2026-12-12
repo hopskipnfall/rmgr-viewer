@@ -1,5 +1,9 @@
 import type { PlaylistClip } from "../playlist.js";
-import { frameToVideoTime, type VideoLinkData } from "../video/youtubeSync.js";
+import {
+  frameToVideoTime,
+  type VideoLinkData,
+  type VideoPauseSpan,
+} from "../video/youtubeSync.js";
 
 /** One clip's time range, in seconds, within a session's video. */
 export interface VideoRange {
@@ -12,11 +16,16 @@ export interface VideoRange {
  * game's sync offset (offsets differ game to game within a session). Clips
  * whose game has no video link, or is linked to a different video, are left
  * out and counted in `skipped`.
+ *
+ * `pausesFor` gives each game's in-game pauses: the video kept recording
+ * through them, so a clip after a pause starts later in the video by the
+ * paused time before it.
  */
 export function clipVideoRanges(
   clips: readonly PlaylistClip[],
   videoId: string,
   linkFor: (gameId: string) => VideoLinkData | null,
+  pausesFor: (gameId: string) => readonly VideoPauseSpan[] = () => [],
 ): { ranges: VideoRange[]; skipped: number } {
   const ranges: VideoRange[] = [];
   let skipped = 0;
@@ -26,9 +35,18 @@ export function clipVideoRanges(
       skipped++;
       continue;
     }
+    const pauses = pausesFor(clip.gameId);
     ranges.push({
-      startSeconds: frameToVideoTime(clip.startFrameIndex, link.offsetSeconds),
-      endSeconds: frameToVideoTime(clip.endFrameIndex, link.offsetSeconds),
+      startSeconds: frameToVideoTime(
+        clip.startFrameIndex,
+        link.offsetSeconds,
+        pauses,
+      ),
+      endSeconds: frameToVideoTime(
+        clip.endFrameIndex,
+        link.offsetSeconds,
+        pauses,
+      ),
     });
   }
   return { ranges, skipped };
