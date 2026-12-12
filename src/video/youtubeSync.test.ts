@@ -5,6 +5,8 @@ import {
   frameToVideoTime,
   videoTimeToFrame,
   isReplayBeforeVideoStart,
+  getPauseAtVideoTime,
+  pausedFramesBefore,
   formatVideoTime,
   loadVideoLink,
   saveVideoLink,
@@ -24,6 +26,7 @@ import {
   type VideoLinkData,
   type VideoViewMode,
   type SessionGameInfo,
+  type VideoPauseSpan,
 } from "./youtubeSync.js";
 
 describe("parseYouTubeTimestamp", () => {
@@ -113,6 +116,94 @@ describe("frameToVideoTime & videoTimeToFrame", () => {
     expect(videoTimeToFrame(11, 10)).toBe(60);
     // Before offset clamped to frame 0
     expect(videoTimeToFrame(5, 10)).toBe(0);
+  });
+});
+
+describe("pause-aware frame <-> video time mapping", () => {
+  // Pause of 120 frames (2s) after frame 600, and 30 frames after frame 1200.
+  const pauses: VideoPauseSpan[] = [
+    { frameIndex: 600, durationFrames: 120 },
+    { frameIndex: 1200, durationFrames: 30 },
+  ];
+
+  it("matches the linear mapping when there are no pauses", () => {
+    for (const frame of [0, 1, 599, 600, 601, 5000]) {
+      expect(frameToVideoTime(frame, 10, [])).toBe(frameToVideoTime(frame, 10));
+      const t = frameToVideoTime(frame, 10);
+      expect(videoTimeToFrame(t, 10, 0, [])).toBe(videoTimeToFrame(t, 10));
+    }
+    expect(getPauseAtVideoTime(20, 10, [])).toBeNull();
+  });
+
+  it("delays frames after one pause by its length and holds on the pause frame", () => {
+    const one = [pauses[0]!];
+    // Up to and including the pause frame: unchanged.
+    expect(frameToVideoTime(600, 10, one)).toBe(20);
+    // First frame after the pause: 120 frames (2s) later than linear.
+    expect(frameToVideoTime(601, 10, one)).toBeCloseTo(10 + (601 + 120) / 60);
+    expect(frameToVideoTime(660, 10, one)).toBeCloseTo(23);
+
+    // While the video plays through the pause, the replay holds on 600.
+    expect(videoTimeToFrame(20, 10, 0, one)).toBe(600);
+    expect(videoTimeToFrame(20 + 1 / 60, 10, 0, one)).toBe(600);
+    expect(videoTimeToFrame(21, 10, 0, one)).toBe(600);
+    expect(videoTimeToFrame(22, 10, 0, one)).toBe(600);
+    // Just after the pause ends, frames continue from 601.
+    expect(videoTimeToFrame(22 + 1 / 60, 10, 0, one)).toBe(601);
+    expect(videoTimeToFrame(23, 10, 0, one)).toBe(660);
+
+    expect(getPauseAtVideoTime(20, 10, one)).toBeNull();
+    expect(getPauseAtVideoTime(20 + 1 / 60, 10, one)).toBe(one[0]);
+    expect(getPauseAtVideoTime(22, 10, one)).toBe(one[0]);
+    expect(getPauseAtVideoTime(22 + 1 / 60, 10, one)).toBeNull();
+  });
+
+  it("accumulates multiple pauses", () => {
+    expect(pausedFramesBefore(600, pauses)).toBe(0);
+    expect(pausedFramesBefore(601, pauses)).toBe(120);
+    expect(pausedFramesBefore(1200, pauses)).toBe(120);
+    expect(pausedFramesBefore(1201, pauses)).toBe(150);
+
+    expect(frameToVideoTime(1200, 0, pauses)).toBeCloseTo((1200 + 120) / 60);
+    expect(frameToVideoTime(1201, 0, pauses)).toBeCloseTo((1201 + 150) / 60);
+
+    // Inside the second pause: hold on 1200.
+    expect(videoTimeToFrame((1200 + 120 + 15) / 60, 0, 0, pauses)).toBe(1200);
+    expect(getPauseAtVideoTime((1200 + 120 + 15) / 60, 0, pauses)).toBe(
+      pauses[1],
+    );
+    // After both pauses.
+    expect(videoTimeToFrame((1300 + 150) / 60, 0, 0, pauses)).toBe(1300);
+
+    // Unsorted input gives the same answers.
+    const reversed = [...pauses].reverse();
+    expect(videoTimeToFrame((1300 + 150) / 60, 0, 0, reversed)).toBe(1300);
+    expect(frameToVideoTime(1300, 0, reversed)).toBeCloseTo((1300 + 150) / 60);
+  });
+
+  it("leaves countdown frames unaffected and clamps before the countdown start", () => {
+    // GO at 10s, 180 countdown frames start at 7s.
+    expect(frameToVideoTime(-180, 10, pauses)).toBe(7);
+    expect(videoTimeToFrame(7, 10, -180, pauses)).toBe(-180);
+    expect(videoTimeToFrame(8.5, 10, -180, pauses)).toBe(-90);
+    // Video before the countdown starts clamps to the first countdown frame.
+    expect(videoTimeToFrame(2, 10, -180, pauses)).toBe(-180);
+    // Without countdown frames, clamps to GO.
+    expect(videoTimeToFrame(2, 10, 0, pauses)).toBe(0);
+    expect(getPauseAtVideoTime(2, 10, pauses)).toBeNull();
+    // Video starting at GO: countdown frames are before the video.
+    expect(isReplayBeforeVideoStart(-1, 0, pauses)).toBe(true);
+    expect(isReplayBeforeVideoStart(0, 0, pauses)).toBe(false);
+    // Video starting 5s after GO: frame 601 is 721 video frames in.
+    expect(isReplayBeforeVideoStart(601, -12, pauses)).toBe(false);
+    expect(isReplayBeforeVideoStart(601, -12.1, pauses)).toBe(true);
+  });
+
+  it("round-trips every frame through video time and back", () => {
+    for (let frame = -180; frame <= 1500; frame++) {
+      const t = frameToVideoTime(frame, 10, pauses);
+      expect(videoTimeToFrame(t, 10, -180, pauses)).toBe(frame);
+    }
   });
 });
 
@@ -914,6 +1005,135 @@ describe("countdown frame support in YouTube sync", () => {
     env.setPlayerTime(8.5);
     vi.advanceTimersByTime(200);
     expect(seekRequests).toEqual([-90]);
+
+    controller.destroy();
+  });
+
+  it("holds the replay on the pause frame while the video plays through an in-game pause, then resumes", () => {
+    vi.useFakeTimers();
+    const env = setupMockYouTubePlayer(19);
+    let currentFrame = 540;
+    const seekRequests: number[] = [];
+    const playRequests: boolean[] = [];
+    // 2s in-game pause after frame 600; GO is at 10s, so the pause runs
+    // from just after 20s to 22s of video.
+    const pause: VideoPauseSpan = { frameIndex: 600, durationFrames: 120 };
+
+    const controller = new YouTubeSyncController(
+      "yt-countdown-test",
+      () => currentFrame,
+      (frame) => {
+        seekRequests.push(frame);
+        currentFrame = frame;
+      },
+      (playing) => playRequests.push(playing),
+      () => {},
+      () => {},
+      () => -180,
+      () => [pause],
+    );
+    controller.setLinkData(
+      {
+        videoId: "dQw4w9WgXcQ",
+        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        offsetSeconds: 10,
+        viewMode: "video-pip",
+      },
+      false,
+    );
+    env.triggerReady();
+    vi.advanceTimersByTime(350);
+
+    env.setPlayerTime(19);
+    env.triggerStateChange(1); // PLAYING, in sync at frame 540
+    expect(seekRequests).toEqual([]);
+    expect(playRequests).toEqual([true]);
+    vi.advanceTimersByTime(350);
+    playRequests.length = 0;
+
+    // Video is 0.5s into the pause; the replay has run past frame 600.
+    currentFrame = 615;
+    env.setPlayerTime(20.5);
+    vi.advanceTimersByTime(150);
+    expect(seekRequests).toEqual([600]);
+    expect(playRequests).toEqual([false]);
+
+    // Still inside the pause: nothing more to do.
+    env.setPlayerTime(21.5);
+    vi.advanceTimersByTime(300);
+    expect(seekRequests).toEqual([600]);
+    expect(playRequests).toEqual([false]);
+
+    // Pressing play on the replay while held must not restart the pause.
+    env.mockPlayer.seekTo.mockClear();
+    vi.advanceTimersByTime(200);
+    controller.onReplayFrameChange(600, true, "jump");
+    expect(env.mockPlayer.seekTo).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(350);
+
+    // The replay starts playing again, but the video is still paused
+    // in-game: it is held on frame 600 again.
+    seekRequests.length = 0;
+    playRequests.length = 0;
+    currentFrame = 609;
+    env.setPlayerTime(21.8);
+    vi.advanceTimersByTime(150);
+    expect(seekRequests).toEqual([600]);
+    expect(playRequests).toEqual([false]);
+
+    // Video passes the end of the pause: replay resumes at the mapped frame.
+    seekRequests.length = 0;
+    playRequests.length = 0;
+    currentFrame = 600;
+    env.setPlayerTime(22.5); // 750 video frames after GO - 120 paused = 630
+    vi.advanceTimersByTime(150);
+    expect(seekRequests).toEqual([630]);
+    expect(playRequests).toEqual([true]);
+
+    controller.destroy();
+  });
+
+  it("does not start the replay when the video starts playing inside an in-game pause", () => {
+    vi.useFakeTimers();
+    const env = setupMockYouTubePlayer(21);
+    let currentFrame = 0;
+    const seekRequests: number[] = [];
+    const playRequests: boolean[] = [];
+    const controller = new YouTubeSyncController(
+      "yt-countdown-test",
+      () => currentFrame,
+      (frame) => {
+        seekRequests.push(frame);
+        currentFrame = frame;
+      },
+      (playing) => playRequests.push(playing),
+      () => {},
+      () => {},
+      () => -180,
+      () => [{ frameIndex: 600, durationFrames: 120 }],
+    );
+    controller.setLinkData(
+      {
+        videoId: "dQw4w9WgXcQ",
+        url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        offsetSeconds: 10,
+        viewMode: "video-pip",
+      },
+      false,
+    );
+    env.triggerReady();
+    vi.advanceTimersByTime(350);
+
+    env.setPlayerTime(21);
+    env.triggerStateChange(1); // PLAYING inside the pause
+    expect(seekRequests).toEqual([600]);
+    expect(playRequests).toEqual([false]);
+
+    // Pausing the video inside the pause keeps the replay on frame 600.
+    vi.advanceTimersByTime(350);
+    seekRequests.length = 0;
+    env.triggerStateChange(2);
+    expect(seekRequests).toEqual([600]);
 
     controller.destroy();
   });

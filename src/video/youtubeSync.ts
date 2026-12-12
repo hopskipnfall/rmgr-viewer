@@ -187,38 +187,149 @@ export function parseYouTubeUrl(input: string): ParsedYouTubeUrl | null {
 }
 
 /**
+ * An in-game pause as the video sees it. The match video keeps running
+ * through a pause while the replay's frame counter stands still, so every
+ * video time from just after `frameIndex` until the pause ends shows the
+ * replay held on `frameIndex`. `PauseMarker` (playbackTimeline.ts) satisfies
+ * this shape.
+ */
+export interface VideoPauseSpan {
+  /** Ongoing frame index (>= 0) the replay holds on: the last frame before the pause. */
+  readonly frameIndex: number;
+  /** Paused duration in emulated frames at 60 FPS. */
+  readonly durationFrames: number;
+}
+
+const NO_PAUSES: readonly VideoPauseSpan[] = [];
+
+function sortedPauses(
+  pauses: readonly VideoPauseSpan[],
+): readonly VideoPauseSpan[] {
+  if (pauses.length < 2) return pauses;
+  for (let i = 1; i < pauses.length; i++) {
+    if (pauses[i]!.frameIndex < pauses[i - 1]!.frameIndex) {
+      return [...pauses].sort((a, b) => a.frameIndex - b.frameIndex);
+    }
+  }
+  return pauses;
+}
+
+/**
+ * Total paused frames the video plays before replay frame `frameIndex` is
+ * shown: the sum of every pause that began after an earlier frame. A pause
+ * after `frameIndex` itself is not counted, since `frameIndex` is shown
+ * before that pause starts.
+ */
+export function pausedFramesBefore(
+  frameIndex: number,
+  pauses: readonly VideoPauseSpan[] = NO_PAUSES,
+): number {
+  let total = 0;
+  for (const p of pauses) {
+    if (p.frameIndex < frameIndex && p.durationFrames > 0) {
+      total += p.durationFrames;
+    }
+  }
+  return total;
+}
+
+/**
+ * Video frames (at 60 FPS, relative to GO) between GO and replay frame
+ * `frameIndex`, including every pause the video plays through on the way.
+ */
+function frameToVideoFrames(
+  frameIndex: number,
+  pauses: readonly VideoPauseSpan[],
+): number {
+  return frameIndex + pausedFramesBefore(frameIndex, pauses);
+}
+
+/**
  * Returns true when `frameIndex` (e.g. a pre-GO countdown frame) falls before
- * the start of the linked YouTube video (`offsetSeconds + frameIndex / 60 < 0`),
- * meaning the video cannot seek any earlier than `0.0s`.
+ * the start of the linked YouTube video, meaning the video cannot seek any
+ * earlier than `0.0s`.
  */
 export function isReplayBeforeVideoStart(
   frameIndex: number,
   offsetSeconds: number,
+  pauses: readonly VideoPauseSpan[] = NO_PAUSES,
 ): boolean {
-  return offsetSeconds + frameIndex / 60 < 0;
+  return offsetSeconds + frameToVideoFrames(frameIndex, pauses) / 60 < 0;
 }
 
 /**
  * Converts a replay frame index to corresponding YouTube video time in seconds.
+ *
+ * `offsetSeconds` is the video time of frame 0 (GO). Countdown frames
+ * (negative indices) come before it; each in-game pause in `pauses` that
+ * ends before `frameIndex` pushes it later by the pause's length, because
+ * the video kept playing through that pause. Clamped at `0` (the video
+ * cannot seek earlier than its start).
  */
 export function frameToVideoTime(
   frameIndex: number,
   offsetSeconds: number,
+  pauses: readonly VideoPauseSpan[] = NO_PAUSES,
 ): number {
-  return Math.max(0, offsetSeconds + frameIndex / 60);
+  return Math.max(
+    0,
+    offsetSeconds + frameToVideoFrames(frameIndex, pauses) / 60,
+  );
 }
 
 /**
- * Converts a YouTube video time in seconds to the corresponding replay frame index,
- * clamped below at `minFrame` (default `0`, or `-countdownCount` when a replay has
- * pre-GO countdown frames).
+ * Finds the in-game pause the video is playing through at `videoTime`, or
+ * `null` when the video is showing live gameplay (or countdown). While a
+ * pause is returned, the replay should hold on its `frameIndex`.
+ */
+export function getPauseAtVideoTime(
+  videoTime: number,
+  offsetSeconds: number,
+  pauses: readonly VideoPauseSpan[] = NO_PAUSES,
+): VideoPauseSpan | null {
+  if (pauses.length === 0) return null;
+  const videoFrames = Math.round((videoTime - offsetSeconds) * 60);
+  let shift = 0;
+  for (const p of sortedPauses(pauses)) {
+    if (p.durationFrames <= 0) continue;
+    const frame = videoFrames - shift;
+    if (frame <= p.frameIndex) return null;
+    if (frame <= p.frameIndex + p.durationFrames) return p;
+    shift += p.durationFrames;
+  }
+  return null;
+}
+
+/**
+ * Converts a YouTube video time in seconds to the corresponding replay frame
+ * index - the inverse of `frameToVideoTime()`. Video times inside an in-game
+ * pause map to the frame the pause began after (the replay holds there), and
+ * times after a pause are shifted back by its length. Clamped below at
+ * `minFrame` (default `0`, or `-countdownCount` when a replay has pre-GO
+ * countdown frames), so a video time before the countdown starts maps to
+ * the first countdown frame.
  */
 export function videoTimeToFrame(
   videoTime: number,
   offsetSeconds: number,
   minFrame = 0,
+  pauses: readonly VideoPauseSpan[] = NO_PAUSES,
 ): number {
-  return Math.max(minFrame, Math.round((videoTime - offsetSeconds) * 60));
+  const videoFrames = Math.round((videoTime - offsetSeconds) * 60);
+  let frame = videoFrames;
+  let shift = 0;
+  for (const p of sortedPauses(pauses)) {
+    if (p.durationFrames <= 0) continue;
+    frame = videoFrames - shift;
+    if (frame <= p.frameIndex) break;
+    if (frame <= p.frameIndex + p.durationFrames) {
+      frame = p.frameIndex;
+      break;
+    }
+    shift += p.durationFrames;
+    frame = videoFrames - shift;
+  }
+  return Math.max(minFrame, frame);
 }
 
 /**
@@ -656,6 +767,12 @@ export class YouTubeSyncController {
   private syncFromReplayTimer: ReturnType<typeof setTimeout> | null = null;
   private isSyncingFromVideo = false;
   private videoHeldBeforeStart = false;
+  /**
+   * The in-game pause the video is currently playing through while this
+   * controller holds the replay (paused) on the pause's frame, or `null`.
+   * Released - replay resumed - once the video plays past the pause.
+   */
+  private replayHeldForPause: VideoPauseSpan | null = null;
   private syncIntervalHandle: number | null = null;
   private lastPolledVideoTime = -1;
 
@@ -678,8 +795,48 @@ export class YouTubeSyncController {
     private readonly onViewModeChange: (mode: VideoViewMode) => void,
     private readonly onLinkDataChange: (data: VideoLinkData | null) => void,
     private readonly getMinReplayFrame: () => number = () => 0,
+    private readonly getPauseSpans: () => readonly VideoPauseSpan[] = () =>
+      NO_PAUSES,
   ) {
     this.ensureYouTubeApiLoaded();
+  }
+
+  /**
+   * The video is playing through in-game pause `pause`: seek the replay to
+   * the pause's frame and stop it there while the video keeps running. The
+   * replay itself has no paused frames to play, so without this it would
+   * run ahead of the video by the pause's length.
+   */
+  private holdReplayForPause(
+    pause: VideoPauseSpan,
+    currentFrame: number,
+  ): void {
+    if (
+      this.replayHeldForPause === pause &&
+      currentFrame === pause.frameIndex
+    ) {
+      return;
+    }
+    this.replayHeldForPause = pause;
+    this.isSyncingFromVideo = true;
+    if (currentFrame !== pause.frameIndex) {
+      this.onFrameSeekRequest(pause.frameIndex);
+    }
+    this.onPlayStateChangeRequest(false);
+    setTimeout(() => {
+      this.isSyncingFromVideo = false;
+    }, 150);
+  }
+
+  /** The video played past the held pause: resume the replay at `frameIndex`. */
+  private releasePauseHold(frameIndex: number): void {
+    this.replayHeldForPause = null;
+    this.isSyncingFromVideo = true;
+    this.onFrameSeekRequest(frameIndex);
+    this.onPlayStateChangeRequest(true);
+    setTimeout(() => {
+      this.isSyncingFromVideo = false;
+    }, 150);
   }
 
   private ensureYouTubeApiLoaded(): void {
@@ -845,7 +1002,10 @@ export class YouTubeSyncController {
     if (!this.linkData || !this.player || !this.isPlayerReady) return;
     try {
       const currentVideoTime = this.player.getCurrentTime();
-      const replayTime = currentReplayFrame / 60;
+      const replayTime =
+        (currentReplayFrame +
+          pausedFramesBefore(currentReplayFrame, this.getPauseSpans())) /
+        60;
       const newOffset = Number((currentVideoTime - replayTime).toFixed(3));
       this.linkData = {
         ...this.linkData,
@@ -877,19 +1037,33 @@ export class YouTubeSyncController {
     const targetTime = frameToVideoTime(
       frameIndex,
       this.linkData.offsetSeconds,
+      this.getPauseSpans(),
     );
     const beforeVideoStart = isReplayBeforeVideoStart(
       frameIndex,
       this.linkData.offsetSeconds,
+      this.getPauseSpans(),
     );
 
     if (reason === "jump") {
+      this.replayHeldForPause = null;
       // No "canvas-muted" branch needed here - createOrUpdatePlayer() never
       // creates a player at all in that mode (see its own doc comment), so
       // this.player is only ever non-null when a video-involved mode owns it.
       this.beginSyncFromReplay();
       try {
-        this.player.seekTo(targetTime, true);
+        // Already partway through the in-game pause that holds on this
+        // frame (e.g. play/pause pressed while held): stay put rather than
+        // restarting the pause from its beginning.
+        const inThisPause =
+          getPauseAtVideoTime(
+            this.player.getCurrentTime(),
+            this.linkData.offsetSeconds,
+            this.getPauseSpans(),
+          )?.frameIndex === frameIndex;
+        if (!inThisPause) {
+          this.player.seekTo(targetTime, true);
+        }
         if (playing && !beforeVideoStart) {
           this.videoHeldBeforeStart = false;
           this.player.playVideo();
@@ -939,12 +1113,14 @@ export class YouTubeSyncController {
       const beforeVideoStart = isReplayBeforeVideoStart(
         currentFrame,
         this.linkData.offsetSeconds,
+        this.getPauseSpans(),
       );
       if (playing && !beforeVideoStart) {
         this.videoHeldBeforeStart = false;
         const targetTime = frameToVideoTime(
           currentFrame,
           this.linkData.offsetSeconds,
+          this.getPauseSpans(),
         );
         const currentTime = this.player.getCurrentTime();
         if (Math.abs(currentTime - targetTime) > 0.3) {
@@ -968,6 +1144,7 @@ export class YouTubeSyncController {
     const targetTime = frameToVideoTime(
       frameIndex,
       this.linkData.offsetSeconds,
+      this.getPauseSpans(),
     );
     try {
       this.player.seekTo(targetTime, true);
@@ -1031,6 +1208,7 @@ export class YouTubeSyncController {
             frameToVideoTime(
               this.getCurrentReplayFrame(),
               this.linkData.offsetSeconds,
+              this.getPauseSpans(),
             ),
           ),
         ),
@@ -1054,6 +1232,7 @@ export class YouTubeSyncController {
               const targetTime = frameToVideoTime(
                 this.getCurrentReplayFrame(),
                 this.linkData.offsetSeconds,
+                this.getPauseSpans(),
               );
               this.player?.seekTo(targetTime, true);
             }
@@ -1083,6 +1262,9 @@ export class YouTubeSyncController {
 
     if (state === window.YT.PlayerState.PLAYING) {
       this.isSyncingFromVideo = true;
+      // Video started inside an in-game pause: hold the replay on the
+      // pause's frame instead of playing it.
+      let heldPause: VideoPauseSpan | null = null;
       if (this.player && this.linkData && this.isPlayerReady) {
         try {
           const videoTime = this.player.getCurrentTime();
@@ -1091,6 +1273,7 @@ export class YouTubeSyncController {
             isReplayBeforeVideoStart(
               currentFrame,
               this.linkData.offsetSeconds,
+              this.getPauseSpans(),
             ) &&
             videoTime <= 0.05
           ) {
@@ -1101,12 +1284,22 @@ export class YouTubeSyncController {
             this.player.pauseVideo();
           } else {
             this.videoHeldBeforeStart = false;
+            heldPause = getPauseAtVideoTime(
+              videoTime,
+              this.linkData.offsetSeconds,
+              this.getPauseSpans(),
+            );
             const targetFrame = videoTimeToFrame(
               videoTime,
               this.linkData.offsetSeconds,
               this.getMinReplayFrame(),
+              this.getPauseSpans(),
             );
-            if (Math.abs(currentFrame - targetFrame) > 15) {
+            if (
+              heldPause
+                ? currentFrame !== targetFrame
+                : Math.abs(currentFrame - targetFrame) > 15
+            ) {
               this.onFrameSeekRequest(targetFrame);
             }
           }
@@ -1114,7 +1307,8 @@ export class YouTubeSyncController {
           // Ignore
         }
       }
-      this.onPlayStateChangeRequest(true);
+      this.replayHeldForPause = heldPause;
+      this.onPlayStateChangeRequest(heldPause === null);
       setTimeout(() => {
         this.isSyncingFromVideo = false;
       }, 300);
@@ -1136,6 +1330,7 @@ export class YouTubeSyncController {
             isReplayBeforeVideoStart(
               currentFrame,
               this.linkData.offsetSeconds,
+              this.getPauseSpans(),
             ) &&
             videoTime <= 0.05
           ) {
@@ -1149,6 +1344,7 @@ export class YouTubeSyncController {
       }
       this.isSyncingFromVideo = true;
       this.videoHeldBeforeStart = false;
+      this.replayHeldForPause = null;
       if (this.player && this.linkData && this.isPlayerReady) {
         try {
           const videoTime = this.player.getCurrentTime();
@@ -1157,12 +1353,14 @@ export class YouTubeSyncController {
             isReplayBeforeVideoStart(
               currentFrame,
               this.linkData.offsetSeconds,
+              this.getPauseSpans(),
             ) && videoTime <= 0.05
           )) {
             const targetFrame = videoTimeToFrame(
               videoTime,
               this.linkData.offsetSeconds,
               this.getMinReplayFrame(),
+              this.getPauseSpans(),
             );
             this.onFrameSeekRequest(targetFrame);
           }
@@ -1196,6 +1394,7 @@ export class YouTubeSyncController {
           isReplayBeforeVideoStart(
             currentReplayFrame,
             this.linkData.offsetSeconds,
+            this.getPauseSpans(),
           ) &&
           videoTime <= 0.05
         ) {
@@ -1208,10 +1407,31 @@ export class YouTubeSyncController {
           videoTime,
           this.linkData.offsetSeconds,
           this.getMinReplayFrame(),
+          this.getPauseSpans(),
         );
         const frameDiff = Math.abs(currentReplayFrame - expectedReplayFrame);
+        const videoPause = getPauseAtVideoTime(
+          videoTime,
+          this.linkData.offsetSeconds,
+          this.getPauseSpans(),
+        );
 
-        if (window.YT && state === window.YT.PlayerState.PLAYING) {
+        if (
+          window.YT &&
+          state === window.YT.PlayerState.PLAYING &&
+          videoPause
+        ) {
+          // The video is playing through an in-game pause; the replay has
+          // no paused frames, so hold it on the pause's frame.
+          this.holdReplayForPause(videoPause, currentReplayFrame);
+        } else if (
+          window.YT &&
+          state === window.YT.PlayerState.PLAYING &&
+          this.replayHeldForPause
+        ) {
+          // The video just played past the held pause: resume the replay.
+          this.releasePauseHold(expectedReplayFrame);
+        } else if (window.YT && state === window.YT.PlayerState.PLAYING) {
           // While playing, only resync if drift is significant (> 25 frames / ~0.42s)
           // such as when the video player buffered or user scrubbed the video.
           // This avoids YouTube's coarse ~250ms polling from jittering smooth 60fps playback.
@@ -1276,6 +1496,7 @@ export class YouTubeSyncController {
     this.isSyncingFromReplay = false;
     this.isPlayerReady = false;
     this.videoHeldBeforeStart = false;
+    this.replayHeldForPause = null;
     if (this.player) {
       try {
         this.player.destroy();
