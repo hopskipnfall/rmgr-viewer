@@ -38,6 +38,7 @@ function makeMockReplay(
   return {
     header: {
       version: 5,
+      fileId: null,
       familyVersion: 0,
       gameFamily: "smash64",
       goodName: GoodName.SuperSmashBros_U,

@@ -7,6 +7,7 @@ import { parseReplay, serializeReplay } from "@hopskipnfall/rmgr";
 import { DEMO_REPLAY_FILENAMES } from "./demoReplayFiles.js";
 import { fromBrowserFile } from "./replayFileSource.js";
 import { gameIdFor } from "./gameSummary.js";
+import { rewriteReplay, TEST_FILE_ID } from "./replayFixtures.js";
 import { importReplayFiles, sha256Hex } from "./importer.js";
 
 // `File` is only a global from Node 20 on, and CI still runs 18.
@@ -52,6 +53,7 @@ describe("importReplayFiles", () => {
     const parsedV5 = await parseReplay(bytes);
     const v6Bytes = await serializeReplay({
       gameFamily: parsedV5.header.gameFamily,
+      fileId: null,
       goodName: parsedV5.header.goodName,
       clientName: "RMG-K v0.9.16",
       recordedAtEpochMillis: parsedV5.header.recordedAtEpochMillis,
@@ -91,5 +93,26 @@ describe("importReplayFiles", () => {
     const { games, errors } = await importReplayFiles([txt]);
     expect(games).toEqual([]);
     expect(errors).toEqual([]);
+  });
+
+  it("identifies a v7 file by its fileId, in an id space that cannot collide with the fallback", async () => {
+    const v7 = await rewriteReplay(bytes, { fileId: TEST_FILE_ID });
+    const v6 = await rewriteReplay(bytes, { fileId: null });
+    const mk = (b: Uint8Array, n: string) =>
+      fromBrowserFile(
+        new FileCtor([b as Uint8Array<ArrayBuffer>], n, { lastModified: 1 }),
+      );
+    const { games } = await importReplayFiles([
+      mk(v7, "a.rmgr"),
+      mk(v6, "b.rmgr"),
+    ]);
+    const replay = await parseReplay(bytes);
+    expect(games[0]!.formatVersion).toBe(7);
+    expect(games[0]!.summary.id).toBe(`f_${TEST_FILE_ID}`);
+    expect(games[1]!.formatVersion).toBe(6);
+    expect(games[1]!.summary.id).toBe(
+      gameIdFor(replay.header.recordedAtEpochMillis, replay.frames.length),
+    );
+    expect(games[1]!.summary.id.startsWith("g_")).toBe(true);
   });
 });

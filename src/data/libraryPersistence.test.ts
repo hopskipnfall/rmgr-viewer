@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ANALYSIS_VERSION } from "./analysisVersion.js";
 import { DEMO_REPLAY_FILENAMES } from "./demoReplayFiles.js";
 import { fromBrowserFile, type ReplayFileSource } from "./replayFileSource.js";
+import { rewriteReplay, TEST_FILE_ID } from "./replayFixtures.js";
 import * as importer from "./importer.js";
 import { openLibraryStore, type LibraryStore } from "./libraryStore.js";
 import {
@@ -182,5 +183,58 @@ describe("setManualPerspective", () => {
     expect(
       cleared.summaries.find((s) => s.id === id)!.manualPerspectivePort,
     ).toBeUndefined();
+  });
+});
+
+describe("v7 files identified by fileId", () => {
+  const v7 = (
+    names?: [string, string, string, string],
+    path = "v7.rmgr",
+    mtime = 1000,
+  ) =>
+    rewriteReplay(BYTES[0]!, { fileId: TEST_FILE_ID, playerNames: names }).then(
+      (b) => src([b as Uint8Array<ArrayBuffer>], path, { lastModified: mtime }),
+    );
+
+  it("keys the entry by fileId", async () => {
+    const store = await freshStore();
+    const result = await importIntoLibrary(store, [await v7()]);
+    expect(result.summaries[0]!.id).toBe(`f_${TEST_FILE_ID}`);
+    expect((await store.getAll()).map((e) => e.id)).toEqual([
+      `f_${TEST_FILE_ID}`,
+    ]);
+  });
+
+  it("falls back to the timestamp id for a v6 file", async () => {
+    const store = await freshStore();
+    const b = await rewriteReplay(BYTES[0]!, { fileId: null });
+    const result = await importIntoLibrary(store, [
+      src([b as Uint8Array<ArrayBuffer>], "v6.rmgr"),
+    ]);
+    expect(result.summaries[0]!.id.startsWith("g_")).toBe(true);
+  });
+
+  it("an edited v7 file (new bytes, new name) replaces its entry and keeps the perspective", async () => {
+    const store = await freshStore();
+    const first = await importIntoLibrary(store, [await v7()]);
+    const id = first.summaries[0]!.id;
+    await setManualPerspective(store, id, 1);
+    const before = (await store.getAll())[0]!;
+
+    const edited = await v7(
+      ["Fixed", "Names", "", ""],
+      "renamed-after-fix.rmgr",
+      2000,
+    );
+    const again = await importIntoLibrary(store, [edited]);
+
+    const all = await store.getAll();
+    expect(all).toHaveLength(1);
+    expect(all[0]!.id).toBe(id);
+    expect(all[0]!.contentHash).not.toBe(before.contentHash);
+    expect(all[0]!.sourcePath).toBe("renamed-after-fix.rmgr");
+    expect(all[0]!.manualPerspectivePort).toBe(1);
+    expect(again.newIds).toEqual([]);
+    expect(again.summaries[0]!.manualPerspectivePort).toBe(1);
   });
 });

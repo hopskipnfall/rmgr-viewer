@@ -185,6 +185,8 @@ async function main(): Promise<void> {
       gameFamily: replay.header.gameFamily,
       goodName: replay.header.goodName,
       clientName: replay.header.clientName,
+      // Keep the file's identity (null keeps a v6 file as v6).
+      fileId: replay.header.fileId,
       recordedAtEpochMillis: shiftedEpochMillis,
       matchStart: { ...replay.matchStart, playerNames: renamedPlayerNames },
       matchSettings: replay.matchSettings,

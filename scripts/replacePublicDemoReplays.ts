@@ -135,6 +135,9 @@ async function main() {
       gameFamily: n.replay.header.gameFamily,
       goodName: n.replay.header.goodName,
       clientName: n.replay.header.clientName,
+      // Keep the OLD demo file's identity (null keeps a v6 demo as v6), so each demo's library id
+      // and anything keyed by it stay stable across the replacement.
+      fileId: o.replay.header.fileId,
       // Anonymized identity, taken from the OLD file -- never the new file's real timestamp.
       recordedAtEpochMillis: o.replay.header.recordedAtEpochMillis,
       matchStart: {

@@ -263,6 +263,21 @@ export function gameIdFor(
 }
 
 /**
+ * A replay's library id. A v7 file carries a stable random `fileId` that survives metadata edits
+ * (changed bytes, hash and filename), so it is the identity: `f_<uuid>`. Older files have none and
+ * fall back to `gameIdFor(...)`. The `f_` / `g_` prefixes keep the two id spaces from colliding
+ * (every id starts with one or the other, never both).
+ */
+export function replayIdFor(
+  header: { fileId: string | null; recordedAtEpochMillis: number },
+  frameCount: number,
+): string {
+  return header.fileId !== null
+    ? `f_${header.fileId}`
+    : gameIdFor(header.recordedAtEpochMillis, frameCount);
+}
+
+/**
  * The pre-persistence, filename-based game ID. Only kept so data stored
  * under old IDs (YouTube video links) can be migrated to `gameIdFor` IDs.
  */
@@ -414,10 +429,7 @@ export function summarizeReplay(
   }
 
   const stageId = replay.matchSettings?.stageId ?? 0;
-  const id = gameIdFor(
-    replay.header.recordedAtEpochMillis,
-    replay.frames.length,
-  );
+  const id = replayIdFor(replay.header, replay.frames.length);
 
   return {
     id,

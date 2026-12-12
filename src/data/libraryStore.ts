@@ -8,9 +8,12 @@ import type { SerializedGameSummary } from "./gameSummary.js";
  * docs/superpowers/specs/2026-09-15-persistent-library-design.md §2).
  */
 export interface StoredGame {
-  /** `gameIdFor(recordedAtEpochMillis, frameCount)`. */
+  /**
+   * `f_<fileId>` for v7 files, else `gameIdFor(recordedAtEpochMillis, frameCount)` (see
+   * `replayIdFor()`). Stable across metadata edits, unlike `contentHash`.
+   */
   id: string;
-  /** SHA-256 hex of the file's bytes - detects a changed file behind a known id. */
+  /** SHA-256 hex of the file's bytes - detects a changed file behind a known id (a metadata edit). */
   contentHash: string;
   /** `replay.header.version`. */
   formatVersion: number;
