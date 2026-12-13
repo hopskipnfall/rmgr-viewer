@@ -29,9 +29,9 @@ const C_BUTTONS: ReadonlyArray<{ bit: number; dx: number; dy: number }> = [
 
 const STICK_CENTER = { x: 92, y: 66 };
 const STICK_RADIUS = 16;
-/** Stick values are clamped to +/-0x50 by the game (docs/RMGR_SPEC.md §4.3). */
-const STICK_MAX = 0x50;
-const C_STICK_CENTER = { x: 122, y: 66 };
+/** Default stick range: the game clamps its stick values to +/-0x50 (docs/RMGR_SPEC.md §4.3). */
+const DEFAULT_STICK_MAX = 0x50;
+const C_STICK_CENTER = { x: 126, y: 66 };
 const C_STICK_RADIUS = 8;
 
 export class ControllerPad {
@@ -43,7 +43,16 @@ export class ControllerPad {
     this.ctx = ctx;
   }
 
-  render(pre: InputFrame | undefined): void {
+  /**
+   * @param stickMax Stick magnitude that reaches the edge of the gate: 80 for
+   *   game values, 128 for unmodified raw values (which can exceed 80).
+   * @param emptyLabel Text shown when there is no input for this frame.
+   */
+  render(
+    pre: InputFrame | undefined,
+    stickMax: number = DEFAULT_STICK_MAX,
+    emptyLabel = "",
+  ): void {
     const { ctx, canvas } = this;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = "#1c1f2a";
@@ -53,7 +62,7 @@ export class ControllerPad {
       ctx.fillStyle = "rgba(255,255,255,0.3)";
       ctx.font = "11px system-ui, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("no input this frame", canvas.width / 2, canvas.height / 2);
+      ctx.fillText(emptyLabel, canvas.width / 2, canvas.height / 2);
       return;
     }
 
@@ -80,7 +89,7 @@ export class ControllerPad {
     ctx.stroke();
 
     // Smash 64 DI activation threshold boundary (R = 53 / 80)
-    const diRadius = (53 / STICK_MAX) * STICK_RADIUS;
+    const diRadius = (53 / stickMax) * STICK_RADIUS;
     ctx.beginPath();
     ctx.arc(STICK_CENTER.x, STICK_CENTER.y, diRadius, 0, Math.PI * 2);
     ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
@@ -89,8 +98,16 @@ export class ControllerPad {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const dotX = STICK_CENTER.x + (pre.stickX / STICK_MAX) * STICK_RADIUS;
-    const dotY = STICK_CENTER.y - (pre.stickY / STICK_MAX) * STICK_RADIUS;
+    // Keep the dot inside the gate even for diagonal raw values (e.g. 127,127).
+    let offX = (pre.stickX / stickMax) * STICK_RADIUS;
+    let offY = (pre.stickY / stickMax) * STICK_RADIUS;
+    const offMag = Math.hypot(offX, offY);
+    if (offMag > STICK_RADIUS) {
+      offX = (offX / offMag) * STICK_RADIUS;
+      offY = (offY / offMag) * STICK_RADIUS;
+    }
+    const dotX = STICK_CENTER.x + offX;
+    const dotY = STICK_CENTER.y - offY;
     const stickMag = Math.hypot(pre.stickX, pre.stickY);
     const isDIActive = stickMag >= 53;
 

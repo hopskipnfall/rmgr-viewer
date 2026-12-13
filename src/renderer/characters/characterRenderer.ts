@@ -162,6 +162,7 @@ import {
   drawDragonKingPolygons,
   drawLankyKongPolygons,
 } from "../../characters/remix/index.js";
+import { selectDisplayedInput } from "../../inputView.js";
 import {
   drawFalconSpecial,
   drawPikachuSpecial,
@@ -1590,9 +1591,15 @@ export function drawPlayer(
 
   // Draw attack arc / grab on top (in front) of character body
   if (attack) {
+    // Attack angling is what the game did with the stick, so it always uses
+    // the game-applied input regardless of the raw/applied display toggle.
     const joystick =
       replay && frameIndex !== undefined
-        ? getPlaybackFrame(replay, frameIndex)?.ports[port]?.input
+        ? selectDisplayedInput(
+            replay,
+            getPlaybackFrame(replay, frameIndex)?.ports[port]?.input,
+            "applied",
+          ).input
         : null;
     const angleable = canAngleAttack(post.characterId, attack);
 

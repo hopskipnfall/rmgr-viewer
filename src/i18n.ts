@@ -427,6 +427,22 @@ export interface Translations {
   cameraModeDefaultBtn: string;
   cameraModeOriginalBtn: string;
   cameraModeOriginalTitle: string;
+  inputViewRawBtn: string;
+  inputViewAppliedBtn: string;
+  inputViewHelp: string;
+  inputViewNoRawTitle: string;
+  inputNoteProcessed: string;
+  inputNoteProcessedTitle: string;
+  inputNoteUnavailable: string;
+  inputNoteUnavailableTitle: string;
+  inputNoteCpu: string;
+  inputNoteCpuTitle: string;
+  inputNoteLocked: string;
+  inputNoteLockedTitle: string;
+  padNoInput: string;
+  diBadgeUnavailable: string;
+  diUnavailableCpu: string;
+  diUnavailableDpad: string;
   cameraLockBtn: string;
   cameraLockBtnActive: string;
   cameraZoomOutTitle: string;
@@ -1161,6 +1177,30 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     cameraModeOriginalBtn: "Original Camera",
     cameraModeOriginalTitle:
       "Approximates the original game's camera framing - tracks every fighter with a facing-biased look-ahead area, zooms tighter in 1v1 than free-for-all, and eases pan/zoom at different speeds. A 2D approximation, not an exact recreation of the real 3D camera.",
+    inputViewRawBtn: "Raw input",
+    inputViewAppliedBtn: "Game-applied input",
+    inputViewHelp:
+      "Raw input is what the controller pad sent. Game-applied input is what the game used for the fighter: R also presses A and Z, and the stick is clamped to +-80 (halved if the half-stick flag is set). On Smash Remix the recorded pad already includes any Input Delay, so a press appears that many frames late.",
+    inputViewNoRawTitle:
+      "This replay only stores the game-applied input, so there is no raw input to show.",
+    inputNoteProcessed: "processed (older file)",
+    inputNoteProcessedTitle:
+      "This older replay stores the game-applied input for this frame, so raw input cannot be shown.",
+    inputNoteUnavailable: "game-applied view unavailable for this port",
+    inputNoteUnavailableTitle:
+      "This port uses Smash Remix D-pad control or D-pad functions, which change the fighter input in ways the recording cannot reproduce. Showing raw input.",
+    inputNoteCpu: "CPU: AI input not recorded",
+    inputNoteCpuTitle:
+      "The replay holds this port's pad, normally neutral, not the input the AI gave its fighter.",
+    inputNoteLocked: "controls locked",
+    inputNoteLockedTitle:
+      "Fighters cannot be controlled during the countdown and on the first frame, so the game applied no input.",
+    padNoInput: "no input this frame",
+    diBadgeUnavailable: "DI n/a",
+    diUnavailableCpu:
+      "DI unavailable: a CPU's input is not recorded (the replay holds its pad, not the AI's output).",
+    diUnavailableDpad:
+      "DI unavailable: this port uses Smash Remix D-pad control or D-pad functions, so the game-applied input cannot be derived.",
     cameraLockBtn: "🔓 Lock Camera",
     cameraLockBtnActive: "🔒 Unlock Camera",
     cameraZoomOutTitle: "Zoom out",
@@ -1896,6 +1936,30 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     cameraModeOriginalBtn: "原作カメラ",
     cameraModeOriginalTitle:
       "原作のカメラワークを再現したモード - 各ファイターの向いている方向を優先して追従し、1対1では乱闘より寄った画角になり、パンとズームは異なる速度でなめらかに追従します。実際の3Dカメラの厳密な再現ではなく、2Dでの近似表現です。",
+    inputViewRawBtn: "生の入力",
+    inputViewAppliedBtn: "ゲーム適用後の入力",
+    inputViewHelp:
+      "生の入力はコントローラが送った値です。ゲーム適用後の入力はファイターに使われた値で、Rを押すとAとZも押され、スティックは±80に制限されます(ハーフスティックのフラグが有効なら半分になります)。Smash Remixでは記録されたパッドに入力ディレイが含まれているため、ボタンはその分遅れて表示されます。",
+    inputViewNoRawTitle:
+      "このリプレイにはゲーム適用後の入力しか保存されていないため、生の入力は表示できません。",
+    inputNoteProcessed: "処理済み (古いファイル)",
+    inputNoteProcessedTitle:
+      "この古いリプレイはこのフレームのゲーム適用後の入力を保存しているため、生の入力は表示できません。",
+    inputNoteUnavailable: "このポートではゲーム適用後の表示は利用できません",
+    inputNoteUnavailableTitle:
+      "このポートはSmash Remixの十字キー操作または十字キー機能を使っており、ファイターの入力を記録から再現できません。生の入力を表示しています。",
+    inputNoteCpu: "CPU: AIの入力は記録されていません",
+    inputNoteCpuTitle:
+      "このポートのパッド(通常は無入力)が記録されており、AIがファイターに与えた入力ではありません。",
+    inputNoteLocked: "操作不能",
+    inputNoteLockedTitle:
+      "カウントダウン中と最初のフレームではファイターを操作できないため、ゲームは入力を適用していません。",
+    padNoInput: "このフレームの入力なし",
+    diBadgeUnavailable: "DI不明",
+    diUnavailableCpu:
+      "DIは不明です: CPUの入力は記録されていません (リプレイにはAIの出力ではなくパッドが保存されています)。",
+    diUnavailableDpad:
+      "DIは不明です: このポートはSmash Remixの十字キー操作または十字キー機能を使っているため、ゲーム適用後の入力を導出できません。",
     cameraLockBtn: "🔓 カメラを固定",
     cameraLockBtnActive: "🔒 固定を解除",
     cameraZoomOutTitle: "ズームアウト",
