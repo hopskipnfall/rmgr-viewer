@@ -152,8 +152,9 @@ describe("heavy items and hidden holders", () => {
   });
 
   it("flags states where the game hides the held item", () => {
-    expect(isItemHiddenAction(178)).toBe(true);
-    expect(isItemHiddenAction(61)).toBe(true);
+    for (const id of [61, 63, 174, 175, 176, 177, 178]) {
+      expect(isItemHiddenAction(id)).toBe(true);
+    }
     expect(isItemHiddenAction(0x0a)).toBe(false);
   });
 
@@ -195,6 +196,28 @@ describe("bomb explosions with held bombs", () => {
     const ev = extractBombExplosions(replay);
     expect(ev).toHaveLength(1);
     expect(ev[0]).toMatchObject({ startFrame: 3, x: 300, y: 50 });
+  });
+
+  it("does not explode a bomb that disappears while still held (KO)", () => {
+    const held = item({ ...BOGUS, holderPort: 1 });
+    const ev = extractBombExplosions(
+      replayOf([frameOf([held]), frameOf([held]), frameOf([])]),
+    );
+    expect(ev).toHaveLength(0);
+  });
+
+  it("explodes once at the free position after held -> released -> gone", () => {
+    const held = item({ ...BOGUS, holderPort: 1 });
+    const free = item({ positionX: 130, positionY: 180, holderPort: 0xff });
+    const ev = extractBombExplosions(
+      replayOf([
+        frameOf([held]),
+        ...Array.from({ length: 6 }, () => frameOf([free])),
+        frameOf([]),
+      ]),
+    );
+    expect(ev).toHaveLength(1);
+    expect(ev[0]).toMatchObject({ startFrame: 7, x: 130, y: 180 });
   });
 
   it("ignores a held bomb whose holder is absent", () => {
@@ -245,7 +268,7 @@ describe("drawItemObjects with a held item", () => {
   });
 });
 
-describe("held Link bomb scale", () => {
+describe("Link bomb recorded scale", () => {
   const scales = (over: Record<string, unknown>) => {
     const r = recordingCtx();
     drawItemObjects(
@@ -259,8 +282,12 @@ describe("held Link bomb scale", () => {
       .calls;
   };
 
-  it("applies the recorded scale to a held bomb only", () => {
+  it("applies the recorded scale to held and free bombs, not other kinds", () => {
     expect(scales({ scaleX: 1.6 }).some((c) => c[0] === 1.6)).toBe(true);
+    expect(
+      scales({ holderPort: 0xff, scaleX: 1.6 }).some((c) => c[0] === 1.6),
+    ).toBe(true);
+    expect(scales({ scaleX: 9 }).some((c) => c[0] === 9)).toBe(false);
     expect(
       scales({ kind: ITKind.Crate, scaleX: 1.6 }).some((c) => c[0] === 1.6),
     ).toBe(false);

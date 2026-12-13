@@ -80,9 +80,9 @@ export function drawItemObjects(
     ctx.translate(x, y);
     ctx.scale(markerScale, markerScale);
     ctx.translate(-x, -y);
-    // Link's held bomb swells and pulses as it nears detonation; the recorded
-    // scale carries that. Other kinds stay at marker size.
-    if (placement && !isWeapon && item.kind === ITKind.Bomb) {
+    // Link's bomb (held or thrown) swells and pulses as it nears detonation;
+    // the recorded scale carries that. Other kinds stay at marker size.
+    if (!isWeapon && item.kind === ITKind.Bomb) {
       const s = item.scaleX ?? 1;
       if (Number.isFinite(s) && s > 0.2 && s < 5) {
         ctx.translate(x, y);

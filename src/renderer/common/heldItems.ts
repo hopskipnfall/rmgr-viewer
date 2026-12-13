@@ -39,20 +39,20 @@ export function isHeavyItem(item: ItemUpdate): boolean {
 const HEAVY_HEIGHT_FRACTION = 1.1;
 
 // Action states in which the game hides the holder's item (the fighter is
-// invisible or off-screen: is_invisible / itDisplayCheckItemVisible). Ids are
-// the rmgr ActionStateId values (decomp nFTCommonStatus minus 16 here).
-const ACTION_BARREL_CANNON = 61;
-const ACTION_CAPTURE_WAIT_KIRBY = 174; // inside Kirby after inhale
-const ACTION_CAPTURE_YOSHI = 177; // being swallowed by Yoshi
-const ACTION_YOSHI_EGG = 178;
+// invisible or off-screen: is_invisible / itDisplayCheckItemVisible). rmgr
+// ActionStateId values equal the decomp nFTCommonStatus values.
+const HIDDEN_ITEM_ACTIONS: ReadonlySet<number> = new Set([
+  61, // TaruCann (Barrel Cannon)
+  63, // DokanWait (pipe)
+  174, // CaptureWaitKirby (inside Kirby after inhale)
+  175, // ThrownKirbyStar
+  176, // ThrownCopyStar
+  177, // CaptureYoshi (being swallowed)
+  178, // YoshiEgg
+]);
 
 export function isItemHiddenAction(actionStateId: number): boolean {
-  return (
-    actionStateId === ACTION_BARREL_CANNON ||
-    actionStateId === ACTION_CAPTURE_WAIT_KIRBY ||
-    actionStateId === ACTION_CAPTURE_YOSHI ||
-    actionStateId === ACTION_YOSHI_EGG
-  );
+  return HIDDEN_ITEM_ACTIONS.has(actionStateId);
 }
 
 /** How far in front of the holder's centerline the hand sits, in half-widths. */
