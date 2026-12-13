@@ -3,6 +3,7 @@ import {
   ItemLinkId,
   WPKind,
   getItemKindName,
+  isItemHeld,
   type Frame,
   type ItemUpdate,
   type Replay,
@@ -12,6 +13,7 @@ import {
   CHARGE_SHOT_FULL_CHARGE_RADIUS_WORLD,
   CHARGE_SHOT_FULL_CHARGE_SCALE,
   MARKER_TUNING_PX_PER_WORLD_UNIT,
+  getHeldItemPlacement,
 } from "../common/index.js";
 import {
   isChargingOrb,
@@ -53,7 +55,15 @@ export function drawItemObjects(
       continue;
     }
 
-    const { x, y } = camera.worldToScreen(item.positionX, item.positionY);
+    // A held item's recorded position is a model offset, so draw it in the
+    // holder's hand instead (and mirror directional shapes to the holder's
+    // facing). A held item whose holder is not in the frame is skipped.
+    const held = isItemHeld(item);
+    const placement = held ? getHeldItemPlacement(item, frame) : null;
+    if (held && (!placement || placement.hidden)) continue;
+    const { x, y } = placement
+      ? camera.worldToScreen(placement.x, placement.y)
+      : camera.worldToScreen(item.positionX, item.positionY);
     const isWeapon = item.linkId === ItemLinkId.Weapon;
     // Every marker size below (diamond radius, flame/boomerang/etc.
     // geometry) was tuned in fixed screen pixels against one particular
@@ -70,6 +80,21 @@ export function drawItemObjects(
     ctx.translate(x, y);
     ctx.scale(markerScale, markerScale);
     ctx.translate(-x, -y);
+    // Link's bomb (held or thrown) swells and pulses as it nears detonation;
+    // the recorded scale carries that. Other kinds stay at marker size.
+    if (!isWeapon && item.kind === ITKind.Bomb) {
+      const s = item.scaleX ?? 1;
+      if (Number.isFinite(s) && s > 0.2 && s < 5) {
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+        ctx.translate(-x, -y);
+      }
+    }
+    if (placement && !placement.facingRight) {
+      ctx.translate(x, 0);
+      ctx.scale(-1, 1);
+      ctx.translate(-x, 0);
+    }
     const spinAngle = item.frame * 0.45;
     const { isLuigi, dir } = getWeaponInfo(item, frame, replay);
     const drewCustomShape = isWeapon

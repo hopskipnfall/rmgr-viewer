@@ -2,6 +2,7 @@ import {
   getSeatedPorts,
   isCaptureState,
   isDeadOrRespawningState,
+  isItemHeld,
   isLedgeGrabState,
   type ItemUpdate,
   type PortIndex,
@@ -893,12 +894,16 @@ export function countAttacks(
   return attacks;
 }
 
-/** True when an item/weapon alive in `prev` is gone from `curr`. */
-function itemVanished(
+/**
+ * True when a free item/weapon alive in `prev` is gone from `curr`. Held items
+ * are carried by a fighter rather than flying, so one disappearing is not a
+ * projectile consumed by a hit.
+ */
+export function itemVanished(
   prev: readonly ItemUpdate[] | undefined,
   curr: readonly ItemUpdate[] | undefined,
 ): boolean {
   if (!prev || prev.length === 0) return false;
   const alive = new Set((curr ?? []).map((it) => it.objectAddress));
-  return prev.some((it) => !alive.has(it.objectAddress));
+  return prev.some((it) => !isItemHeld(it) && !alive.has(it.objectAddress));
 }

@@ -1,4 +1,11 @@
-import { ITKind, ItemLinkId, WPKind, type Replay } from "@hopskipnfall/rmgr";
+import {
+  ITKind,
+  ItemLinkId,
+  WPKind,
+  isItemHeld,
+  type Replay,
+} from "@hopskipnfall/rmgr";
+import { getItemWorldPosition } from "./heldItems.js";
 import { stageBlastZone, DREAM_LAND_BLAST_ZONE } from "../../stageGeometry.js";
 
 /** Samus's Charge Shot render scale at full charge: gfx_size 700 / 30 (RMGR_SPEC.md §5.3). */
@@ -76,6 +83,7 @@ export function extractBombExplosions(replay: Replay): BombExplosionEvent[] {
       linkId: number;
       isBobOmb: boolean;
       isSamusBomb: boolean;
+      wasHeld: boolean;
     }
   >();
 
@@ -90,14 +98,21 @@ export function extractBombExplosions(replay: Replay): BombExplosionEvent[] {
     for (const item of currentItems) {
       if (isBombObject(item.linkId, item.kind)) {
         currentAddresses.add(item.objectAddress);
+        // A held bomb's own position is a model offset, not a world
+        // coordinate: track it at the holder's hand so it neither vanishes
+        // nor explodes at a bogus spot, and keeps the same address once thrown.
+        const pos = getItemWorldPosition(item, frame);
+        const prior = activeBombs.get(item.objectAddress);
+        if (!pos && !prior) continue;
         activeBombs.set(item.objectAddress, {
           lastFrame: f,
-          x: item.positionX,
-          y: item.positionY,
+          x: pos?.x ?? prior!.x,
+          y: pos?.y ?? prior!.y,
           kind: item.kind,
           linkId: item.linkId,
           isBobOmb: item.kind === ITKind.BobOmb,
           isSamusBomb: isSamusBombObject(item.linkId, item.kind),
+          wasHeld: isItemHeld(item),
         });
       }
     }
@@ -116,7 +131,9 @@ export function extractBombExplosions(replay: Replay): BombExplosionEvent[] {
             inBounds = false;
           }
         }
-        if (inBounds) {
+        // A bomb last seen held was destroyed with its holder (KO, pipe, ...);
+        // a held bomb that times out is released first and explodes as free.
+        if (inBounds && !bomb.wasHeld) {
           explosions.push({
             startFrame: f,
             x: bomb.x,
