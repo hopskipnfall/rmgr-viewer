@@ -7,3 +7,4 @@ export * from "./bombEvents.js";
 export * from "./eggEvents.js";
 export * from "./quickAttack.js";
 export * from "./names.js";
+export * from "./heldItems.js";

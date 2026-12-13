@@ -29,6 +29,7 @@ import {
   getMarioSpecialType,
   getSamusSpecialType,
   getLinkSpecialType,
+  shouldDrawSyntheticHeldItem,
   getKirbySpecialType,
   getJigglypuffSpecialType,
   isTechRollState,
@@ -1731,7 +1732,12 @@ export function drawPlayer(
       post.characterSpecific,
     );
   }
-  if (linkSpecial) {
+  // On v7+ files the recorded held bomb is drawn by drawItemObjects, so the
+  // synthetic pull-bomb is suppressed there (the spin attack still draws).
+  if (
+    linkSpecial &&
+    (linkSpecial !== "bomb" || shouldDrawSyntheticHeldItem(replay))
+  ) {
     drawLinkSpecial(
       ctx,
       x,
