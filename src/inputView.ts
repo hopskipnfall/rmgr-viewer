@@ -46,14 +46,21 @@ export type InputNote =
   /** Raw mode, but the file only holds the game's processed input for this frame (older files). */
   | "processed-source"
   /** Applied mode, but the derivation is not valid for this port (Remix DpadControl/DpadFunctions). */
-  | "applied-unavailable";
+  | "applied-unavailable"
+  /** Applied mode on a frame where the fighter is control-locked (countdown and frame 0), so the game's input is zero. */
+  | "controls-locked";
 
 export interface DisplayedInput {
   readonly input: InputFrame | undefined;
   readonly note: InputNote | null;
   /** True for a CPU port showing a recorded pad (not the AI's output). */
   readonly cpuPadOnly: boolean;
+  /** Largest stick magnitude on an axis for this value: 128 for unmodified raw, 80 for game-applied. */
+  readonly stickMax: number;
 }
+
+export const RAW_STICK_MAX = 128;
+export const APPLIED_STICK_MAX = 80;
 
 /** How much of a replay's input is recorded raw. */
 export type RawCoverage = "full" | "partial" | "none";
@@ -106,27 +113,94 @@ export function selectDisplayedInput(
   recorded: InputFrame | undefined,
   mode: InputViewMode,
 ): DisplayedInput {
-  if (!recorded) return { input: undefined, note: null, cpuPadOnly: false };
+  if (!recorded) {
+    return {
+      input: undefined,
+      note: null,
+      cpuPadOnly: false,
+      stickMax: APPLIED_STICK_MAX,
+    };
+  }
   const kind = inputKind(replay, recorded.frame);
   // A processed CPU frame holds the AI's output, so only raw frames lack it.
   const cpuPadOnly = kind === "raw" && isCpuPort(replay, recorded.port);
+  const stickMax = kind === "raw" ? RAW_STICK_MAX : APPLIED_STICK_MAX;
   if (mode === "raw") {
     return {
       input: recorded,
       note: kind === "processed" ? "processed-source" : null,
       cpuPadOnly,
+      stickMax,
     };
   }
   // Applied mode.
   if (kind === "processed") {
-    return { input: recorded, note: null, cpuPadOnly };
+    return {
+      input: recorded,
+      note: null,
+      cpuPadOnly,
+      stickMax: APPLIED_STICK_MAX,
+    };
+  }
+  if (recorded.frame <= 0) {
+    // The countdown and frame 0 are control-locked: the fighter's input is zero.
+    return {
+      input: { ...recorded, buttons: 0, stickX: 0, stickY: 0 },
+      note: "controls-locked",
+      cpuPadOnly,
+      stickMax: APPLIED_STICK_MAX,
+    };
   }
   if (!isAppliedInputDerivable(replay, recorded.port)) {
-    return { input: recorded, note: "applied-unavailable", cpuPadOnly };
+    return {
+      input: recorded,
+      note: "applied-unavailable",
+      cpuPadOnly,
+      stickMax: RAW_STICK_MAX,
+    };
   }
   const derived: ControllerInput = deriveProcessedInput(
     recorded,
     replay.matchSettings?.backupErrorFlags ?? 0,
   );
-  return { input: { ...recorded, ...derived }, note: null, cpuPadOnly };
+  return {
+    input: { ...recorded, ...derived },
+    note: null,
+    cpuPadOnly,
+    stickMax: APPLIED_STICK_MAX,
+  };
+}
+
+/** Whether a port's game-applied input can be used for analysis, and why not. */
+export type AnalysisInputStatus = "ok" | "cpu" | "unavailable";
+
+export interface AnalysisInput {
+  readonly stickX: number;
+  readonly stickY: number;
+  readonly status: AnalysisInputStatus;
+}
+
+/**
+ * The input the game applied to a fighter, for analysis that models what the
+ * game did (DI, attack angling). Always game-applied, independent of the
+ * display toggle. `status` is "cpu" when only a CPU's pad was recorded (not
+ * the AI's output) and "unavailable" when Remix D-pad settings make the
+ * derivation invalid; in both cases the stick is the recorded value and
+ * should not be trusted.
+ */
+export function analysisInput(
+  replay: Replay,
+  recorded: InputFrame | undefined,
+): AnalysisInput {
+  const shown = selectDisplayedInput(replay, recorded, "applied");
+  const status: AnalysisInputStatus = shown.cpuPadOnly
+    ? "cpu"
+    : shown.note === "applied-unavailable"
+      ? "unavailable"
+      : "ok";
+  return {
+    stickX: shown.input?.stickX ?? 0,
+    stickY: shown.input?.stickY ?? 0,
+    status,
+  };
 }

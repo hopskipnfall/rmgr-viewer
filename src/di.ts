@@ -1,3 +1,4 @@
+import { analysisInput } from "./inputView.js";
 import {
   ActionStateId,
   getSeatedPorts,
@@ -89,6 +90,14 @@ export interface HitDIResult {
 
   /** Total number of discrete DI trigger activations during hitlag (0, 1, 2, 3, 4+). */
   readonly inputCount: number;
+
+  /**
+   * Set when the victim's game-applied input is not known (a CPU whose AI
+   * output is not recorded, or a Remix D-pad setting that the derivation
+   * cannot model). `inputs` is empty and `inputCount` is 0 then; that is
+   * "unknown", not "no DI".
+   */
+  readonly inputUnavailable: "cpu" | "dpad" | null;
 
   /** Frame-by-frame stick inputs during hitlag. */
   readonly inputs: DISingleStickInput[];
@@ -365,22 +374,31 @@ export function calculateHitDI(
   let inputCount = 0;
   const inputs: DISingleStickInput[] = [];
 
-  let lastX = prevFrame.ports[victimPort]?.input?.stickX ?? 0;
-  let lastY = prevFrame.ports[victimPort]?.input?.stickY ?? 0;
+  // DI is what the game applied, so use the game-applied input whatever the display toggle says.
+  const startInput = analysisInput(replay, startFrame.ports[victimPort]?.input);
+  const inputUnavailable =
+    startInput.status === "cpu"
+      ? "cpu"
+      : startInput.status === "unavailable"
+        ? "dpad"
+        : null;
+  const prevInput = analysisInput(replay, prevFrame.ports[victimPort]?.input);
+  let lastX = prevInput.stickX;
+  let lastY = prevInput.stickY;
   let lastRecordedPos = { x: startPost.positionX, y: startPost.positionY };
 
   let theoreticalDx = 0;
   let theoreticalDy = 0;
 
-  for (let k = 0; k < diWindow; k++) {
+  for (let k = 0; k < (inputUnavailable ? 0 : diWindow); k++) {
     const fIdx = hitFrameIndex + k;
     const f = replay.frames[fIdx];
     if (!f) break;
 
-    const pre = f.ports[victimPort]?.input;
+    const cur = analysisInput(replay, f.ports[victimPort]?.input);
     const post = f.ports[victimPort]?.state;
-    const currX = pre?.stickX ?? 0;
-    const currY = pre?.stickY ?? 0;
+    const currX = cur.stickX;
+    const currY = cur.stickY;
     const mag = Math.hypot(currX, currY);
 
     const isAct = checkDIActivation(lastX, lastY, currX, currY);
@@ -472,6 +490,7 @@ export function calculateHitDI(
     diWindowFrames: diWindow,
     endHitlagFrameIndex,
     isElectric,
+    inputUnavailable,
     inputCount,
     inputs,
     startPos,

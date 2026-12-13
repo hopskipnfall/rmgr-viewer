@@ -449,4 +449,90 @@ describe("calculateHitDI and extractAllHitsWithDI", () => {
     expect(allHits.map((h) => h.victimPort).sort()).toEqual([0, 1]);
     expect(allHits.every((h) => h.hitFrameIndex === 10)).toBe(true);
   });
+  describe("input representation", () => {
+    /** The mock replay re-labelled as a familyVersion 6 (raw input) file, with port 1's stick overridden per frame. */
+    function makeRawReplay(
+      sticks: Record<number, [number, number]>,
+      extra?: Record<string, unknown>,
+    ): Replay {
+      const base = makeMockReplay({ withDI: false });
+      const frames = base.frames.map((fr) => {
+        const stick = sticks[fr.frame];
+        const port1 = fr.ports[1 as PortIndex];
+        if (!stick || !port1) return fr;
+        return {
+          ...fr,
+          ports: {
+            ...fr.ports,
+            1: {
+              ...port1,
+              input: { ...port1.input, stickX: stick[0], stickY: stick[1] },
+            },
+          },
+        };
+      });
+      return {
+        ...base,
+        header: { ...base.header, familyVersion: 6 },
+        frames,
+        ...extra,
+      } as unknown as Replay;
+    }
+
+    it("clamps raw sticks to the game range for activations and cancellation inputs", () => {
+      const replay = makeRawReplay({ 13: [110, 0], 15: [-60, 0] });
+      const hit = calculateHitDI(replay, 10, 1 as PortIndex, 0 as PortIndex);
+      expect(hit?.inputUnavailable).toBeNull();
+      const activations = hit?.inputs.filter((i) => i.isActivation) ?? [];
+      expect(activations.map((i) => i.stickX)).toEqual([80, -60]);
+      expect(hit?.inputs.every((i) => Math.abs(i.stickX) <= 80)).toBe(true);
+      expect(hit?.theoreticalDisplacement?.dx).toBeCloseTo((80 - 60) * 2.1);
+    });
+
+    it("halves the stick under the half-stick flag", () => {
+      const replay = makeRawReplay(
+        { 13: [100, 0] },
+        { matchSettings: { backupErrorFlags: 0x02 } },
+      );
+      const hit = calculateHitDI(replay, 10, 1 as PortIndex, 0 as PortIndex);
+      expect(hit?.inputs.map((i) => i.stickX).filter((x) => x !== 0)).toEqual([
+        40,
+      ]);
+    });
+
+    it("marks a CPU victim on raw frames as unavailable instead of no DI", () => {
+      const replay = makeRawReplay(
+        { 13: [100, 0] },
+        {
+          matchStart: {
+            playerNames: ["", "", "", ""],
+            slotType: ["human", "cpu", "empty", "empty"],
+          },
+        },
+      );
+      const hit = calculateHitDI(replay, 10, 1 as PortIndex, 0 as PortIndex);
+      expect(hit?.inputUnavailable).toBe("cpu");
+      expect(hit?.inputCount).toBe(0);
+      expect(hit?.inputs).toEqual([]);
+    });
+
+    it("marks a victim with Remix D-pad settings as unavailable", () => {
+      const css = new Array<number>(76).fill(0);
+      css[16 * 4 + 1] = 2; // DpadControl, port 1
+      const replay = makeRawReplay(
+        { 13: [100, 0] },
+        { remixSettings: { cssDebugMenu: css } },
+      );
+      const hit = calculateHitDI(replay, 10, 1 as PortIndex, 0 as PortIndex);
+      expect(hit?.inputUnavailable).toBe("dpad");
+      expect(hit?.inputCount).toBe(0);
+    });
+
+    it("keeps using processed values as-is on older files", () => {
+      const replay = makeMockReplay();
+      const hit = calculateHitDI(replay, 10, 1 as PortIndex, 0 as PortIndex);
+      expect(hit?.inputUnavailable).toBeNull();
+      expect(hit?.inputCount).toBe(1);
+    });
+  });
 });

@@ -11,6 +11,7 @@ import {
   getStoredInputViewMode,
   isAppliedInputDerivable,
   rawCoverage,
+  analysisInput,
   selectDisplayedInput,
   storeInputViewMode,
 } from "./inputView.js";
@@ -65,6 +66,7 @@ describe("selectDisplayedInput", () => {
       input: rec,
       note: null,
       cpuPadOnly: false,
+      stickMax: 128,
     });
   });
 
@@ -112,6 +114,7 @@ describe("selectDisplayedInput", () => {
       input: rec,
       note: "processed-source",
       cpuPadOnly: false,
+      stickMax: 80,
     });
   });
 
@@ -122,6 +125,7 @@ describe("selectDisplayedInput", () => {
       input: rec,
       note: null,
       cpuPadOnly: false,
+      stickMax: 80,
     });
   });
 
@@ -135,10 +139,52 @@ describe("selectDisplayedInput", () => {
     expect(selectDisplayedInput(replay, proc1, "raw").note).toBe(
       "processed-source",
     );
-    expect(selectDisplayedInput(replay, raw0, "applied").input?.stickX).toBe(
-      80,
-    );
     expect(selectDisplayedInput(replay, proc1, "applied").input).toBe(proc1);
+  });
+
+  it("applied mode shows zeros and a locked note on raw countdown frames and frame 0", () => {
+    const replay = makeReplay({ familyVersion: 6 });
+    for (const frame of [-5, 0]) {
+      const shown = selectDisplayedInput(
+        replay,
+        input(frame, 0, R | ButtonBit.B, 100, -100),
+        "applied",
+      );
+      expect(shown.note).toBe("controls-locked");
+      expect(shown.input).toMatchObject({
+        frame,
+        buttons: 0,
+        stickX: 0,
+        stickY: 0,
+      });
+    }
+    // Frame 1 is the first controllable frame.
+    expect(
+      selectDisplayedInput(replay, input(1, 0, R, 100, 0), "applied").note,
+    ).toBeNull();
+  });
+
+  it("locked frames are zero even on a port with Remix D-pad settings, and raw mode is unchanged", () => {
+    const replay = makeReplay({ familyVersion: 6, dpadControl: 2 });
+    const rec = input(0, 0, R, 100, 0);
+    expect(selectDisplayedInput(replay, rec, "applied").note).toBe(
+      "controls-locked",
+    );
+    expect(selectDisplayedInput(replay, rec, "raw").input).toBe(rec);
+  });
+
+  it("uses the raw stick range for raw values and the game range for applied ones", () => {
+    const replay = makeReplay({ familyVersion: 6 });
+    const rec = input(10, 0, 0, 127, 0);
+    expect(selectDisplayedInput(replay, rec, "raw").stickMax).toBe(128);
+    expect(selectDisplayedInput(replay, rec, "applied").stickMax).toBe(80);
+    expect(
+      selectDisplayedInput(
+        makeReplay({ familyVersion: 5 }),
+        input(10, 0, 0, 80, 0),
+        "raw",
+      ).stickMax,
+    ).toBe(80);
   });
 
   it("applied mode falls back to raw with a note when DpadControl is set", () => {
@@ -148,6 +194,7 @@ describe("selectDisplayedInput", () => {
       input: rec,
       note: "applied-unavailable",
       cpuPadOnly: false,
+      stickMax: 128,
     });
   });
 
@@ -208,6 +255,7 @@ describe("selectDisplayedInput", () => {
       input: undefined,
       note: null,
       cpuPadOnly: false,
+      stickMax: 80,
     });
   });
 
@@ -219,6 +267,60 @@ describe("selectDisplayedInput", () => {
       "applied",
     );
     expect(shown.input?.buttons).toBe(R | A_Z);
+  });
+});
+
+describe("analysisInput", () => {
+  it("clamps raw sticks to the game range", () => {
+    const replay = makeReplay({ familyVersion: 6 });
+    expect(analysisInput(replay, input(10, 0, 0, 110, -127))).toEqual({
+      stickX: 80,
+      stickY: -80,
+      status: "ok",
+    });
+  });
+
+  it("halves under the half-stick flag", () => {
+    const replay = makeReplay({ familyVersion: 6, backupErrorFlags: 0x02 });
+    expect(analysisInput(replay, input(10, 0, 0, 110, 0)).stickX).toBe(40);
+  });
+
+  it("uses processed frames as-is", () => {
+    const replay = makeReplay({ familyVersion: 5 });
+    expect(analysisInput(replay, input(10, 0, 0, 33, 7))).toEqual({
+      stickX: 33,
+      stickY: 7,
+      status: "ok",
+    });
+  });
+
+  it("is zero on control-locked frames", () => {
+    const replay = makeReplay({ familyVersion: 6 });
+    expect(analysisInput(replay, input(0, 0, 0, 100, 100))).toEqual({
+      stickX: 0,
+      stickY: 0,
+      status: "ok",
+    });
+  });
+
+  it("reports cpu and unavailable ports", () => {
+    const cpu = makeReplay({
+      familyVersion: 6,
+      slotType: ["human", "cpu", "empty", "empty"],
+    });
+    expect(analysisInput(cpu, input(10, 1, 0, 0, 0)).status).toBe("cpu");
+    const dpad = makeReplay({ familyVersion: 6, dpadFunctions: 3 });
+    expect(analysisInput(dpad, input(10, 0, 0, 50, 0)).status).toBe(
+      "unavailable",
+    );
+  });
+
+  it("is neutral for a missing frame", () => {
+    expect(analysisInput(makeReplay({ familyVersion: 6 }), undefined)).toEqual({
+      stickX: 0,
+      stickY: 0,
+      status: "ok",
+    });
   });
 });
 

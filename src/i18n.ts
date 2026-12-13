@@ -437,6 +437,12 @@ export interface Translations {
   inputNoteUnavailableTitle: string;
   inputNoteCpu: string;
   inputNoteCpuTitle: string;
+  inputNoteLocked: string;
+  inputNoteLockedTitle: string;
+  padNoInput: string;
+  diBadgeUnavailable: string;
+  diUnavailableCpu: string;
+  diUnavailableDpad: string;
   cameraLockBtn: string;
   cameraLockBtnActive: string;
   cameraZoomOutTitle: string;
@@ -1186,6 +1192,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     inputNoteCpu: "CPU: AI input not recorded",
     inputNoteCpuTitle:
       "The replay holds this port's pad, normally neutral, not the input the AI gave its fighter.",
+    inputNoteLocked: "controls locked",
+    inputNoteLockedTitle:
+      "Fighters cannot be controlled during the countdown and on the first frame, so the game applied no input.",
+    padNoInput: "no input this frame",
+    diBadgeUnavailable: "DI n/a",
+    diUnavailableCpu:
+      "DI unavailable: a CPU's input is not recorded (the replay holds its pad, not the AI's output).",
+    diUnavailableDpad:
+      "DI unavailable: this port uses Smash Remix D-pad control or D-pad functions, so the game-applied input cannot be derived.",
     cameraLockBtn: "🔓 Lock Camera",
     cameraLockBtnActive: "🔒 Unlock Camera",
     cameraZoomOutTitle: "Zoom out",
@@ -1936,6 +1951,15 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     inputNoteCpu: "CPU: AIの入力は記録されていません",
     inputNoteCpuTitle:
       "このポートのパッド(通常は無入力)が記録されており、AIがファイターに与えた入力ではありません。",
+    inputNoteLocked: "操作不能",
+    inputNoteLockedTitle:
+      "カウントダウン中と最初のフレームではファイターを操作できないため、ゲームは入力を適用していません。",
+    padNoInput: "このフレームの入力なし",
+    diBadgeUnavailable: "DI不明",
+    diUnavailableCpu:
+      "DIは不明です: CPUの入力は記録されていません (リプレイにはAIの出力ではなくパッドが保存されています)。",
+    diUnavailableDpad:
+      "DIは不明です: このポートはSmash Remixの十字キー操作または十字キー機能を使っているため、ゲーム適用後の入力を導出できません。",
     cameraLockBtn: "🔓 カメラを固定",
     cameraLockBtnActive: "🔒 固定を解除",
     cameraZoomOutTitle: "ズームアウト",
