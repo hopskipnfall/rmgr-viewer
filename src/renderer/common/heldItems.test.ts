@@ -13,7 +13,9 @@ import { extractBombExplosions } from "./bombEvents.js";
 import {
   getHeldItemPlacement,
   getItemWorldPosition,
-  isPortHoldingItem,
+  isHeavyItem,
+  isItemHiddenAction,
+  shouldDrawLinkSpecial,
   shouldDrawSyntheticHeldItem,
 } from "./heldItems.js";
 
@@ -49,6 +51,21 @@ function frameOf(items: unknown[], x = 100, dir: 1 | -1 = 1): Frame {
     },
     items,
   } as never;
+}
+
+function recordingCtx() {
+  const arcs: Array<[number, number]> = [];
+  const target: Record<string | symbol, unknown> = {
+    createRadialGradient: () => ({ addColorStop: () => undefined }),
+    createLinearGradient: () => ({ addColorStop: () => undefined }),
+    measureText: () => ({ width: 10 }),
+    arc: (x: number, y: number) => arcs.push([x, y]),
+  };
+  const ctx = new Proxy(target, {
+    get: (t, k) => (k in t ? t[k] : (t[k] = vi.fn())),
+    set: (t, k, v) => ((t[k] = v), true),
+  }) as unknown as CanvasRenderingContext2D;
+  return { ctx, arcs };
 }
 
 describe("getHeldItemPlacement", () => {
@@ -96,19 +113,69 @@ describe("getItemWorldPosition", () => {
   });
 });
 
-describe("isPortHoldingItem / shouldDrawSyntheticHeldItem", () => {
-  it("detects the holder port", () => {
-    const f = frameOf([item({ holderPort: 1 }), item({ holderPort: 0xff })]);
-    expect(isPortHoldingItem(f, 1)).toBe(true);
-    expect(isPortHoldingItem(f, 0)).toBe(false);
-  });
-
+describe("shouldDrawSyntheticHeldItem / shouldDrawLinkSpecial", () => {
   it("suppresses the synthetic bomb only on files with holder data", () => {
     expect(shouldDrawSyntheticHeldItem(null)).toBe(true);
     expect(shouldDrawSyntheticHeldItem({} as Replay)).toBe(true);
     expect(
       shouldDrawSyntheticHeldItem({ hasItemHolderData: true } as Replay),
     ).toBe(false);
+  });
+
+  it("keeps the spin attack but drops the bomb on v7 files", () => {
+    const v7 = { hasItemHolderData: true } as Replay;
+    const old = {} as Replay;
+    expect(shouldDrawLinkSpecial("bomb", v7)).toBe(false);
+    expect(shouldDrawLinkSpecial("bomb", old)).toBe(true);
+    expect(shouldDrawLinkSpecial("spin_attack", v7)).toBe(true);
+    expect(shouldDrawLinkSpecial(null, old)).toBe(false);
+  });
+});
+
+describe("heavy items and hidden holders", () => {
+  it("carries crates and barrels overhead, centred", () => {
+    const f = frameOf([]);
+    const size = characterSize(LINK);
+    const crate = getHeldItemPlacement(
+      item({ kind: ITKind.Crate, holderPort: 1 }),
+      f,
+    )!;
+    const barrel = getHeldItemPlacement(
+      item({ kind: ITKind.Barrel, holderPort: 1 }),
+      frameOf([], 100, -1),
+    )!;
+    expect(isHeavyItem(item({ kind: ITKind.Crate }))).toBe(true);
+    expect(isHeavyItem(item({ kind: ITKind.Bomb }))).toBe(false);
+    expect(crate.x).toBe(100);
+    expect(barrel.x).toBe(100);
+    expect(crate.y).toBeCloseTo(size.height * 1.1);
+  });
+
+  it("flags states where the game hides the held item", () => {
+    expect(isItemHiddenAction(178)).toBe(true);
+    expect(isItemHiddenAction(61)).toBe(true);
+    expect(isItemHiddenAction(0x0a)).toBe(false);
+  });
+
+  it("does not draw a held item while its holder is hidden", () => {
+    const f = frameOf([]);
+    (f.ports[1] as { state: { actionStateId: number } }).state.actionStateId =
+      178;
+    const camera = new Camera(800, 600);
+    const r = recordingCtx();
+    drawItemObjects(r.ctx, camera, [item({ holderPort: 1 })], null, f);
+    expect(r.arcs).toHaveLength(0);
+  });
+});
+
+describe("crouch placement", () => {
+  it("lowers the hand when the holder crouches", () => {
+    const stand = getHeldItemPlacement(item({ holderPort: 1 }), frameOf([]))!;
+    const f = frameOf([]);
+    (f.ports[1] as { state: { actionStateId: number } }).state.actionStateId =
+      0x1d; // CrouchIdle
+    const crouch = getHeldItemPlacement(item({ holderPort: 1 }), f)!;
+    expect(crouch.y).toBeCloseTo(stand.y / 2);
   });
 });
 
@@ -130,14 +197,6 @@ describe("bomb explosions with held bombs", () => {
     expect(ev[0]).toMatchObject({ startFrame: 3, x: 300, y: 50 });
   });
 
-  it("does not explode a held bomb at the bogus model offset", () => {
-    const held = item({ ...BOGUS, holderPort: 1 });
-    const ev = extractBombExplosions(replayOf([frameOf([held]), frameOf([])]));
-    expect(ev).toHaveLength(1);
-    expect(ev[0]!.x).not.toBe(BOGUS.positionX);
-    expect(ev[0]!.y).not.toBe(BOGUS.positionY);
-  });
-
   it("ignores a held bomb whose holder is absent", () => {
     const held = item({ ...BOGUS, holderPort: 3 });
     expect(
@@ -155,21 +214,6 @@ describe("itemVanished", () => {
 });
 
 describe("drawItemObjects with a held item", () => {
-  function recordingCtx() {
-    const arcs: Array<[number, number]> = [];
-    const target: Record<string | symbol, unknown> = {
-      createRadialGradient: () => ({ addColorStop: () => undefined }),
-      createLinearGradient: () => ({ addColorStop: () => undefined }),
-      measureText: () => ({ width: 10 }),
-      arc: (x: number, y: number) => arcs.push([x, y]),
-    };
-    const ctx = new Proxy(target, {
-      get: (t, k) => (k in t ? t[k] : vi.fn()),
-      set: (t, k, v) => ((t[k] = v), true),
-    }) as unknown as CanvasRenderingContext2D;
-    return { ctx, arcs };
-  }
-
   it("draws at the hand, not at the recorded model offset, and skips orphans", () => {
     const camera = new Camera(800, 600);
     const f = frameOf([]);
@@ -198,5 +242,27 @@ describe("drawItemObjects with a held item", () => {
       f,
     );
     expect(b.arcs).toHaveLength(0);
+  });
+});
+
+describe("held Link bomb scale", () => {
+  const scales = (over: Record<string, unknown>) => {
+    const r = recordingCtx();
+    drawItemObjects(
+      r.ctx,
+      new Camera(800, 600),
+      [item({ holderPort: 1, ...over })],
+      null,
+      frameOf([]),
+    );
+    return (r.ctx.scale as unknown as { mock: { calls: number[][] } }).mock
+      .calls;
+  };
+
+  it("applies the recorded scale to a held bomb only", () => {
+    expect(scales({ scaleX: 1.6 }).some((c) => c[0] === 1.6)).toBe(true);
+    expect(
+      scales({ kind: ITKind.Crate, scaleX: 1.6 }).some((c) => c[0] === 1.6),
+    ).toBe(false);
   });
 });

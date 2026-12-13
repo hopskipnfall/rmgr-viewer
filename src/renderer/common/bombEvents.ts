@@ -1,4 +1,10 @@
-import { ITKind, ItemLinkId, WPKind, type Replay } from "@hopskipnfall/rmgr";
+import {
+  ITKind,
+  ItemLinkId,
+  WPKind,
+  isItemHeld,
+  type Replay,
+} from "@hopskipnfall/rmgr";
 import { getItemWorldPosition } from "./heldItems.js";
 import { stageBlastZone, DREAM_LAND_BLAST_ZONE } from "../../stageGeometry.js";
 
@@ -77,6 +83,7 @@ export function extractBombExplosions(replay: Replay): BombExplosionEvent[] {
       linkId: number;
       isBobOmb: boolean;
       isSamusBomb: boolean;
+      wasHeld: boolean;
     }
   >();
 
@@ -105,6 +112,7 @@ export function extractBombExplosions(replay: Replay): BombExplosionEvent[] {
           linkId: item.linkId,
           isBobOmb: item.kind === ITKind.BobOmb,
           isSamusBomb: isSamusBombObject(item.linkId, item.kind),
+          wasHeld: isItemHeld(item),
         });
       }
     }
@@ -123,7 +131,9 @@ export function extractBombExplosions(replay: Replay): BombExplosionEvent[] {
             inBounds = false;
           }
         }
-        if (inBounds) {
+        // A bomb last seen held was destroyed with its holder (KO, pipe, ...);
+        // a held bomb that times out is released first and explodes as free.
+        if (inBounds && !bomb.wasHeld) {
           explosions.push({
             startFrame: f,
             x: bomb.x,

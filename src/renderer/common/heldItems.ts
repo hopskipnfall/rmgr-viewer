@@ -1,4 +1,6 @@
 import {
+  ITKind,
+  ItemLinkId,
   isItemHeld,
   type Frame,
   type ItemUpdate,
@@ -17,6 +19,40 @@ export interface HeldItemPlacement {
   y: number;
   facingRight: boolean;
   holderPort: PortIndex;
+  /** True when the game does not draw the holder's item right now. */
+  hidden: boolean;
+}
+
+/**
+ * Heavy items (nITWeightHeavy: Crate and Barrel) are carried overhead at
+ * joint_itemheavy_id rather than in the hand. Remix heavy items are not
+ * identifiable from the recorded kind, so they draw in the hand.
+ */
+export function isHeavyItem(item: ItemUpdate): boolean {
+  return (
+    item.linkId === ItemLinkId.Item &&
+    (item.kind === ITKind.Crate || item.kind === ITKind.Barrel)
+  );
+}
+
+/** Heavy items sit centred above the head, as a fraction of body height. */
+const HEAVY_HEIGHT_FRACTION = 1.1;
+
+// Action states in which the game hides the holder's item (the fighter is
+// invisible or off-screen: is_invisible / itDisplayCheckItemVisible). Ids are
+// the rmgr ActionStateId values (decomp nFTCommonStatus minus 16 here).
+const ACTION_BARREL_CANNON = 61;
+const ACTION_CAPTURE_WAIT_KIRBY = 174; // inside Kirby after inhale
+const ACTION_CAPTURE_YOSHI = 177; // being swallowed by Yoshi
+const ACTION_YOSHI_EGG = 178;
+
+export function isItemHiddenAction(actionStateId: number): boolean {
+  return (
+    actionStateId === ACTION_BARREL_CANNON ||
+    actionStateId === ACTION_CAPTURE_WAIT_KIRBY ||
+    actionStateId === ACTION_CAPTURE_YOSHI ||
+    actionStateId === ACTION_YOSHI_EGG
+  );
 }
 
 /** How far in front of the holder's centerline the hand sits, in half-widths. */
@@ -41,11 +77,17 @@ export function getHeldItemPlacement(
   const size = characterSize(state.characterId);
   const height = size.height * (isCrouchState(state.actionStateId) ? 0.5 : 1);
   const dir = state.facingDirection >= 0 ? 1 : -1;
+  const heavy = isHeavyItem(item);
   return {
-    x: state.positionX + dir * (size.width / 2) * HAND_FORWARD_HALF_WIDTHS,
-    y: state.positionY + height * HAND_HEIGHT_FRACTION,
+    x: heavy
+      ? state.positionX
+      : state.positionX + dir * (size.width / 2) * HAND_FORWARD_HALF_WIDTHS,
+    y:
+      state.positionY +
+      height * (heavy ? HEAVY_HEIGHT_FRACTION : HAND_HEIGHT_FRACTION),
     facingRight: dir > 0,
     holderPort,
+    hidden: isItemHiddenAction(state.actionStateId),
   };
 }
 
@@ -63,16 +105,6 @@ export function getItemWorldPosition(
   return placement ? { x: placement.x, y: placement.y } : null;
 }
 
-/** True when `frame` records an item held by `port`. */
-export function isPortHoldingItem(
-  frame: Frame | undefined,
-  port: PortIndex,
-): boolean {
-  return (frame?.items ?? []).some(
-    (it) => isItemHeld(it) && it.holderPort === port,
-  );
-}
-
 /**
  * Whether the character renderer should draw its own approximation of a held
  * item (Link's pulled bomb). On v7+ files the recorded held item is drawn
@@ -82,4 +114,13 @@ export function shouldDrawSyntheticHeldItem(
   replay: Replay | null | undefined,
 ): boolean {
   return !replay?.hasItemHolderData;
+}
+
+/** Whether to draw Link's synthetic special for this state on this replay. */
+export function shouldDrawLinkSpecial(
+  specialType: "spin_attack" | "bomb" | null,
+  replay: Replay | null | undefined,
+): boolean {
+  if (!specialType) return false;
+  return specialType !== "bomb" || shouldDrawSyntheticHeldItem(replay);
 }

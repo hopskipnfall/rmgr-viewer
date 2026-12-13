@@ -60,7 +60,7 @@ export function drawItemObjects(
     // facing). A held item whose holder is not in the frame is skipped.
     const held = isItemHeld(item);
     const placement = held ? getHeldItemPlacement(item, frame) : null;
-    if (held && !placement) continue;
+    if (held && (!placement || placement.hidden)) continue;
     const { x, y } = placement
       ? camera.worldToScreen(placement.x, placement.y)
       : camera.worldToScreen(item.positionX, item.positionY);
@@ -80,6 +80,16 @@ export function drawItemObjects(
     ctx.translate(x, y);
     ctx.scale(markerScale, markerScale);
     ctx.translate(-x, -y);
+    // Link's held bomb swells and pulses as it nears detonation; the recorded
+    // scale carries that. Other kinds stay at marker size.
+    if (placement && !isWeapon && item.kind === ITKind.Bomb) {
+      const s = item.scaleX ?? 1;
+      if (Number.isFinite(s) && s > 0.2 && s < 5) {
+        ctx.translate(x, y);
+        ctx.scale(s, s);
+        ctx.translate(-x, -y);
+      }
+    }
     if (placement && !placement.facingRight) {
       ctx.translate(x, 0);
       ctx.scale(-1, 1);
