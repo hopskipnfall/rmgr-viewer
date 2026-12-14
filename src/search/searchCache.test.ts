@@ -24,6 +24,7 @@ const value = (n: number) => ({
     (_, i) => ({ id: i }) as unknown as PlaylistClip,
   ),
   unloadedCount: 0,
+  pausesByGame: new Map(),
 });
 
 describe("searchCacheKey", () => {
