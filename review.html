@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark" />
+    <title>Desync review queue</title>
+    <style>
+      :root {
+        --bg: #0b0c10;
+        --panel: #16181f;
+        --border: #262a35;
+        --text: #e6e8ee;
+        --muted: #8b90a0;
+        --good: #1f9d55;
+        --bad: #d64545;
+        --unsure: #d9a21b;
+        --skip: #4a5163;
+        --accent: #5b8def;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.4 system-ui,
+          -apple-system,
+          "Segoe UI",
+          "Hiragino Sans",
+          "Noto Sans CJK JP",
+          "Yu Gothic",
+          sans-serif;
+      }
+      main {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 8px 12px calc(16px + env(safe-area-inset-bottom));
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        align-items: baseline;
+        justify-content: space-between;
+      }
+      h1 {
+        font-size: 16px;
+        margin: 6px 0;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      #stageWrap {
+        position: relative;
+        width: 100%;
+        background: #000;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      #stageCanvas {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      #hud {
+        position: absolute;
+        left: 6px;
+        right: 6px;
+        top: 4px;
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+        pointer-events: none;
+        font-size: 13px;
+        text-shadow: 0 1px 2px #000;
+      }
+      #hud .p {
+        background: rgba(0, 0, 0, 0.45);
+        padding: 2px 8px;
+        border-radius: 6px;
+        min-width: 0;
+        max-width: 48%;
+      }
+      #hud .n {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #status {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+      }
+      #meta {
+        margin: 6px 0;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 14px;
+      }
+      #meta b {
+        color: var(--text);
+      }
+      #controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 4px 0;
+      }
+      #scrubberBar {
+        position: relative;
+        flex: 1;
+        height: 28px;
+        cursor: pointer;
+        touch-action: none;
+        background: var(--panel);
+        border-radius: 4px;
+      }
+      #matchTimelineCanvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        display: block;
+      }
+      #scrubberThumb {
+        position: absolute;
+        top: 2px;
+        width: 4px;
+        height: 24px;
+        margin-left: -2px;
+        border-radius: 2px;
+        background: #fff;
+        box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
+        pointer-events: none;
+      }
+      #scrubberBar:focus-visible {
+        outline: 2px solid var(--accent);
+      }
+      button {
+        font: inherit;
+        color: var(--text);
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 12px;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      button:disabled {
+        opacity: 0.4;
+      }
+      button.active {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      #frameLabel {
+        font-variant-numeric: tabular-nums;
+        min-width: 9ch;
+        text-align: right;
+      }
+      #labelBtns {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 8px;
+        margin: 10px 0;
+      }
+      #labelBtns button {
+        font-size: 18px;
+        font-weight: 700;
+        padding: 18px 6px;
+        border: 0;
+        color: #fff;
+      }
+      #labelBtns small {
+        display: block;
+        font-weight: 400;
+        font-size: 12px;
+        opacity: 0.85;
+      }
+      #bGood {
+        background: var(--good);
+      }
+      #bDesync {
+        background: var(--bad);
+      }
+      #bUnsure {
+        background: var(--unsure);
+        color: #111 !important;
+      }
+      #bSkip {
+        background: var(--skip);
+      }
+      #desyncPanel {
+        border: 1px solid var(--bad);
+        border-radius: 8px;
+        padding: 8px;
+        margin: 8px 0;
+      }
+      #desyncPanel label {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      #desyncFrame {
+        width: 9ch;
+        font: inherit;
+        padding: 6px;
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+      }
+      #desyncPanel .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+      }
+      #note {
+        width: 100%;
+        font: inherit;
+        padding: 8px;
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        resize: vertical;
+      }
+      #last {
+        border: 1px solid var(--border);
+        background: var(--panel);
+        border-radius: 8px;
+        padding: 8px 10px;
+        margin: 8px 0;
+      }
+      #last .agree {
+        color: var(--good);
+        font-weight: 600;
+      }
+      #last .disagree {
+        color: var(--bad);
+        font-weight: 600;
+      }
+      #last ul {
+        margin: 4px 0 0;
+        padding-left: 18px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 560px) {
+        #labelBtns {
+          grid-template-columns: 1fr 1fr;
+        }
+        #labelBtns button {
+          padding: 22px 6px;
+        }
+        #labelBtns small {
+          display: none;
+        }
+        .kbd-hint {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Desync review <span id="batch" class="muted"></span></h1>
+        <div id="progress" class="muted"></div>
+      </header>
+      <div id="last" hidden></div>
+      <div id="stageWrap">
+        <canvas id="stageCanvas" width="640" height="400"></canvas>
+        <div id="hud"></div>
+        <div id="status">Loading…</div>
+      </div>
+      <div id="meta"></div>
+      <div id="controls">
+        <button id="playBtn" aria-label="Play or pause">Pause</button>
+        <div
+          id="scrubberBar"
+          role="slider"
+          tabindex="0"
+          aria-label="Playback position"
+          aria-valuemin="0"
+          aria-valuemax="0"
+          aria-valuenow="0"
+        >
+          <canvas id="matchTimelineCanvas"></canvas>
+          <div id="scrubberThumb"></div>
+        </div>
+        <span id="frameLabel"></span>
+      </div>
+      <div
+        id="controls2"
+        style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap"
+      >
+        <span class="muted">Speed</span>
+        <button class="speed" data-speed="1">1x</button>
+        <button class="speed" data-speed="2">2x</button>
+        <button class="speed" data-speed="4">4x</button>
+        <span class="muted kbd-hint"
+          >Arrows: seek 5 s (Shift = 1 frame, Up/Down = 30 s) · Space:
+          play/pause · Z: undo</span
+        >
+      </div>
+      <div id="desyncPanel" hidden>
+        <label
+          >Desync noticed at frame
+          <input id="desyncFrame" type="number" min="0" inputmode="numeric" />
+          <button id="dfMinus" aria-label="Back 1 frame">-1</button>
+          <button id="dfPlus" aria-label="Forward 1 frame">+1</button>
+          <button id="dfNow">Use current frame</button>
+        </label>
+        <div class="row">
+          <button id="dfConfirm" class="active">
+            Confirm desync (Enter / D)
+          </button>
+          <button id="dfCancel">Cancel (Esc)</button>
+        </div>
+      </div>
+      <div id="labelBtns">
+        <button id="bGood">Good<small>G</small></button>
+        <button id="bDesync">Desynced<small>D</small></button>
+        <button id="bUnsure">Can't tell<small>U</small></button>
+        <button id="bSkip">Skip<small>S</small></button>
+      </div>
+      <textarea
+        id="note"
+        rows="2"
+        placeholder="Note (optional; shortcuts are off while typing here)"
+      ></textarea>
+      <div style="margin-top: 8px">
+        <button id="undoBtn" disabled>Undo last label (Z)</button>
+      </div>
+    </main>
+    <script type="module" src="/src/review/review.ts"></script>
+  </body>
+</html>
