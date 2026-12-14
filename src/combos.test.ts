@@ -1014,6 +1014,199 @@ describe("computeComboEscapeGaps", () => {
       expect(fIdx).toBeLessThanOrEqual(gap.gapEndFrameIndex);
     }
   });
+
+  it("detects a 1-frame gap on same-frame hitstun expiry and immediate re-hit (hitstun 1 -> 0 -> N)", () => {
+    const frames: Frame[] = [
+      // F4909: end of 2-hit segment with 1 frame of hitstun remaining
+      makeFrame(
+        4909,
+        { state: 0xd2, x: 2700, y: 180 },
+        {
+          state: 0x33,
+          x: 2770,
+          y: 180,
+          dmg: 54,
+          comboHit: 2,
+          hitstun: 1,
+        },
+      ),
+      // F4910: Priority 5 dropped hitstun 1 -> 0 and reset comboHit 2 -> 0 before Priority 1 landed a re-hit
+      makeFrame(
+        4910,
+        { state: 0xd2, x: 2700, y: 180 },
+        {
+          state: 0x33,
+          x: 2772,
+          y: 182,
+          dmg: 72,
+          comboHit: 1,
+          hitstun: 79,
+        },
+      ),
+    ];
+
+    const replay = makeMockReplay(frames);
+    const combos = computeCombos(replay);
+    expect(
+      combos.map((c) => [c.startFrame, c.comboEndFrame, c.hitCount]),
+    ).toEqual([
+      [4909, 4909, 2],
+      [4910, 4910, 1],
+    ]);
+    expect(joinCombosAcrossGaps(combos)).toHaveLength(1);
+
+    const gaps = computeComboEscapeGaps(replay);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]).toMatchObject({
+      victimPort: 1,
+      attackerPort: 0,
+      gapStartFrame: 4910,
+      gapEndFrame: 4910,
+      gapStartFrameIndex: 1,
+      gapEndFrameIndex: 1,
+      actionableFrameIndices: [1],
+      actionableFrameCount: 1,
+      anchorWorldX: 2772,
+      anchorWorldY: 182,
+      anchorFacingRight: false,
+    });
+  });
+
+  it("detects a 1-frame gap when comboHitCount resets 1 -> 0 -> 1 on same-frame re-hit", () => {
+    const frames: Frame[] = [
+      makeFrame(
+        198,
+        { state: 0xc7, x: 0, y: 0 },
+        { state: 0x30, x: 50, y: 0, dmg: 30, comboHit: 1, hitstun: 1 },
+      ),
+      makeFrame(
+        199,
+        { state: 0xc7, x: 0, y: 0 },
+        { state: 0x30, x: 55, y: 0, dmg: 38, comboHit: 1, hitstun: 27 },
+      ),
+    ];
+
+    const replay = makeMockReplay(frames);
+    expect(
+      computeCombos(replay).map((c) => [
+        c.startFrame,
+        c.comboEndFrame,
+        c.hitCount,
+      ]),
+    ).toEqual([
+      [198, 198, 1],
+      [199, 199, 1],
+    ]);
+
+    const gaps = computeComboEscapeGaps(replay);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]).toMatchObject({
+      gapStartFrame: 199,
+      gapEndFrame: 199,
+      actionableFrameIndices: [1],
+      actionableFrameCount: 1,
+    });
+  });
+
+  it("does not flag true combos, Remix non-reset hits, grabs, stock losses, or frozen frames as same-frame gaps", () => {
+    // 1. True combo (hitstun=2 -> 79, combo=2 -> 3)
+    const trueCombo = makeMockReplay([
+      makeFrame(
+        10,
+        { state: 0x0a, x: 0, y: 0 },
+        { state: 0x33, x: 50, y: 0, dmg: 54, comboHit: 2, hitstun: 2 },
+      ),
+      makeFrame(
+        11,
+        { state: 0x0a, x: 0, y: 0 },
+        { state: 0x33, x: 52, y: 0, dmg: 72, comboHit: 3, hitstun: 79 },
+      ),
+    ]);
+    expect(computeComboEscapeGaps(trueCombo)).toEqual([]);
+
+    // 2. Remix same-frame hit where comboHitCount increments without resetting (hitstun=1 -> 79, combo=2 -> 3)
+    const remixNoReset = makeMockReplay([
+      makeFrame(
+        10,
+        { state: 0x0a, x: 0, y: 0 },
+        { state: 0x33, x: 50, y: 0, dmg: 54, comboHit: 2, hitstun: 1 },
+      ),
+      makeFrame(
+        11,
+        { state: 0x0a, x: 0, y: 0 },
+        { state: 0x33, x: 52, y: 0, dmg: 72, comboHit: 3, hitstun: 79 },
+      ),
+    ]);
+    expect(computeComboEscapeGaps(remixNoReset)).toEqual([]);
+
+    // 3. Grab-initiated throw transition (0xba ThrownFoxF with aliased hitstun=1 -> throw hit)
+    const grabThrow = makeMockReplay([
+      makeFrame(
+        10,
+        { state: 0x0a, x: 0, y: 0 },
+        {
+          state: 0x0ba,
+          x: 50,
+          y: 0,
+          dmg: 75,
+          comboHit: 0,
+          hitstun: 1,
+        },
+      ),
+      makeFrame(
+        11,
+        { state: 0x0a, x: 0, y: 0 },
+        { state: 0x34, x: 60, y: 10, dmg: 89, comboHit: 1, hitstun: 84 },
+      ),
+    ]);
+    expect(computeComboEscapeGaps(grabThrow)).toEqual([]);
+
+    // 4. Stock-loss transition
+    const stockLoss = makeMockReplay([
+      makeFrame(
+        10,
+        { state: 0x0a, x: 0, y: 0 },
+        {
+          state: 0x33,
+          x: 50,
+          y: 0,
+          dmg: 54,
+          comboHit: 2,
+          hitstun: 1,
+          stocks: 2,
+        },
+      ),
+      makeFrame(
+        11,
+        { state: 0x0a, x: 0, y: 0 },
+        {
+          state: 0x33,
+          x: 0,
+          y: 0,
+          dmg: 72,
+          comboHit: 1,
+          hitstun: 79,
+          stocks: 1,
+        },
+      ),
+    ]);
+    expect(computeComboEscapeGaps(stockLoss)).toEqual([]);
+
+    // 5. No new hit (identical damage and hitstun=1)
+    const unchanged = makeMockReplay([
+      makeFrame(
+        10,
+        { state: 0x0a, x: 0, y: 0 },
+        { state: 0x33, x: 50, y: 0, dmg: 50, comboHit: 1, hitstun: 1 },
+      ),
+      makeFrame(
+        11,
+        { state: 0x0a, x: 0, y: 0 },
+        { state: 0x33, x: 50, y: 0, dmg: 50, comboHit: 1, hitstun: 1 },
+      ),
+    ]);
+    expect(computeComboEscapeGaps(unchanged)).toEqual([]);
+  });
 });
 
 describe("computeRollEscapeGaps", () => {

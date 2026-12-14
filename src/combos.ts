@@ -7,6 +7,7 @@ import {
   type ItemUpdate,
   type PortIndex,
   type Replay,
+  type StateFrame,
 } from "@hopskipnfall/rmgr";
 import { isHitstunState } from "./edgeGuard.js";
 import {
@@ -287,6 +288,51 @@ export interface ComboEscapeGap {
 }
 
 /**
+ * Detects a same-frame hitstun expiry and immediate re-hit: in SSB64,
+ * Priority 5 (`ftMainProcUpdateInterrupt`) decrements `hitstunCounter`
+ * (`1 -> 0`), clears hitstun (opening a real 1-frame escape window), and
+ * resets `comboHitCount` to `0` before Priority 1 (`ftMainProcSearchHitAll`)
+ * lands a new hit on the same frame (`comboHitCount: 0 -> 1`). Because
+ * `.rmgr` snapshots are captured at end-of-frame, `hitstunCounter === 0`
+ * is never recorded between `prev` and `curr`.
+ */
+export function isSameFrameHitstunExpiryRehit(
+  prev: StateFrame | undefined | null,
+  curr: StateFrame | undefined | null,
+): boolean {
+  if (!prev || !curr) return false;
+  if (
+    isDeadOrRespawningState(prev.actionStateId) ||
+    isDeadOrRespawningState(curr.actionStateId) ||
+    curr.stocksRemaining !== prev.stocksRemaining
+  ) {
+    return false;
+  }
+
+  const prevHitstun = prev.hitstunCounter ?? 0;
+  const prevComboHits = prev.comboHitCount ?? 0;
+  if (
+    !isHitstunState(prev.actionStateId, prevHitstun) ||
+    prevHitstun !== 1 ||
+    prevComboHits < 1
+  ) {
+    return false;
+  }
+
+  const currHitstun = curr.hitstunCounter ?? 0;
+  const currComboHits = curr.comboHitCount ?? 0;
+  if (!isHitstunState(curr.actionStateId, currHitstun)) {
+    return false;
+  }
+
+  return (
+    currComboHits === 1 &&
+    currComboHits <= prevComboHits &&
+    (curr.damagePercent > prev.damagePercent || currHitstun > prevHitstun)
+  );
+}
+
+/**
  * Finds all actionable escape windows strictly inside the gaps of joined combos.
  * Only applies to merged combos where joinCombosAcrossGaps joined two native segments separated by <= maxGapFrames.
  * Gaps with 0 actionable frames (e.g. victim was locked in a grab or sleep) are omitted.
@@ -317,21 +363,45 @@ export function computeComboEscapeGaps(
       combo.startFrame - prev.comboEndFrame <= maxGapFrames &&
       !attackerComboedSince
     ) {
-      // Gap strictly between prev.comboEndFrameIndex and combo.startFrameIndex (exclusive on both ends)
-      const gapStartFrameIndex = prev.comboEndFrameIndex + 1;
-      const gapEndFrameIndex = combo.startFrameIndex - 1;
+      const prevEndState =
+        replay.frames[prev.comboEndFrameIndex]?.ports[combo.victimPort]?.state;
+      const currStartState =
+        replay.frames[combo.startFrameIndex]?.ports[combo.victimPort]?.state;
+      const isSameFrameRehit =
+        combo.startFrameIndex === prev.comboEndFrameIndex + 1 &&
+        combo.startFrame - prev.comboEndFrame === 1 &&
+        isSameFrameHitstunExpiryRehit(prevEndState, currStartState);
+
+      // Gap strictly between prev.comboEndFrameIndex and combo.startFrameIndex (exclusive on both ends),
+      // or the re-hit frame itself when hitstun expired 1 -> 0 and a new hit landed on the same frame.
+      const gapStartFrameIndex = isSameFrameRehit
+        ? combo.startFrameIndex
+        : prev.comboEndFrameIndex + 1;
+      const gapEndFrameIndex = isSameFrameRehit
+        ? combo.startFrameIndex
+        : combo.startFrameIndex - 1;
+      const gapStartFrame = isSameFrameRehit
+        ? combo.startFrame
+        : prev.comboEndFrame + 1;
+      const gapEndFrame = isSameFrameRehit
+        ? combo.startFrame
+        : combo.startFrame - 1;
       const actionableFrameIndices: number[] = [];
 
-      for (let f = gapStartFrameIndex; f <= gapEndFrameIndex; f++) {
-        const state = replay.frames[f]?.ports[combo.victimPort]?.state;
-        if (state) {
-          if (
-            isActionableInComboGap(
-              state.actionStateId,
-              state.hitstunCounter ?? 0,
-            )
-          ) {
-            actionableFrameIndices.push(f);
+      if (isSameFrameRehit) {
+        actionableFrameIndices.push(combo.startFrameIndex);
+      } else {
+        for (let f = gapStartFrameIndex; f <= gapEndFrameIndex; f++) {
+          const state = replay.frames[f]?.ports[combo.victimPort]?.state;
+          if (state) {
+            if (
+              isActionableInComboGap(
+                state.actionStateId,
+                state.hitstunCounter ?? 0,
+              )
+            ) {
+              actionableFrameIndices.push(f);
+            }
           }
         }
       }
@@ -348,8 +418,8 @@ export function computeComboEscapeGaps(
         gaps.push({
           victimPort: combo.victimPort,
           attackerPort: combo.attackerPort,
-          gapStartFrame: prev.comboEndFrame + 1,
-          gapEndFrame: combo.startFrame - 1,
+          gapStartFrame,
+          gapEndFrame,
           gapStartFrameIndex,
           gapEndFrameIndex,
           actionableFrameIndices,
@@ -683,12 +753,19 @@ function scanCombos(replay: Replay, minHits: number): Combo[] {
       const isCombod = inHitstun || inCapture || comboHits > 0;
 
       if (isCombod) {
-        // If combo hit counter dropped/reset while an active combo existed, the previous combo ended
+        const prevFrame = i > 0 ? replay.frames[i - 1] : undefined;
+        const prevVictimPost =
+          prevFrame && prevFrame.frame === frameNumber - 1
+            ? prevFrame.ports[victimPort]?.state
+            : undefined;
+        // If combo hit counter dropped/reset while an active combo existed, the previous combo ended.
+        // Also split when hitstun expired 1 -> 0 in Priority 5 before a same-frame re-hit (1 -> 0 -> 1).
         const comboDroppedAndRestarted =
           active !== undefined &&
           comboHits > 0 &&
           active.lastComboHitCount > 0 &&
-          comboHits < active.lastComboHitCount;
+          (comboHits < active.lastComboHitCount ||
+            isSameFrameHitstunExpiryRehit(prevVictimPost, victimPost));
 
         if (!active || comboDroppedAndRestarted) {
           // If previous combo dropped and new damage landed, any pending lethal tracking is cancelled
