@@ -1,4 +1,5 @@
 import { GoodName } from "@hopskipnfall/rmgr";
+import { ACTION_SKELETONS } from "./skeletons/actionSkeletons.js";
 import { ATTACK_SKELETONS } from "./skeletons/attackSkeletons.js";
 import {
   FOX_BLASTER_SKELETONS,
@@ -15,9 +16,10 @@ import {
 /**
  * Which pose a fighter is in: the standing one (idleSkeletons.ts), or an attack's own
  * (attackSkeletons.ts) from the first to the last frame its hitbox is out, or Fox's while he
- * aims his blaster (foxBlaster.ts). Replays record position and facing, not joint rotations, so
- * those are the only poses there are. Nothing here
- * draws: skeleton mode does that, and art fitted to these poses could use the same lookup.
+ * aims his blaster (foxBlaster.ts), and in skeleton mode alone the pose of a ledge hang, grab,
+ * throw or special (actionSkeletons.ts). Replays record position and facing, not joint rotations,
+ * so those are the only poses there are. Nothing here draws: skeleton mode does that, and art
+ * fitted to these poses could use the same lookup.
  */
 
 export interface SkeletonJoint {
@@ -39,8 +41,8 @@ export type Outlines = readonly (readonly { x: number; y: number }[])[];
 export interface SkeletonPose {
   readonly joints: CharacterSkeleton;
   /**
-   * For an attack's pose, the first and last animation frame (1-based) it is shown on. Null for
-   * the standing pose.
+   * The first and last animation frame (1-based) the pose is shown on. Null for the standing
+   * pose, and for an action's pose that shows for the whole action.
    */
   readonly activeFrames: readonly [first: number, last: number] | null;
   /**
@@ -111,6 +113,15 @@ const attacks = [...ATTACK_SKELETONS, ...FOX_BLASTER_SKELETONS].map(
   },
 );
 
+const actions = ACTION_SKELETONS.map((action) => {
+  const activeFrames = action.frames ?? null;
+  const pose = { joints: parseSkeleton(action.joints), activeFrames };
+  const japanese = action.jpJoints
+    ? { joints: parseSkeleton(action.jpJoints), activeFrames }
+    : pose;
+  return { ...action, pose, japanese };
+});
+
 function gunAt(grip: keyof typeof FOX_GUN_GRIPS): Outlines {
   const [x, y, ux, uy, vx, vy] = FOX_GUN_GRIPS[grip];
   return FOX_GUN_SHAPE.map((outline) =>
@@ -174,4 +185,30 @@ export function getSkeletonPose(
   const pose = attacking ?? (joints ? { joints, activeFrames: null } : null);
   const gun = heldGun(state.characterId, state.actionStateId, !!attack);
   return pose && gun ? { ...pose, heldGun: gun } : pose;
+}
+
+/**
+ * The pose skeleton mode draws: an action's own where it has one, else as getSkeletonPose. The
+ * fighters' art keeps to getSkeletonPose, which leaves these actions standing.
+ */
+export function getSkeletonModePose(
+  state: Parameters<typeof getSkeletonPose>[0],
+  goodName?: string,
+): SkeletonPose | null {
+  const action = actions.find((a) => {
+    if (
+      !a.actionStateIds.includes(state.actionStateId) ||
+      !a.characterIds.includes(state.characterId)
+    ) {
+      return false;
+    }
+    if (!a.frames) return true;
+    let frame = state.actionFrameCounter + (a.counterOffset ?? 2);
+    if (a.loopFrames) frame = ((frame - 1) % a.loopFrames) + 1;
+    return frame >= a.frames[0] && frame <= a.frames[1];
+  });
+  if (!action) return getSkeletonPose(state, goodName);
+  return usesJapanese(state.characterId, goodName)
+    ? action.japanese
+    : action.pose;
 }
