@@ -12,14 +12,19 @@ import {
   JP_IDLE_SKELETONS,
   SHARED_SKELETONS,
 } from "./skeletons/idleSkeletons.js";
+import {
+  REMIX_ACTION_SKELETONS,
+  REMIX_ATTACK_SKELETONS,
+  type RemixPose,
+} from "./skeletons/remixSkeletons.js";
 
 /**
  * Which pose a fighter is in: the standing one (idleSkeletons.ts), or an attack's own
  * (attackSkeletons.ts) from the first to the last frame its hitbox is out, or Fox's while he
  * aims his blaster (foxBlaster.ts), or the pose of a ledge hang, grab, throw or special
- * (actionSkeletons.ts). Replays record position and facing, not joint rotations, so those are
- * the only poses there are. Nothing here draws: both skeleton mode and the original twelve
- * fighters' art use this lookup.
+ * (actionSkeletons.ts), or one of a Smash Remix fighter's own (remixSkeletons.ts). Replays record
+ * position and facing, not joint rotations, so those are the only poses there are. Nothing here
+ * draws: skeleton mode does that, and the original twelve fighters' art uses getArtPose.
  */
 
 export interface SkeletonJoint {
@@ -99,28 +104,104 @@ export function getCharacterSkeleton(
   return skeleton;
 }
 
-const attacks = [...ATTACK_SKELETONS, ...FOX_BLASTER_SKELETONS].map(
-  (attack) => {
-    const activeFrames = [
-      attack.firstActiveFrame,
-      attack.lastActiveFrame,
-    ] as const;
-    const pose = { joints: parseSkeleton(attack.joints), activeFrames };
-    const japanese = attack.jpJoints
-      ? { joints: parseSkeleton(attack.jpJoints), activeFrames }
-      : pose;
-    return { ...attack, pose, japanese };
-  },
-);
+/** An entry of any of the pose files, ready to look up. */
+interface PoseEntry {
+  readonly characterIds: readonly number[];
+  readonly counterOffset?: number;
+  readonly loopFrames?: number;
+  /** Null for an action whose pose shows for the whole action. */
+  readonly frames: SkeletonPose["activeFrames"];
+  readonly pose: (japanese: boolean) => SkeletonPose;
+}
 
-const actions = ACTION_SKELETONS.map((action) => {
-  const activeFrames = action.frames ?? null;
-  const pose = { joints: parseSkeleton(action.joints), activeFrames };
-  const japanese = action.jpJoints
-    ? { joints: parseSkeleton(action.jpJoints), activeFrames }
-    : pose;
-  return { ...action, pose, japanese };
-});
+/** Entries by action state, in the order given. */
+type PoseTable = Map<number, PoseEntry[]>;
+
+function add(table: PoseTable, actionStateId: number, entry: PoseEntry): void {
+  const entries = table.get(actionStateId);
+  if (entries) entries.push(entry);
+  else table.set(actionStateId, [entry]);
+}
+
+/** An entry of the originals' files, whose joint lists are complete. */
+function originalEntry(
+  data: {
+    readonly characterIds: readonly number[];
+    readonly counterOffset?: number;
+    readonly loopFrames?: number;
+    readonly joints: string;
+    readonly jpJoints?: string;
+  },
+  frames: SkeletonPose["activeFrames"],
+): PoseEntry {
+  const us = { joints: parseSkeleton(data.joints), activeFrames: frames };
+  const jp = data.jpJoints
+    ? { joints: parseSkeleton(data.jpJoints), activeFrames: frames }
+    : us;
+  const { characterIds, counterOffset, loopFrames } = data;
+  return {
+    characterIds,
+    counterOffset,
+    loopFrames,
+    frames,
+    pose: (japanese) => (japanese ? jp : us),
+  };
+}
+
+/**
+ * A Remix fighter's entry, which lists positions only: the rest is the standing skeleton's.
+ * Read on first use, there being thousands.
+ */
+function remixEntry(data: RemixPose): PoseEntry {
+  const frames = data.frames ?? null;
+  let pose: SkeletonPose | undefined;
+  const read = (): SkeletonPose => {
+    // Every id of an entry has the same skeleton's joints and parents.
+    const standing = getCharacterSkeleton(data.characterIds[0]!)!;
+    const joints = data.joints.split(";").map((point, i) => {
+      const [x, y] = point.split(",").map(Number);
+      return { ...standing[i]!, x: x!, y: y! };
+    });
+    return { joints, activeFrames: frames };
+  };
+  const { characterIds, counterOffset, loopFrames } = data;
+  return {
+    characterIds,
+    counterOffset,
+    loopFrames,
+    frames,
+    pose: () => (pose ??= read()),
+  };
+}
+
+const attacks: PoseTable = new Map();
+for (const attack of [...ATTACK_SKELETONS, ...FOX_BLASTER_SKELETONS]) {
+  const frames = [attack.firstActiveFrame, attack.lastActiveFrame] as const;
+  add(attacks, attack.actionStateId, originalEntry(attack, frames));
+}
+const actions: PoseTable = new Map();
+for (const action of ACTION_SKELETONS) {
+  const entry = originalEntry(action, action.frames ?? null);
+  for (const id of action.actionStateIds) add(actions, id, entry);
+}
+/** Smash Remix's own fighters', kept apart from the poses art is drawn in (see getArtPose). */
+const remixPoses: PoseTable = new Map();
+for (const data of [...REMIX_ACTION_SKELETONS, ...REMIX_ATTACK_SKELETONS]) {
+  const entry = remixEntry(data);
+  for (const id of data.actionStateIds) add(remixPoses, id, entry);
+}
+
+/** The move's frame number: the recorded counter is behind it (see attackSkeletons.ts). */
+function moveFrame(entry: PoseEntry, actionFrameCounter: number): number {
+  return actionFrameCounter + (entry.counterOffset ?? 2);
+}
+
+function inFrames(entry: PoseEntry, actionFrameCounter: number): boolean {
+  if (!entry.frames) return true;
+  let frame = moveFrame(entry, actionFrameCounter);
+  if (entry.loopFrames) frame = ((frame - 1) % entry.loopFrames) + 1;
+  return frame >= entry.frames[0] && frame <= entry.frames[1];
+}
 
 function gunAt(grip: keyof typeof FOX_GUN_GRIPS): Outlines {
   const [x, y, ux, uy, vx, vy] = FOX_GUN_GRIPS[grip];
@@ -159,63 +240,65 @@ export function getSkeletonPose(
   goodName?: string,
   holdUntilAttackEnd?: boolean,
 ): SkeletonPose | null {
-  const attack = attacks.find((a) => {
-    // The recorded counter is behind the animation frame (see attackSkeletons.ts).
-    const rawFrame = state.actionFrameCounter + (a.counterOffset ?? 2);
-    if (holdUntilAttackEnd) {
-      return (
-        a.actionStateId === state.actionStateId &&
+  const attack = attacks
+    .get(state.actionStateId)
+    ?.find(
+      (a) =>
         a.characterIds.includes(state.characterId) &&
-        rawFrame >= a.firstActiveFrame
-      );
-    }
-    let frame = rawFrame;
-    if (a.loopFrames) frame = ((frame - 1) % a.loopFrames) + 1;
-    return (
-      a.actionStateId === state.actionStateId &&
-      a.characterIds.includes(state.characterId) &&
-      frame >= a.firstActiveFrame &&
-      frame <= a.lastActiveFrame
+        (holdUntilAttackEnd
+          ? moveFrame(a, state.actionFrameCounter) >= a.frames![0]
+          : inFrames(a, state.actionFrameCounter)),
     );
-  });
   const joints = getCharacterSkeleton(state.characterId, goodName);
-  const attacking = usesJapanese(state.characterId, goodName)
-    ? attack?.japanese
-    : attack?.pose;
+  const attacking = attack?.pose(usesJapanese(state.characterId, goodName));
   const pose = attacking ?? (joints ? { joints, activeFrames: null } : null);
   const gun = heldGun(state.characterId, state.actionStateId, !!attack);
   return pose && gun ? { ...pose, heldGun: gun } : pose;
 }
 
+function findPose(
+  table: PoseTable,
+  state: Parameters<typeof getSkeletonPose>[0],
+  holdUntilAttackEnd?: boolean,
+): PoseEntry | undefined {
+  return table
+    .get(state.actionStateId)
+    ?.find(
+      (entry) =>
+        entry.characterIds.includes(state.characterId) &&
+        (holdUntilAttackEnd && entry.frames
+          ? moveFrame(entry, state.actionFrameCounter) >= entry.frames[0]
+          : inFrames(entry, state.actionFrameCounter)),
+    );
+}
+
 /**
- * The pose for a recorded state including ledge hangs, grabs, throws and specials
+ * The pose the fighters' art is drawn in: an original fighter's ledge hang, grab, throw or special
  * (actionSkeletons.ts), falling back to getSkeletonPose for attacks, Fox's blaster and standing.
  * When holdUntilAttackEnd is true, both attacks and windowed action poses (grabs, specials) hold
  * from their onset frame until the state ends.
+ *
+ * Smash Remix's own fighters' poses are left out: several of them borrow an original's art, which
+ * is not drawn for their moves.
  */
+export function getArtPose(
+  state: Parameters<typeof getSkeletonPose>[0],
+  goodName?: string,
+  holdUntilAttackEnd?: boolean,
+): SkeletonPose | null {
+  const action = findPose(actions, state, holdUntilAttackEnd);
+  if (!action) return getSkeletonPose(state, goodName, holdUntilAttackEnd);
+  return action.pose(usesJapanese(state.characterId, goodName));
+}
+
+/** The pose skeleton mode draws: a Remix fighter's own (remixSkeletons.ts), else as getArtPose. */
 export function getSkeletonModePose(
   state: Parameters<typeof getSkeletonPose>[0],
   goodName?: string,
   holdUntilAttackEnd?: boolean,
 ): SkeletonPose | null {
-  const action = actions.find((a) => {
-    if (
-      !a.actionStateIds.includes(state.actionStateId) ||
-      !a.characterIds.includes(state.characterId)
-    ) {
-      return false;
-    }
-    if (!a.frames) return true;
-    const rawFrame = state.actionFrameCounter + (a.counterOffset ?? 2);
-    if (holdUntilAttackEnd) {
-      return rawFrame >= a.frames[0];
-    }
-    let frame = rawFrame;
-    if (a.loopFrames) frame = ((frame - 1) % a.loopFrames) + 1;
-    return frame >= a.frames[0] && frame <= a.frames[1];
-  });
-  if (!action) return getSkeletonPose(state, goodName, holdUntilAttackEnd);
-  return usesJapanese(state.characterId, goodName)
-    ? action.japanese
-    : action.pose;
+  return (
+    findPose(remixPoses, state, holdUntilAttackEnd)?.pose(false) ??
+    getArtPose(state, goodName, holdUntilAttackEnd)
+  );
 }
