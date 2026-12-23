@@ -1,5 +1,16 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import {
+  drawEllipse,
+  drawOrderedSides,
+  drawPoly,
+  jointPt,
+  makeJointRig,
+  offsetPt,
+} from "./jointDraw.js";
+
+const SAMUS_TRUE_HEIGHT = 569;
 
 export function drawSamusPolygons(
   ctx: CanvasRenderingContext2D,
@@ -11,8 +22,10 @@ export function drawSamusPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -86,148 +99,202 @@ export function drawSamusPolygons(
     cannonGreen = resolveColor(baseCannonGreen, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Armored Power Boots & Legs
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.42 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX - 0.16 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX - 0.16 * dir * w, y);
-  ctx.lineTo(posX - 0.42 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = armorOrange;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.18 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX + 0.5 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX + 0.5 * dir * w, y);
-  ctx.lineTo(posX + 0.18 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = armorOrange;
-  ctx.fill();
-  ctx.stroke();
-
-  // Red/Orange Leg Armor & Pelvis
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 0.22 * h);
-  ctx.closePath();
-  ctx.fillStyle = pauldronYellow;
-  ctx.fill();
-  ctx.stroke();
-
-  // Red Chest Armor Plate
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX - 0.28 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = armorRed;
-  ctx.fill();
-  ctx.stroke();
-
-  // Green Chest Gem
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.08 * dir * w,
-    y - 0.62 * h,
-    Math.max(0.1, 0.09 * w),
-    Math.max(0.1, 0.09 * w),
-    0,
-    0,
-    Math.PI * 2,
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    SAMUS_TRUE_HEIGHT,
+    0x03,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = visorGreen;
-  ctx.fill();
+  const u = rig.unit;
+  const xs = rig.xScale;
 
-  // Back Pauldron
-  ctx.beginPath();
-  ctx.ellipse(
-    posX - 0.35 * dir * w,
-    y - 0.75 * h,
-    Math.max(0.1, 0.26 * w),
-    Math.max(0.1, 0.26 * w),
-    0,
-    0,
-    Math.PI * 2,
+  const pelvis = jointPt(rig, 0);
+  const neck = jointPt(rig, 1);
+  const headTop = jointPt(rig, 2);
+  const faceFront = jointPt(rig, 3);
+  const lSh = jointPt(rig, 4);
+  const rSh = jointPt(rig, 8);
+  const rHand = jointPt(rig, 9);
+  const rTip = jointPt(rig, 10);
+
+  const drawLeg = (
+    hipI: number,
+    kneeI: number,
+    footI: number,
+    toeI: number,
+  ) => {
+    const hip = jointPt(rig, hipI);
+    const knee = jointPt(rig, kneeI);
+    const foot = jointPt(rig, footI);
+    const toe = jointPt(rig, toeI);
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, hip, -32, 0),
+        offsetPt(rig, hip, 32, 0),
+        offsetPt(rig, knee, 28, 0),
+        offsetPt(rig, knee, -28, 0),
+      ],
+      pauldronYellow,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, knee, -26, 0),
+        offsetPt(rig, knee, 32, 0),
+        offsetPt(rig, foot, 24, 0),
+        offsetPt(rig, foot, -26, 0),
+      ],
+      armorOrange,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, foot, -30, 24),
+        offsetPt(rig, toe, 6, 18),
+        { x: toe.x + rig.dir * 8 * u, y },
+        { x: foot.x - rig.dir * 32 * u, y },
+      ],
+      armorOrange,
+      outlineColor,
+      outlineWidth,
+    );
+  };
+
+  const drawLeftShoulder = () => {
+    drawEllipse(
+      ctx,
+      lSh.x - rig.dir * 42 * u,
+      lSh.y + 4 * u,
+      38 * u * xs,
+      38 * u,
+      pauldronYellow,
+      outlineColor,
+      outlineWidth,
+    );
+  };
+
+  const drawRightArm = () => {
+    drawEllipse(
+      ctx,
+      rSh.x - rig.dir * 6 * u,
+      rSh.y - 16 * u,
+      38 * u * xs,
+      38 * u,
+      pauldronYellow,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, rHand, -8, 26),
+        offsetPt(rig, rTip, 0, 28),
+        offsetPt(rig, rTip, 0, -28),
+        offsetPt(rig, rHand, -8, -26),
+      ],
+      cannonGreen,
+      outlineColor,
+      outlineWidth,
+    );
+    drawEllipse(ctx, rTip.x, rTip.y, 12 * u * xs, 24 * u, visorGreen);
+  };
+
+  const drawBodyAndHead = () => {
+    // Yellow pelvis block
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, pelvis, -54, 18),
+        offsetPt(rig, pelvis, 48, 18),
+        offsetPt(rig, pelvis, 38, -86),
+        offsetPt(rig, pelvis, -52, -86),
+      ],
+      pauldronYellow,
+      outlineColor,
+      outlineWidth,
+    );
+    // Red chest plate & green chest gem
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -52, -6),
+        offsetPt(rig, neck, 48, -6),
+        offsetPt(rig, pelvis, 48, 18),
+        offsetPt(rig, pelvis, -46, 18),
+      ],
+      armorRed,
+      outlineColor,
+      outlineWidth,
+    );
+    drawEllipse(
+      ctx,
+      pelvis.x + rig.dir * 22 * u,
+      (pelvis.y + neck.y) / 2 + 4 * u,
+      16 * u * xs,
+      16 * u,
+      visorGreen,
+    );
+    // Helmet & green T-visor
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -38, -4),
+        offsetPt(rig, neck, -36, 36),
+        headTop,
+        offsetPt(rig, neck, 46, 32),
+        offsetPt(rig, faceFront, 6, 8),
+        offsetPt(rig, neck, 26, -12),
+      ],
+      armorRed,
+      outlineColor,
+      outlineWidth,
+    );
+    if (rig.absDir > 0.15) {
+      drawPoly(
+        ctx,
+        [
+          offsetPt(rig, neck, 10, 20),
+          offsetPt(rig, faceFront, 8, 28),
+          offsetPt(rig, faceFront, 0, 10),
+          offsetPt(rig, neck, 18, 6),
+        ],
+        visorGreen,
+        outlineColor,
+        outlineWidth,
+      );
+    }
+  };
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => {
+      drawLeg(11, 12, 13, 14);
+      drawLeftShoulder();
+    },
+    drawBodyAndHead,
+    () => {
+      drawLeg(15, 16, 17, 18);
+      drawRightArm();
+    },
   );
-  ctx.fillStyle = pauldronYellow;
-  ctx.fill();
-  ctx.stroke();
 
-  // Helmet & Glowing Green T-Visor
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.18 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y - 0.98 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 1.05 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.92 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.76 * h);
-  ctx.closePath();
-  ctx.fillStyle = armorRed;
-  ctx.fill();
-  ctx.stroke();
-
-  // Green T-Visor
-  if (Math.abs(dir) > 0.15) {
-    ctx.beginPath();
-    ctx.moveTo(posX + 0.12 * dir * w, y - 0.9 * h);
-    ctx.lineTo(posX + 0.35 * dir * w, y - 0.9 * h);
-    ctx.lineTo(posX + 0.28 * dir * w, y - 0.82 * h);
-    ctx.lineTo(posX + 0.2 * dir * w, y - 0.82 * h);
-    ctx.closePath();
-    ctx.fillStyle = visorGreen;
-    ctx.fill();
-    ctx.stroke();
-  }
-
-  // Massive Front Shoulder Pauldron
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.32 * dir * w,
-    y - 0.75 * h,
-    Math.max(0.1, 0.32 * w),
-    Math.max(0.1, 0.32 * w),
-    0,
-    0,
-    Math.PI * 2,
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
   );
-  ctx.fillStyle = pauldronYellow;
-  ctx.fill();
-  ctx.stroke();
-
-  // Green Arm Cannon
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.42 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.92 * dir * w, y - 0.52 * h);
-  ctx.lineTo(posX + 0.82 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.48 * h);
-  ctx.closePath();
-  ctx.fillStyle = cannonGreen;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.87 * dir * w,
-    y - 0.45 * h,
-    Math.max(0.1, 0.08 * w),
-    Math.max(0.1, 0.12 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = visorGreen;
-  ctx.fill();
-
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
   ctx.restore();
 }

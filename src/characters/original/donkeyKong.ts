@@ -1,5 +1,16 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import {
+  drawEllipse,
+  drawOrderedSides,
+  drawPoly,
+  jointPt,
+  makeJointRig,
+  offsetPt,
+} from "./jointDraw.js";
+
+const DK_TRUE_HEIGHT = 747;
 
 export function drawDonkeyKongPolygons(
   ctx: CanvasRenderingContext2D,
@@ -11,8 +22,10 @@ export function drawDonkeyKongPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -72,121 +85,145 @@ export function drawDonkeyKongPolygons(
     tieYellow = resolveColor(baseEmblem, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Heavy Gorilla Feet & Legs
-  ctx.beginPath();
-  ctx.ellipse(
-    posX - 0.4 * dir * w,
-    y - 0.1 * h,
-    Math.max(0.1, 0.35 * w),
-    Math.max(0.1, 0.15 * h),
-    0,
-    0,
-    Math.PI * 2,
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    DK_TRUE_HEIGHT,
+    0x02,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = furColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
+  const u = rig.unit;
+  const xs = rig.xScale;
 
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.38 * dir * w,
-    y - 0.1 * h,
-    Math.max(0.1, 0.38 * w),
-    Math.max(0.1, 0.15 * h),
-    0,
-    0,
-    Math.PI * 2,
+  const pelvis = jointPt(rig, 0);
+  const back = jointPt(rig, 1);
+  const neck = jointPt(rig, 2);
+  const headTop = jointPt(rig, 3);
+  const faceFront = jointPt(rig, 4);
+  const lHand = jointPt(rig, 7);
+  const lFoot = jointPt(rig, 15);
+  const lToe = jointPt(rig, 16);
+  const rFoot = jointPt(rig, 19);
+  const rToe = jointPt(rig, 20);
+
+  const drawFoot = (foot: { x: number }, toe: { x: number }, shift: number) => {
+    drawEllipse(
+      ctx,
+      (foot.x + toe.x) / 2 + rig.dir * shift * u * xs,
+      y - 36 * u,
+      95 * u * xs,
+      42 * u,
+      furColor,
+      outlineColor,
+      outlineWidth,
+    );
+  };
+
+  const drawBodyAndHead = () => {
+    // Hunched massive gorilla torso leaning from back/pelvis up to neck
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, pelvis, -88, -60),
+        offsetPt(rig, back, -12, 110),
+        offsetPt(rig, neck, -26, 20),
+        offsetPt(rig, neck, 76, -60),
+        offsetPt(rig, pelvis, 140, -100),
+      ],
+      furColor,
+      outlineColor,
+      outlineWidth,
+    );
+    // One chunky simple slanted gorilla arm down toward the knuckles
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -86, -42),
+        offsetPt(rig, neck, 16, -78),
+        offsetPt(rig, lHand, 36, -98),
+        offsetPt(rig, lHand, -62, -98),
+      ],
+      furColor,
+      outlineColor,
+      outlineWidth,
+    );
+
+    // Tan chest plate & red DK tie
+    drawEllipse(
+      ctx,
+      neck.x - rig.dir * 4 * u,
+      neck.y + 148 * u,
+      74 * u * xs,
+      88 * u,
+      skinColor,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -22, -98),
+        offsetPt(rig, neck, 28, -98),
+        offsetPt(rig, neck, 44, -220),
+        offsetPt(rig, neck, 8, -248),
+        offsetPt(rig, neck, -24, -206),
+      ],
+      tieRed,
+      outlineColor,
+      outlineWidth,
+    );
+    drawEllipse(
+      ctx,
+      neck.x + rig.dir * 12 * u,
+      neck.y + 178 * u,
+      16 * u * xs,
+      12 * u,
+      tieYellow,
+    );
+
+    // Head with iconic hair peak reaching head_top
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -110, -24),
+        offsetPt(rig, neck, -68, 128),
+        headTop,
+        offsetPt(rig, neck, 108, 110),
+        offsetPt(rig, neck, 130, -40),
+      ],
+      furColor,
+      outlineColor,
+      outlineWidth,
+    );
+    // Tan face oval reaching face_front
+    drawEllipse(
+      ctx,
+      (neck.x + faceFront.x) / 2,
+      (neck.y + faceFront.y) / 2 + 24 * u,
+      108 * u * xs,
+      68 * u,
+      skinColor,
+      outlineColor,
+      outlineWidth,
+    );
+  };
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => drawFoot(lFoot, lToe, 28),
+    drawBodyAndHead,
+    () => drawFoot(rFoot, rToe, -42),
   );
-  ctx.fillStyle = furColor;
-  ctx.fill();
-  ctx.stroke();
 
-  // Muscular Torso & Arms
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.45 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX - 0.55 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.55 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.25 * h);
-  ctx.closePath();
-  ctx.fillStyle = furColor;
-  ctx.fill();
-  ctx.stroke();
-
-  // Tan Pectoral Chest Plate
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.12 * dir * w,
-    y - 0.55 * h,
-    Math.max(0.1, 0.38 * w),
-    Math.max(0.1, 0.22 * h),
-    0,
-    0,
-    Math.PI * 2,
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
   );
-  ctx.fillStyle = skinColor;
-  ctx.fill();
-
-  // Red Necktie with "DK" Mark
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.05 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.32 * h);
-  ctx.lineTo(posX + 0.08 * dir * w, y - 0.42 * h);
-  ctx.closePath();
-  ctx.fillStyle = tieRed;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.2 * dir * w,
-    y - 0.48 * h,
-    Math.max(0.1, 0.08 * w),
-    Math.max(0.1, 0.06 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = tieYellow;
-  ctx.fill();
-
-  // Head with Hair Peak & Tan Face
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.98 * h);
-  ctx.lineTo(posX - 0.1 * dir * w, y - 1.15 * h); // Hair peak
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.98 * h);
-  ctx.lineTo(posX + 0.42 * dir * w, y - 0.72 * h);
-  ctx.closePath();
-  ctx.fillStyle = furColor;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.25 * dir * w,
-    y - 0.8 * h,
-    Math.max(0.1, 0.28 * w),
-    Math.max(0.1, 0.16 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = skinColor;
-  ctx.fill();
-  ctx.stroke();
-
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
   ctx.restore();
 }
-
-/**
- * 10. LINK: Green floppy cap, blonde hair bangs, pointed elf ear, green tunic, Hylian shield on back.
- */

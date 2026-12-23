@@ -1,5 +1,16 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import {
+  drawEllipse,
+  drawOrderedSides,
+  drawPoly,
+  jointPt,
+  makeJointRig,
+  offsetPt,
+} from "./jointDraw.js";
+
+const JIGGLYPUFF_TRUE_HEIGHT = 335;
 
 export function drawJigglypuffPolygons(
   ctx: CanvasRenderingContext2D,
@@ -11,8 +22,10 @@ export function drawJigglypuffPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -72,196 +85,162 @@ export function drawJigglypuffPolygons(
     tealEye = resolveColor(baseTealEye, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Back Ear
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.38 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX - 0.62 * dir * w, y - 1.15 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.88 * h);
-  ctx.closePath();
-  ctx.fillStyle = lightPink;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.76 * h);
-  ctx.lineTo(posX - 0.52 * dir * w, y - 1.05 * h);
-  ctx.lineTo(posX - 0.2 * dir * w, y - 0.86 * h);
-  ctx.closePath();
-  ctx.fillStyle = innerEar;
-  ctx.fill();
-
-  // Feet
-  ctx.beginPath();
-  ctx.ellipse(
-    posX - 0.28 * dir * w,
-    y - 0.08 * h,
-    Math.max(0.1, 0.22 * w),
-    Math.max(0.1, 0.1 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = deepPink;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.28 * dir * w,
-    y - 0.08 * h,
-    Math.max(0.1, 0.24 * w),
-    Math.max(0.1, 0.1 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = deepPink;
-  ctx.fill();
-  ctx.stroke();
-
-  // Body Sphere
-  ctx.beginPath();
-  ctx.ellipse(
+  const rig = makeJointRig(
     posX,
-    y - 0.52 * h,
-    Math.max(0.1, 0.76 * w),
-    Math.max(0.1, 0.46 * h),
-    0,
-    0,
-    Math.PI * 2,
+    y,
+    effectiveDir,
+    heightPx,
+    JIGGLYPUFF_TRUE_HEIGHT,
+    0x0a,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = lightPink;
+  const u = rig.unit;
+  const xs = rig.xScale;
+  const dir = rig.dir;
+
+  const body = jointPt(rig, 0);
+  const headTop = jointPt(rig, 1);
+  const lFoot = jointPt(rig, 9);
+  const lToe = jointPt(rig, 10);
+  const rFoot = jointPt(rig, 11);
+  const rToe = jointPt(rig, 12);
+
+  const cy = (headTop.y + (y - 4 * u)) / 2;
+  const ry = Math.max(1, (y - 4 * u - headTop.y) / 2);
+
+  // Back ear peeking near top
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, headTop, 56, -24),
+      offsetPt(rig, headTop, 94, 4),
+      offsetPt(rig, headTop, 98, -42),
+    ],
+    lightPink,
+    outlineColor,
+    outlineWidth,
+  );
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, headTop, 68, -28),
+      offsetPt(rig, headTop, 90, -6),
+      offsetPt(rig, headTop, 90, -38),
+    ],
+    innerEar,
+  );
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => {
+      drawEllipse(
+        ctx,
+        (lFoot.x + lToe.x) / 2,
+        y - 18 * u,
+        50 * u * xs,
+        20 * u,
+        deepPink,
+        outlineColor,
+        outlineWidth,
+      );
+    },
+    () => {
+      // Round body sphere
+      drawEllipse(
+        ctx,
+        body.x,
+        cy,
+        152 * u * xs,
+        ry,
+        lightPink,
+        outlineColor,
+        outlineWidth,
+      );
+    },
+    () => {
+      drawEllipse(
+        ctx,
+        (rFoot.x + rToe.x) / 2,
+        y - 18 * u,
+        48 * u * xs,
+        20 * u,
+        deepPink,
+        outlineColor,
+        outlineWidth,
+      );
+    },
+  );
+
+  // Near ear
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, headTop, -78, -56),
+      offsetPt(rig, headTop, -34, 4),
+      offsetPt(rig, headTop, 4, -56),
+    ],
+    lightPink,
+    outlineColor,
+    outlineWidth,
+  );
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, headTop, -56, -50),
+      offsetPt(rig, headTop, -34, -8),
+      offsetPt(rig, headTop, -10, -50),
+    ],
+    innerEar,
+  );
+
+  // Forehead swirl tuft
+  const s0 = offsetPt(rig, headTop, 28, -42);
+  const s1 = offsetPt(rig, headTop, 88, 12);
+  const s2 = offsetPt(rig, headTop, 134, -36);
+  const s3 = offsetPt(rig, headTop, 62, -62);
+  const s4 = offsetPt(rig, headTop, 84, -76);
+  ctx.beginPath();
+  ctx.moveTo(s0.x, s0.y);
+  ctx.quadraticCurveTo(s1.x, s1.y, s2.x, s2.y);
+  ctx.quadraticCurveTo(s3.x, s3.y, s4.x, s4.y);
+  ctx.closePath();
+  ctx.fillStyle = deepPink;
   ctx.fill();
   ctx.strokeStyle = outlineColor;
   ctx.lineWidth = outlineWidth;
   ctx.stroke();
 
-  // Front Ear
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.12 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX + 0.42 * dir * w, y - 1.22 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.75 * h);
-  ctx.closePath();
-  ctx.fillStyle = lightPink;
-  ctx.fill();
-  ctx.stroke();
+  // Two big shiny teal eyes & cute smile
+  if (rig.absDir > 0.15) {
+    const whiteColor = resolveColor("#ffffff", isOpponent);
+    const drawEye = (ex: number, ey: number, r: number) => {
+      drawEllipse(ctx, ex, ey, r * xs, r, tealEye, outlineColor, 1);
+      drawEllipse(
+        ctx,
+        ex + dir * r * 0.2,
+        ey - r * 0.24,
+        r * 0.38 * xs,
+        r * 0.38,
+        whiteColor,
+      );
+      drawEllipse(
+        ctx,
+        ex - dir * r * 0.14,
+        ey + r * 0.24,
+        r * 0.16 * xs,
+        r * 0.16,
+        whiteColor,
+      );
+    };
+    drawEye(body.x + dir * 56 * u, cy - 12 * u, 34 * u);
+    drawEye(body.x + dir * 120 * u, cy - 8 * u, 28 * u);
 
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.18 * dir * w, y - 0.86 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 1.12 * h);
-  ctx.lineTo(posX + 0.44 * dir * w, y - 0.8 * h);
-  ctx.closePath();
-  ctx.fillStyle = innerEar;
-  ctx.fill();
-
-  // Forehead Swirl / Tuft
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.78 * h);
-  ctx.quadraticCurveTo(
-    posX + 0.2 * dir * w,
-    y - 1.05 * h,
-    posX + 0.45 * dir * w,
-    y - 0.88 * h,
-  );
-  ctx.quadraticCurveTo(
-    posX + 0.1 * dir * w,
-    y - 0.75 * h,
-    posX + 0.22 * dir * w,
-    y - 0.72 * h,
-  );
-  ctx.closePath();
-  ctx.fillStyle = deepPink;
-  ctx.fill();
-  ctx.stroke();
-
-  // Two Big Shiny Teal Eyes & Cute Smile
-  if (Math.abs(dir) > 0.15) {
-    // 1. Back Eye
-    const backEyeX = posX + 0.04 * dir * w;
-    const backEyeY = y - 0.54 * h;
-    const backR = Math.max(0.1, 0.18 * w);
-
-    ctx.beginPath();
-    ctx.arc(backEyeX, backEyeY, backR, 0, Math.PI * 2);
-    ctx.fillStyle = tealEye;
-    ctx.fill();
-    ctx.strokeStyle = outlineColor;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Back Eye: Main top glint
     ctx.beginPath();
     ctx.arc(
-      backEyeX + 0.03 * dir * w,
-      backEyeY - 0.04 * h,
-      Math.max(0.1, 0.07 * w),
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = resolveColor("#ffffff", isOpponent);
-    ctx.fill();
-
-    // Back Eye: Secondary bottom glint
-    ctx.beginPath();
-    ctx.arc(
-      backEyeX - 0.02 * dir * w,
-      backEyeY + 0.04 * h,
-      Math.max(0.1, 0.03 * w),
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = resolveColor("#ffffff", isOpponent);
-    ctx.fill();
-
-    // 2. Front Eye (closer, slightly larger in 3/4 view)
-    const frontEyeX = posX + 0.36 * dir * w;
-    const frontEyeY = y - 0.52 * h;
-    const frontR = Math.max(0.1, 0.21 * w);
-
-    ctx.beginPath();
-    ctx.arc(frontEyeX, frontEyeY, frontR, 0, Math.PI * 2);
-    ctx.fillStyle = tealEye;
-    ctx.fill();
-    ctx.strokeStyle = outlineColor;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Front Eye: Main top glint
-    ctx.beginPath();
-    ctx.arc(
-      frontEyeX + 0.04 * dir * w,
-      frontEyeY - 0.04 * h,
-      Math.max(0.1, 0.08 * w),
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = resolveColor("#ffffff", isOpponent);
-    ctx.fill();
-
-    // Front Eye: Secondary bottom glint
-    ctx.beginPath();
-    ctx.arc(
-      frontEyeX - 0.025 * dir * w,
-      frontEyeY + 0.045 * h,
-      Math.max(0.1, 0.035 * w),
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = resolveColor("#ffffff", isOpponent);
-    ctx.fill();
-
-    // 3. Cute smile centered between eyes
-    ctx.beginPath();
-    ctx.arc(
-      posX + 0.22 * dir * w,
-      y - 0.38 * h,
-      Math.max(0.1, 0.09 * w),
+      body.x + dir * 92 * u,
+      cy + 28 * u,
+      Math.max(0.1, 16 * u),
       0,
       Math.PI,
     );
@@ -270,10 +249,14 @@ export function drawJigglypuffPolygons(
     ctx.stroke();
   }
 
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
+  );
   ctx.restore();
 }
-
-/**
- * 7. FOX: Pointed fox snout, white cheek ruff, pointed ears, white flight jacket, green jumpsuit, bushy tail.
- */

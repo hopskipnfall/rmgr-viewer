@@ -606,6 +606,7 @@ export class StageRenderer {
         this.canvas.width,
         this.canvas.height,
         state,
+        replay?.header?.goodName,
       );
       if (!layout) continue;
       drawMagnifier(

@@ -8974,15 +8974,15 @@ describe("StageRenderer background themes", () => {
       );
 
       // Mario's airborne foot position is at worldToScreen(100, 200) -> screen Y = 540 - 200 = 340.
-      // And airborne center is 540 - (200 + 422.5666 / 2) = 128.72.
+      // And airborne center is 540 - (200 + 447 / 2) = 116.5.
       // But the shield break pop detonation flash must remain centered at the break frame's starting position:
-      // worldX = 100, worldY = 50 + size.height / 2 = 261.28 -> screen Y = 540 - 261.28 = 278.72.
+      // worldX = 100, worldY = 50 + size.height / 2 = 273.5 -> screen Y = 540 - 273.5 = 266.5.
       expect(radialGradCoords.length).toBeGreaterThan(0);
       const popFlash = radialGradCoords[0]!;
       expect(popFlash.x0).toBe(100);
-      // The pop flash Y must be centered at 278.72 (ground position), NOT 128.72 (airborne position)
-      expect(popFlash.y0).toBeCloseTo(278.72, 1);
-      expect(popFlash.y0).not.toBeCloseTo(128.72, 1);
+      // The pop flash Y must be centered at 266.5 (ground position), NOT 116.5 (airborne position)
+      expect(popFlash.y0).toBeCloseTo(266.5, 1);
+      expect(popFlash.y0).not.toBeCloseTo(116.5, 1);
 
       // Frame 35: pop animation has finished, no radial gradient drawn
       radialGradCoords.length = 0;

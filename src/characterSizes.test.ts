@@ -1,54 +1,73 @@
+import { GoodName } from "@hopskipnfall/rmgr";
 import { describe, it, expect } from "vitest";
 import {
   characterSize,
   getCharacterIconicColor,
   VARIANT_TO_BASE_ID,
 } from "./characterSizes.js";
+import { DREAM_LAND_SIDE_PLATFORM_GAP } from "./stageGeometry.js";
 
-describe("characterSizes height hierarchy", () => {
-  it("satisfies the exact height ladder specified", () => {
-    const samus = characterSize(0x03); // Samus
-    const falcon = characterSize(0x07); // Captain Falcon
-    const link = characterSize(0x05); // Link
-    const fox = characterSize(0x01); // Fox
-    const dk = characterSize(0x02); // Donkey Kong
-    const yoshi = characterSize(0x06); // Yoshi
-    const luigi = characterSize(0x04); // Luigi
-    const ness = characterSize(0x0b); // Ness
-    const mario = characterSize(0x00); // Mario
-    const pika = characterSize(0x09); // Pikachu (Anchored)
-    const kirby = characterSize(0x08); // Kirby
-    const puff = characterSize(0x0a); // Jigglypuff
+describe("characterSizes", () => {
+  it("matches the true standing idle skeleton dimensions for the 11 updated fighters and keeps Pikachu unchanged", () => {
+    expect(characterSize(0x00)).toEqual({ height: 447, width: 274 }); // Mario
+    expect(characterSize(0x01)).toEqual({ height: 516, width: 408 }); // Fox
+    expect(characterSize(0x02)).toEqual({ height: 747, width: 567 }); // Donkey Kong
+    expect(characterSize(0x03)).toEqual({ height: 569, width: 356 }); // Samus
+    expect(characterSize(0x04)).toEqual({ height: 514, width: 272 }); // Luigi
+    expect(characterSize(0x05)).toEqual({ height: 559, width: 369 }); // Link
+    expect(characterSize(0x06)).toEqual({ height: 557, width: 597 }); // Yoshi
+    expect(characterSize(0x07)).toEqual({ height: 593, width: 408 }); // Captain Falcon
+    expect(characterSize(0x08)).toEqual({ height: 292, width: 266 }); // Kirby
+    expect(characterSize(0x0a)).toEqual({ height: 335, width: 325 }); // Jigglypuff
+    expect(characterSize(0x0b)).toEqual({ height: 434, width: 194 }); // Ness
 
-    // 1. Samus is the tallest
-    expect(samus.height).toBeGreaterThan(falcon.height);
+    // Pikachu remains at its exact original calibrated size
+    const pika = characterSize(0x09);
+    expect(pika.height).toBeCloseTo(DREAM_LAND_SIDE_PLATFORM_GAP * 0.4, 4);
+    expect(pika.width).toBeCloseTo(DREAM_LAND_SIDE_PLATFORM_GAP * 0.4, 4);
+  });
 
-    // 2. Falcon is a tiny bit smaller than Samus
-    expect(falcon.height).toBeGreaterThan(link.height);
-    expect(falcon.height).toBeGreaterThan(fox.height);
-    expect(falcon.height).toBeGreaterThan(dk.height);
+  it("satisfies the true standing height hierarchy", () => {
+    const dk = characterSize(0x02);
+    const falcon = characterSize(0x07);
+    const samus = characterSize(0x03);
+    const link = characterSize(0x05);
+    const yoshi = characterSize(0x06);
+    const fox = characterSize(0x01);
+    const luigi = characterSize(0x04);
+    const mario = characterSize(0x00);
+    const ness = characterSize(0x0b);
+    const pika = characterSize(0x09);
+    const puff = characterSize(0x0a);
+    const kirby = characterSize(0x08);
 
-    // 3. Link, Fox, DK are equal height and smaller than Falcon
-    expect(link.height).toBeCloseTo(fox.height, 4);
-    expect(link.height).toBeCloseTo(dk.height, 4);
+    expect(dk.height).toBeGreaterThan(falcon.height);
+    expect(falcon.height).toBeGreaterThan(samus.height);
+    expect(samus.height).toBeGreaterThan(link.height);
     expect(link.height).toBeGreaterThan(yoshi.height);
-    expect(link.height).toBeGreaterThan(luigi.height);
-
-    // 4. Yoshi and Luigi are equal height and smaller than Link/Fox/DK
-    expect(yoshi.height).toBeCloseTo(luigi.height, 4);
-    expect(yoshi.height).toBeGreaterThan(ness.height);
-    expect(yoshi.height).toBeGreaterThan(mario.height);
-
-    // 5. Ness and Mario are equal height and smaller than Yoshi/Luigi
-    expect(ness.height).toBeCloseTo(mario.height, 4);
+    expect(yoshi.height).toBeGreaterThan(fox.height);
+    expect(fox.height).toBeGreaterThan(luigi.height);
+    expect(luigi.height).toBeGreaterThan(mario.height);
+    expect(mario.height).toBeGreaterThan(ness.height);
     expect(ness.height).toBeGreaterThan(pika.height);
-
-    // 6. Pikachu is smaller than Ness/Mario (Anchored)
-    expect(pika.height).toBeGreaterThan(kirby.height);
     expect(pika.height).toBeGreaterThan(puff.height);
+    expect(puff.height).toBeGreaterThan(kirby.height);
+  });
 
-    // 7. Kirby and Puff are equal height and smaller than Pikachu
-    expect(kirby.height).toBeCloseTo(puff.height, 4);
+  it("preserves legacy baseline dimensions for out-of-scope Smash Remix fighters", () => {
+    const legacyFalconHeight = (DREAM_LAND_SIDE_PLATFORM_GAP * 2) / 3;
+    const legacyMarioHeight = legacyFalconHeight * 0.7;
+    const legacyMarioWidth = legacyMarioHeight * 0.96;
+
+    expect(characterSize(0x34).height).toBeCloseTo(
+      legacyFalconHeight * 1.04,
+      4,
+    ); // Bowser
+    expect(characterSize(0x1e).height).toBeCloseTo(
+      legacyFalconHeight * 1.05,
+      4,
+    ); // Ganondorf
+    expect(characterSize(0x21).width).toBeCloseTo(legacyMarioWidth * 1.16, 4); // Wario
   });
 
   it("maps polygon and region variants correctly", () => {
@@ -60,56 +79,45 @@ describe("characterSizes height hierarchy", () => {
     expect(characterSize(0x11)).toEqual(characterSize(0x03));
     // Samus (JP) -> Samus
     expect(characterSize(0x24)).toEqual(characterSize(0x03));
-    // Falcon (JP) -> Falcon: size is NOT region-split for Falcon (confirmed
-    // from source, FTAttributes.size has no #if REGION_JP guard at all -
-    // unlike his jump/tvel constants, which are region-split but don't
-    // affect model size).
+    // Falcon (JP) -> Falcon: not region-split
     expect(characterSize(0x28)).toEqual(characterSize(0x07));
-    // Pikachu (JP) -> Pikachu: not region-split either (single value, no
-    // #if in the struct).
+    // Pikachu (JP) -> Pikachu: not region-split
     expect(characterSize(0x32)).toEqual(characterSize(0x09));
   });
 
-  it("scales Mario, Luigi, and Kirby by their confirmed region ratio, not a flat collapse to the US size", () => {
-    // FTAttributes.size (confirmed from source): Mario/Luigi US 1.12, JP
-    // 1.00 (JP smaller); Kirby US 0.91, JP 0.94 (JP LARGER - opposite
-    // direction from Mario/Luigi).
+  it("returns true JP sizes for Mario, Luigi, and Kirby via both Remix JP IDs and J-ROM goodName", () => {
     const marioUs = characterSize(0x00);
     const marioJp = characterSize(0x2a);
-    expect(marioJp.height / marioUs.height).toBeCloseTo(1.0 / 1.12, 3);
-    expect(marioJp.width / marioUs.width).toBeCloseTo(1.0 / 1.12, 3);
+    expect(marioJp).toEqual({ height: 424, width: 258 });
+    expect(marioJp.height).toBeLessThan(marioUs.height);
+    expect(characterSize(0x00, GoodName.SuperSmashBros_J)).toEqual(marioJp);
 
     const luigiUs = characterSize(0x04);
     const luigiJp = characterSize(0x2b);
-    expect(luigiJp.height / luigiUs.height).toBeCloseTo(1.0 / 1.12, 3);
+    expect(luigiJp).toEqual({ height: 487, width: 257 });
+    expect(luigiJp.height).toBeLessThan(luigiUs.height);
+    expect(characterSize(0x04, GoodName.SuperSmashBros_J)).toEqual(luigiJp);
 
     const kirbyUs = characterSize(0x08);
     const kirbyJp = characterSize(0x30);
-    expect(kirbyJp.height / kirbyUs.height).toBeGreaterThan(1);
-    expect(kirbyJp.height / kirbyUs.height).toBeCloseTo(0.94 / 0.91, 3);
+    expect(kirbyJp).toEqual({ height: 302, width: 275 });
+    expect(kirbyJp.height).toBeGreaterThan(kirbyUs.height);
+    expect(kirbyJp.height / kirbyUs.height).toBeCloseTo(0.94 / 0.91, 2);
+    expect(characterSize(0x08, GoodName.SuperSmashBros_J)).toEqual(kirbyJp);
   });
 
   it("still resolves every OTHER JP variant of Mario/Luigi/Kirby (icons, ledge-grab reach) to the base fighter", () => {
-    // characterSize() is the only place these three diverge by region -
-    // VARIANT_TO_BASE_ID itself still collapses them, so any other consumer
-    // reading it directly (characterIcons.ts, ledgeGrabRange.ts) is unaffected.
     expect(VARIANT_TO_BASE_ID[0x2a]).toBe(0x00);
     expect(VARIANT_TO_BASE_ID[0x2b]).toBe(0x04);
     expect(VARIANT_TO_BASE_ID[0x30]).toBe(0x08);
   });
 
   it("returns iconic colors for characters and their variants", () => {
-    // Mario
     expect(getCharacterIconicColor(0x00)).toBe("#ef4444");
-    // Polygon Mario -> Mario red
     expect(getCharacterIconicColor(0x0e)).toBe("#ef4444");
-    // Fox (Blue Fox)
     expect(getCharacterIconicColor(0x01)).toBe("#2563eb");
-    // Jigglypuff
     expect(getCharacterIconicColor(0x0a)).toBe("#f472b6");
-    // Captain Falcon
     expect(getCharacterIconicColor(0x07)).toBe("#3b82f6");
-    // Pikachu
     expect(getCharacterIconicColor(0x09)).toBe("#eab308");
   });
 });
