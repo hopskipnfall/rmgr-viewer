@@ -47,6 +47,7 @@ jobs:
       - run: npm ci
       # tauri::generate_context! needs frontendDist (../dist) to exist.
       - run: npm run build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p rmgr-catalog
       - run: cargo check --manifest-path src-tauri/Cargo.toml
 
   # Builds the installers on every push to master and every PR, uploading them
@@ -57,7 +58,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          # Keep universal builds on both architectures despite ARM runner shortages on PRs.
+          - platform: ${{ github.event_name == 'pull_request' && 'macos-26-intel' || 'macos-latest' }}
             args: --target universal-apple-darwin
             artifact: macos-universal
           - platform: windows-latest
@@ -75,7 +77,7 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.artifact == 'macos-universal' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
