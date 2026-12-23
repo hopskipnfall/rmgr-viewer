@@ -273,10 +273,12 @@ function computeAttackPoseBounds(
   joints: CharacterSkeleton,
   x: number,
   y: number,
+  centerY: number,
   worldUnit: number,
   effectiveDir: number,
 ): AttackPoseBounds | null {
   if (joints.length === 0) return null;
+  const standingCenterWorldY = worldUnit > 0 ? (y - centerY) / worldUnit : 0;
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -284,6 +286,12 @@ function computeAttackPoseBounds(
   let sumX = 0;
   let sumY = 0;
   let frontTip = joints[0]!;
+  let reachForward = 0;
+  let reachBack = 0;
+  let reachUp = 0;
+  let reachDown = 0;
+  let maxFrontX = 0;
+  let maxBackX = 0;
 
   for (const joint of joints) {
     if (joint.x < minX) minX = joint.x;
@@ -295,6 +303,18 @@ function computeAttackPoseBounds(
     if (joint.y > maxY) maxY = joint.y;
     sumX += joint.x;
     sumY += joint.y;
+
+    const dy = joint.y - standingCenterWorldY;
+    const dist = Math.hypot(joint.x, dy);
+    if (joint.x > 0) {
+      if (dist > reachForward) reachForward = dist;
+      if (joint.x > maxFrontX) maxFrontX = joint.x;
+    } else if (joint.x < 0) {
+      if (dist > reachBack) reachBack = dist;
+      if (-joint.x > maxBackX) maxBackX = -joint.x;
+    }
+    if (dy > 0 && dist > reachUp) reachUp = dist;
+    if (dy < 0 && dist > reachDown) reachDown = dist;
   }
 
   // Blend bounding-box midpoint with joint centroid so the circle stays centered on the
@@ -341,6 +361,12 @@ function computeAttackPoseBounds(
     frontTipY: y - frontTipWorldY * worldUnit,
     grabTipX: x + effectiveDir * grabTip.x * worldUnit,
     grabTipY: y - grabTipWorldY * worldUnit,
+    reachForward: reachForward * worldUnit,
+    reachBack: reachBack * worldUnit,
+    reachUp: reachUp * worldUnit,
+    reachDown: reachDown * worldUnit,
+    maxFrontX: maxFrontX * worldUnit,
+    maxBackX: maxBackX * worldUnit,
   };
 }
 
@@ -1817,6 +1843,7 @@ export function drawPlayer(
           activeAttackJoints,
           x,
           y,
+          centerY,
           worldUnit,
           effectiveDir,
         )

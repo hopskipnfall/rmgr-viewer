@@ -782,6 +782,43 @@ describe("drawPlayer posed attack drawings (all 12 fighters)", () => {
       expect(foxHoldFeetY - foxHoldBounds.grabTipY).toBeGreaterThan(
         foxHoldHeight * 0.35,
       );
+
+      // Kirby dtilt (0xc9, active frames 4-7 -> counter 4): stretched foot reaches >2x standing tilt arc
+      renderFighter({
+        characterId: 0x08,
+        actionStateId: 0xc9,
+        actionFrameCounter: 4,
+      });
+      const kirbyDtiltCall = arcSpy.mock.lastCall!;
+      const kirbyHalfW = kirbyDtiltCall[3];
+      const kirbyHeight = kirbyDtiltCall[4];
+      const kirbyBaseR = Math.max(kirbyHalfW, kirbyHeight * 0.5);
+      const kirbyDtiltBounds = kirbyDtiltCall[12]!;
+      expect(kirbyDtiltBounds).toBeTruthy();
+      expect(kirbyDtiltBounds.reachForward).toBeGreaterThan(kirbyBaseR * 3);
+
+      // Kirby dash attack (0xc0, active frames 4-23 -> counter 8): maxFrontX pushes crescent ahead of body
+      renderFighter({
+        characterId: 0x08,
+        actionStateId: 0xc0,
+        actionFrameCounter: 8,
+      });
+      const kirbyDashCall = arcSpy.mock.lastCall!;
+      const kirbyDashBounds = kirbyDashCall[12]!;
+      expect(kirbyDashBounds).toBeTruthy();
+      expect(kirbyDashBounds.maxFrontX).toBeGreaterThan(kirbyHalfW);
+
+      // Pikachu uair (0xd4, active frames 4-9 -> counter 4): whipping tail reachUp clears standing arc
+      renderFighter({
+        characterId: 0x09,
+        actionStateId: 0xd4,
+        actionFrameCounter: 4,
+      });
+      const pikaUairCall = arcSpy.mock.lastCall!;
+      const pikaUairBaseR = Math.max(pikaUairCall[3], pikaUairCall[4] * 0.5);
+      const pikaUairBounds = pikaUairCall[12]!;
+      expect(pikaUairBounds).toBeTruthy();
+      expect(pikaUairBounds.reachUp).toBeGreaterThan(pikaUairBaseR * 3);
     } finally {
       arcSpy.mockRestore();
     }
