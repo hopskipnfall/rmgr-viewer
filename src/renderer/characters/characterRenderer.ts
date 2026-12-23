@@ -15,7 +15,6 @@ import {
   isTurnState,
   isShieldState,
   isShieldStunState,
-  isGrabbedState,
   isEggEncasedState,
   getAttackInfo,
   canAngleAttack,
@@ -91,7 +90,6 @@ import {
 import { characterSize } from "../../characterSizes.js";
 import { actionStateName } from "../../lookups.js";
 import type { RecoveryVerdictFrame } from "../../recoveryVerdicts.js";
-import { drawGrabbedBrackets } from "./capsuleRenderer.js";
 import {
   drawShieldBubble,
   drawShieldBreakPop,
@@ -111,7 +109,7 @@ import {
   drawRecoveryJumpCount,
   drawChargeMeter,
 } from "./hudRenderer.js";
-import { drawAttackArc } from "./attackArc.js";
+import { drawAttackArc, type AttackPoseBounds } from "./attackArc.js";
 import { drawYoshiEggShell } from "./yoshiEgg.js";
 import {
   drawCharacterSkeleton,
@@ -121,7 +119,6 @@ import {
 import {
   getCharacterSkeleton,
   getSkeletonModePose,
-  getSkeletonPose,
   type CharacterSkeleton,
 } from "./skeletonPose.js";
 import { getAttackAnimationAngle } from "./attackAnimation.js";
@@ -272,6 +269,81 @@ function supportsArtAttackPose(characterId: number): boolean {
   );
 }
 
+function computeAttackPoseBounds(
+  joints: CharacterSkeleton,
+  x: number,
+  y: number,
+  worldUnit: number,
+  effectiveDir: number,
+): AttackPoseBounds | null {
+  if (joints.length === 0) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let sumX = 0;
+  let sumY = 0;
+  let frontTip = joints[0]!;
+
+  for (const joint of joints) {
+    if (joint.x < minX) minX = joint.x;
+    if (joint.x > maxX) {
+      maxX = joint.x;
+      frontTip = joint;
+    }
+    if (joint.y < minY) minY = joint.y;
+    if (joint.y > maxY) maxY = joint.y;
+    sumX += joint.x;
+    sumY += joint.y;
+  }
+
+  // Blend bounding-box midpoint with joint centroid so the circle stays centered on the
+  // fighter's body without being pulled off-center by a single long tail/ear joint or dense limbs.
+  const bboxCx = (minX + maxX) / 2;
+  const bboxCy = (minY + maxY) / 2;
+  const avgX = sumX / joints.length;
+  const avgY = sumY / joints.length;
+  const cx = 0.5 * bboxCx + 0.5 * avgX;
+  const cy = 0.5 * bboxCy + 0.5 * avgY;
+
+  const dists = joints
+    .map((joint) => Math.hypot(joint.x - cx, joint.y - cy))
+    .sort((a, b) => a - b);
+  const p85 = dists[Math.floor((dists.length - 1) * 0.85)]!;
+
+  const frontParent =
+    frontTip.parent >= 0 ? joints[frontTip.parent]! : frontTip;
+  // Many fighters' *_hand_tip joints droop vertically below the wrist/fist joint
+  // (e.g. DK jab1 l_hand_tip drops 142u below l_hand). Taking the higher of tip
+  // and parent keeps the jab glove aligned with the outstretched punching arm.
+  const frontTipWorldY = Math.max(frontTip.y, frontParent.y);
+
+  // For grab gloves, ignore low foot/toe joints that stick out ahead of tucked
+  // holding hands (e.g. Fox/DK/Falcon GrabPull/GrabWait) by filtering to the
+  // upper body (y >= 28% of pose top).
+  const grabMinY = maxY * 0.28;
+  let grabTip = frontTip;
+  let hasGrabTip = false;
+  for (const joint of joints) {
+    if (joint.y >= grabMinY && (!hasGrabTip || joint.x > grabTip.x)) {
+      grabTip = joint;
+      hasGrabTip = true;
+    }
+  }
+  const grabParent = grabTip.parent >= 0 ? joints[grabTip.parent]! : grabTip;
+  const grabTipWorldY = Math.max(grabTip.y, grabParent.y);
+
+  return {
+    centerX: x + effectiveDir * cx * worldUnit,
+    centerY: y - cy * worldUnit,
+    bodyRadius: p85 * 0.85 * worldUnit,
+    frontTipX: x + effectiveDir * frontTip.x * worldUnit,
+    frontTipY: y - frontTipWorldY * worldUnit,
+    grabTipX: x + effectiveDir * grabTip.x * worldUnit,
+    grabTipY: y - grabTipWorldY * worldUnit,
+  };
+}
+
 function resolveArtIdleSkeleton(
   characterId: number,
   goodName?: string,
@@ -388,6 +460,7 @@ export function drawPlayer(
   const topY = y - heightPx;
   const noseY = centerY;
 
+  const standingSkeleton = getCharacterSkeleton(post.characterId, goodName);
   const skeletonPose =
     skeletonModeEnabled && !isEggEncasedState(post.actionStateId)
       ? getSkeletonModePose(post, replay?.header?.goodName)
@@ -398,29 +471,31 @@ export function drawPlayer(
     ? camera.worldLengthToScreen(skeletonHeight(skeleton))
     : 0;
 
-  // Normal-art attack pose (all 12 original fighters on active attack frames).
-  const artAttackPose =
+  // Normal-art poses (all 12 original fighters: attacks, Fox blaster, ledge hangs,
+  // grabs, holding, being held, throws, and specials). Whole-action poses have
+  // activeFrames === null, so compare joints against the standing skeleton instead.
+  const artPose =
     !skeletonModeEnabled &&
     !isEggEncasedState(post.actionStateId) &&
     supportsArtAttackPose(post.characterId)
-      ? getSkeletonPose(post, goodName, holdAttackPoseUntilEnd)
+      ? getSkeletonModePose(post, goodName, holdAttackPoseUntilEnd)
       : null;
-  const isArtAttackPose = Boolean(artAttackPose?.activeFrames);
-  const artPoseJoints = isArtAttackPose ? artAttackPose!.joints : idleSkeleton;
-  const artPoseStateId = isArtAttackPose ? post.actionStateId : undefined;
+  const isArtPose = Boolean(artPose && artPose.joints !== standingSkeleton);
+  const artPoseJoints = isArtPose ? artPose!.joints : idleSkeleton;
+  const artPoseStateId = isArtPose ? post.actionStateId : undefined;
   const hasPosedBlasterGun = Boolean(
-    isArtAttackPose && artAttackPose?.heldGun !== undefined,
+    isArtPose && artPose?.heldGun !== undefined,
   );
   const artPosePx =
-    isArtAttackPose && artAttackPose
-      ? camera.worldLengthToScreen(skeletonHeight(artAttackPose.joints))
+    isArtPose && artPose
+      ? camera.worldLengthToScreen(skeletonHeight(artPose.joints))
       : 0;
 
   // Default label vertical position is generously above the character model
   let labelY = topY - 18;
-  // A skeleton or posed attack drawing is drawn at true size, which can be taller than the art's box.
+  // A skeleton or posed drawing is drawn at true size, which can be taller than the art's box.
   if (skeleton) labelY = Math.min(labelY, y - skeletonPx - 18);
-  else if (isArtAttackPose) labelY = Math.min(labelY, y - artPosePx - 18);
+  else if (isArtPose) labelY = Math.min(labelY, y - artPosePx - 18);
 
   // Check shield state for label vertical offset
   const shielding = isShieldState(post.actionStateId);
@@ -432,12 +507,6 @@ export function drawPlayer(
     const shieldRadius =
       (Math.max(halfWidth * 1.35, heightPx * 0.58) + 3) * radiusScale;
     labelY = Math.min(labelY, centerY - shieldRadius - (isPaused ? 30 : 16));
-  }
-
-  // Draw capture lock brackets if character is trapped in a grab
-  const grabbed = isGrabbedState(post.actionStateId);
-  if (grabbed) {
-    drawGrabbedBrackets(ctx, x, topY, y, halfWidth);
   }
 
   // Check attacks and specials for label offsets and rendering
@@ -574,7 +643,7 @@ export function drawPlayer(
     port !== perspectivePort;
 
   // A get-up attack's skeleton or posed drawing stands at true height, so its label stays above it.
-  if (isProne || (isGetUpAttack && !skeleton && !isArtAttackPose)) {
+  if (isProne || (isGetUpAttack && !skeleton && !isArtPose)) {
     labelY = y - 28;
   } else if (
     isGroundTechInPlaceState(post.actionStateId) &&
@@ -653,8 +722,8 @@ export function drawPlayer(
   }
 
   ctx.save();
-  if (skeleton || isArtAttackPose) {
-    // A skeleton or active attack pose shows true proportions at the tracked position, so it takes
+  if (skeleton || isArtPose) {
+    // A skeleton or posed drawing shows true proportions at the tracked position, so it takes
     // none of the squashes, bobs and leans that act out a state on standing art: only the tumble
     // spin for skeletons (and lying flat when prone, in drawCharacterSkeleton).
     if (skeleton && isTumble) {
@@ -905,7 +974,7 @@ export function drawPlayer(
   // this character/move.
   // (A skeleton or posed attack drawing keeps to its real poses.)
   const attackAnimationAngle =
-    animationModeEnabled && !skeleton && !isArtAttackPose
+    animationModeEnabled && !skeleton && !isArtPose
       ? getAttackAnimationAngle(
           post.characterId,
           post.actionStateId,
@@ -1430,7 +1499,7 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        isArtAttackPose ? artAttackPose!.joints : null,
+        isArtPose ? artPose!.joints : null,
         worldUnit,
         artPoseStateId,
       );
@@ -1535,7 +1604,7 @@ export function drawPlayer(
         artPoseJoints,
         worldUnit,
         artPoseStateId,
-        isArtAttackPose ? artAttackPose!.heldGun : undefined,
+        isArtPose ? artPose!.heldGun : undefined,
       );
     } else if (isYoshiCharacter(post.characterId)) {
       drawYoshiPolygons(
@@ -1742,6 +1811,17 @@ export function drawPlayer(
         : null;
     const angleable = canAngleAttack(post.characterId, attack);
 
+    const activeAttackJoints = skeleton ?? (isArtPose ? artPose!.joints : null);
+    const attackPoseBounds = activeAttackJoints
+      ? computeAttackPoseBounds(
+          activeAttackJoints,
+          x,
+          y,
+          worldUnit,
+          effectiveDir,
+        )
+      : null;
+
     drawAttackArc(
       ctx,
       x,
@@ -1755,6 +1835,7 @@ export function drawPlayer(
       angleable,
       post.actionFrameCounter,
       post.characterId,
+      attackPoseBounds,
     );
   }
 

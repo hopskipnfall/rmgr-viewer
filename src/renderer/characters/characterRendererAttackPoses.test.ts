@@ -16,6 +16,7 @@ import * as jigglypuffMod from "../../characters/original/jigglypuff.js";
 import * as nessMod from "../../characters/original/ness.js";
 import * as falconMod from "../../characters/original/falcon.js";
 import * as foxSpecialsMod from "../../characters/specials/foxSpecials.js";
+import * as attackArcMod from "./attackArc.js";
 
 function makeRecordingCtx(): {
   ctx: CanvasRenderingContext2D;
@@ -483,6 +484,306 @@ describe("drawPlayer posed attack drawings (all 12 fighters)", () => {
       });
       expect(mountain.saveCount()).toBe(mountain.restoreCount());
       expect(autumn.saveCount()).toBe(autumn.restoreCount());
+    }
+  });
+
+  it("wires action poses (whole-action and windowed) with Hold Pose extending grabs/specials", () => {
+    const pikaSpy = vi.spyOn(pikachuMod, "drawPikachuPolygons");
+    const yoshiSpy = vi.spyOn(yoshiMod, "drawYoshiPolygons");
+    const kirbySpy = vi.spyOn(kirbyMod, "drawKirbyPolygons");
+    const dkSpy = vi.spyOn(dkMod, "drawDonkeyKongPolygons");
+    const linkSpy = vi.spyOn(linkMod, "drawLinkPolygons");
+    const puffSpy = vi.spyOn(jigglypuffMod, "drawJigglypuffPolygons");
+    const luigiSpy = vi.spyOn(luigiMod, "drawLuigiPolygons");
+    const falconSpy = vi.spyOn(falconMod, "drawFalconPolygons");
+    try {
+      // Whole-action pose (activeFrames === null): Pikachu ledge hang (0x54)
+      const pikaLedge = renderFighter({
+        characterId: 0x09,
+        actionStateId: 0x54,
+        actionFrameCounter: 10,
+      });
+      expect(pikaSpy.mock.lastCall?.[11]).not.toBeNull();
+      expect(pikaSpy.mock.lastCall?.[13]).toBe(0x54);
+      expect(pikaLedge.saveCount()).toBe(pikaLedge.restoreCount());
+
+      // Pikachu standing (0x0a) still gets null joints (original untouched drawing)
+      renderFighter({
+        characterId: 0x09,
+        actionStateId: 0x0a,
+        actionFrameCounter: 0,
+      });
+      expect(pikaSpy.mock.lastCall?.[11]).toBeNull();
+      expect(pikaSpy.mock.lastCall?.[13]).toBeUndefined();
+
+      // Windowed action pose: Pikachu grab (0xa6, frame 7 -> counter 5)
+      // Before onset stays standing even with holdAttackPoseUntilEnd = true
+      renderFighter({
+        characterId: 0x09,
+        actionStateId: 0xa6,
+        actionFrameCounter: 4,
+        holdAttackPoseUntilEnd: true,
+      });
+      expect(pikaSpy.mock.lastCall?.[11]).toBeNull();
+      expect(pikaSpy.mock.lastCall?.[13]).toBeUndefined();
+
+      // At onset and through whiff recovery holds when holdAttackPoseUntilEnd = true
+      renderFighter({
+        characterId: 0x09,
+        actionStateId: 0xa6,
+        actionFrameCounter: 5,
+        holdAttackPoseUntilEnd: true,
+      });
+      expect(pikaSpy.mock.lastCall?.[13]).toBe(0xa6);
+
+      renderFighter({
+        characterId: 0x09,
+        actionStateId: 0xa6,
+        actionFrameCounter: 15,
+        holdAttackPoseUntilEnd: true,
+      });
+      expect(pikaSpy.mock.lastCall?.[11]).not.toBeNull();
+      expect(pikaSpy.mock.lastCall?.[13]).toBe(0xa6);
+
+      // Without Hold Pose, grab drops back to standing after its last active frame
+      renderFighter({
+        characterId: 0x09,
+        actionStateId: 0xa6,
+        actionFrameCounter: 15,
+        holdAttackPoseUntilEnd: false,
+      });
+      expect(pikaSpy.mock.lastCall?.[11]).toBeNull();
+      expect(pikaSpy.mock.lastCall?.[13]).toBeUndefined();
+
+      // Yoshi ledge hang (0x54) & holding (0xa7)
+      for (const stateId of [0x54, 0xa7]) {
+        const yoshi = renderFighter({
+          characterId: 0x06,
+          actionStateId: stateId,
+          actionFrameCounter: 5,
+        });
+        expect(yoshiSpy.mock.lastCall?.[13]).toBe(stateId);
+        expect(yoshi.saveCount()).toBe(yoshi.restoreCount());
+      }
+
+      // Kirby US vs JP action poses + fthrow landing (0xe6), inhale (0x10e), mouthful (0x111), spit (0x112)
+      for (const stateId of [0x54, 0xe6, 0x10e, 0x111, 0x112]) {
+        const kUs = renderFighter({
+          characterId: 0x08,
+          actionStateId: stateId,
+          actionFrameCounter: 10,
+        });
+        const usJoints = kirbySpy.mock.lastCall?.[11];
+        expect(kirbySpy.mock.lastCall?.[13]).toBe(stateId);
+        expect(kUs.saveCount()).toBe(kUs.restoreCount());
+
+        const kJp = renderFighter({
+          characterId: 0x30,
+          actionStateId: stateId,
+          actionFrameCounter: 10,
+          goodName: GoodName.SuperSmashBros_J,
+        });
+        expect(kirbySpy.mock.lastCall?.[13]).toBe(stateId);
+        expect(kirbySpy.mock.lastCall?.[11]).not.toEqual(usJoints);
+        expect(kJp.saveCount()).toBe(kJp.restoreCount());
+      }
+
+      // DK Hand Slap (0xe9, frames 17-28 -> counter 20)
+      const dkSlap = renderFighter({
+        characterId: 0x02,
+        actionStateId: 0xe9,
+        actionFrameCounter: 20,
+      });
+      expect(dkSpy.mock.lastCall?.[13]).toBe(0xe9);
+      expect(dkSlap.saveCount()).toBe(dkSlap.restoreCount());
+
+      // Link ledge hang (0x54) skips the sheathed sword stub; Spin Attack (0xe2) draws the blade
+      const linkLedge = renderFighter({
+        characterId: 0x05,
+        actionStateId: 0x54,
+        actionFrameCounter: 10,
+      });
+      expect(linkSpy.mock.lastCall?.[13]).toBe(0x54);
+      expect(linkLedge.saveCount()).toBe(linkLedge.restoreCount());
+
+      const linkSpin = renderFighter({
+        characterId: 0x05,
+        actionStateId: 0xe2,
+        actionFrameCounter: 20,
+      });
+      expect(linkSpy.mock.lastCall?.[13]).toBe(0xe2);
+      expect(linkSpin.fills).toContain("#cbd5e1");
+      expect(linkSpin.saveCount()).toBe(linkSpin.restoreCount());
+
+      // Jigglypuff Sing (0xe8, frames 28-125 -> counter 40) & Rest (0xea, frame 1 -> counter 0? check counterOffset)
+      const puffSing = renderFighter({
+        characterId: 0x0a,
+        actionStateId: 0xe8,
+        actionFrameCounter: 40,
+      });
+      expect(puffSpy.mock.lastCall?.[13]).toBe(0xe8);
+      expect(puffSing.saveCount()).toBe(puffSing.restoreCount());
+
+      // Polygon Luigi (0x12) and Polygon Falcon (0x15) stay safely on standing for ledge hang
+      renderFighter({
+        characterId: 0x12,
+        actionStateId: 0x54,
+        actionFrameCounter: 10,
+      });
+      expect(luigiSpy.mock.lastCall?.[13]).toBeUndefined();
+
+      renderFighter({
+        characterId: 0x15,
+        actionStateId: 0x54,
+        actionFrameCounter: 10,
+      });
+      expect(falconSpy.mock.lastCall?.[13]).toBeUndefined();
+    } finally {
+      pikaSpy.mockRestore();
+      yoshiSpy.mockRestore();
+      kirbySpy.mockRestore();
+      dkSpy.mockRestore();
+      linkSpy.mockRestore();
+      puffSpy.mockRestore();
+      luigiSpy.mockRestore();
+      falconSpy.mockRestore();
+    }
+  });
+
+  it("renders all 12 fighters' action poses cleanly across themes, opponents, and silhouettes", () => {
+    const cases: Array<{ id: number; state: number; frame: number }> = [
+      { id: 0x00, state: 0x54, frame: 10 }, // Mario ledge hang
+      { id: 0x01, state: 0xe4, frame: 20 }, // Fox Fire Fox charge
+      { id: 0x02, state: 0xeb, frame: 10 }, // DK cargo
+      { id: 0x03, state: 0xdf, frame: 10 }, // Samus charge shot
+      { id: 0x04, state: 0xa9, frame: 10 }, // Luigi fthrow
+      { id: 0x05, state: 0xe2, frame: 20 }, // Link spin attack
+      { id: 0x06, state: 0x54, frame: 10 }, // Yoshi ledge hang
+      { id: 0x07, state: 0xe4, frame: 44 }, // Falcon punch
+      { id: 0x08, state: 0xe6, frame: 5 }, // Kirby fthrow landing
+      { id: 0x09, state: 0x54, frame: 10 }, // Pikachu ledge hang
+      { id: 0x0a, state: 0xe8, frame: 40 }, // Jigglypuff sing
+      { id: 0x0b, state: 0xed, frame: 10 }, // Ness PSI magnet
+    ];
+
+    for (const c of cases) {
+      for (const theme of ["grid", "mountain", "autumn"] as const) {
+        for (const facingDirection of [1, -1] as const) {
+          const rec = renderFighter({
+            characterId: c.id,
+            actionStateId: c.state,
+            actionFrameCounter: c.frame,
+            theme,
+            facingDirection,
+          });
+          expect(rec.saveCount()).toBe(rec.restoreCount());
+        }
+      }
+      const opp = renderFighter({
+        characterId: c.id,
+        actionStateId: c.state,
+        actionFrameCounter: c.frame,
+        perspectivePort: 1 as PortIndex,
+      });
+      const sil = renderFighter({
+        characterId: c.id,
+        actionStateId: c.state,
+        actionFrameCounter: c.frame,
+        isGapSilhouette: true,
+      });
+      expect(opp.saveCount()).toBe(opp.restoreCount());
+      expect(sil.saveCount()).toBe(sil.restoreCount());
+    }
+  });
+
+  it("aligns Fox jab boxing glove with punching tip and centers/sizes Ness and Pikachu nair rings", () => {
+    const arcSpy = vi.spyOn(attackArcMod, "drawAttackArc");
+    try {
+      // Fox jab1 (0xbe, active frames 3-4 -> counter 2): frontTipX reaches far past standing halfWidth (face)
+      renderFighter({
+        characterId: 0x01,
+        actionStateId: 0xbe,
+        actionFrameCounter: 2,
+      });
+      const foxCall = arcSpy.mock.lastCall!;
+      const foxX = foxCall[1];
+      const foxHalfW = foxCall[3];
+      const foxBounds = foxCall[12]!;
+      expect(foxBounds).toBeTruthy();
+      expect(foxBounds.frontTipX - foxX).toBeGreaterThan(foxHalfW * 2);
+
+      // DK jab1 (0xbe, active frames 6-9 -> counter 5): l_hand_tip droops 142u below l_hand;
+      // frontTipY must stay up at l_hand height (~311u), not down near the floor (~169u).
+      renderFighter({
+        characterId: 0x02,
+        actionStateId: 0xbe,
+        actionFrameCounter: 5,
+      });
+      const dkCall = arcSpy.mock.lastCall!;
+      const dkCenterY = dkCall[2];
+      const dkHeightPx = dkCall[4];
+      const dkBounds = dkCall[12]!;
+      expect(dkBounds).toBeTruthy();
+      // y - frontTipY should be ~311/747 (~41.6%) of DK's height, well above 169/747 (~22.6%)
+      const dkFeetY = dkCenterY + dkHeightPx / 2;
+      expect(dkFeetY - dkBounds.frontTipY).toBeGreaterThan(dkHeightPx * 0.35);
+
+      // Ness nair (0xd1, active frame 6 -> counter 5): circle centered on pose body and sized to wrap whole body
+      renderFighter({
+        characterId: 0x0b,
+        actionStateId: 0xd1,
+        actionFrameCounter: 5,
+      });
+      const nessCall = arcSpy.mock.lastCall!;
+      const nessCenterY = nessCall[2];
+      const nessBounds = nessCall[12]!;
+      expect(nessBounds).toBeTruthy();
+      // Ness's nair pose sits lower than standing centerY
+      expect(nessBounds.centerY).toBeGreaterThan(nessCenterY);
+
+      // Pikachu nair (0xd1, active frame 5 -> counter 4): circle rises to match Pikachu's higher nair body
+      renderFighter({
+        characterId: 0x09,
+        actionStateId: 0xd1,
+        actionFrameCounter: 4,
+      });
+      const pikaCall = arcSpy.mock.lastCall!;
+      const pikaCenterY = pikaCall[2];
+      const pikaBounds = pikaCall[12]!;
+      expect(pikaBounds).toBeTruthy();
+      // Pikachu's nair body is significantly higher (smaller screen Y) than standing centerY
+      expect(pikaBounds.centerY).toBeLessThan(pikaCenterY);
+
+      // Jigglypuff grab (0xa6, frame 7 -> counter 5): grabTipX reaches way past standing halfWidth (face)
+      renderFighter({
+        characterId: 0x0a,
+        actionStateId: 0xa6,
+        actionFrameCounter: 5,
+      });
+      const puffGrabCall = arcSpy.mock.lastCall!;
+      const puffX = puffGrabCall[1];
+      const puffHalfW = puffGrabCall[3];
+      const puffGrabBounds = puffGrabCall[12]!;
+      expect(puffGrabBounds).toBeTruthy();
+      expect(puffGrabBounds.grabTipX - puffX).toBeGreaterThan(puffHalfW * 2);
+
+      // Fox holding (0xa7): grabTip ignores low front toe and stays at upper-body height
+      renderFighter({
+        characterId: 0x01,
+        actionStateId: 0xa7,
+        actionFrameCounter: 5,
+      });
+      const foxHoldCall = arcSpy.mock.lastCall!;
+      const foxHoldCenterY = foxHoldCall[2];
+      const foxHoldHeight = foxHoldCall[4];
+      const foxHoldBounds = foxHoldCall[12]!;
+      expect(foxHoldBounds).toBeTruthy();
+      const foxHoldFeetY = foxHoldCenterY + foxHoldHeight / 2;
+      expect(foxHoldFeetY - foxHoldBounds.grabTipY).toBeGreaterThan(
+        foxHoldHeight * 0.35,
+      );
+    } finally {
+      arcSpy.mockRestore();
     }
   });
 });

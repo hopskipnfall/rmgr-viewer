@@ -57,20 +57,33 @@ describe.each(ACTION_SKELETONS.map((a) => [label(a), a] as const))(
       }
     });
 
-    it("leaves the fighters' art standing", () => {
+    it("holds from onset when Hold Pose is enabled and leaves the attack-only lookup standing", () => {
       for (const characterId of action.characterIds) {
         for (const actionStateId of action.actionStateIds) {
-          for (const actionFrameCounter of [0, first, last]) {
-            for (const hold of [false, true]) {
-              const art = getSkeletonPose(
-                { characterId, actionStateId, actionFrameCounter },
-                undefined,
-                hold,
-              )!;
-              expect(art.joints).toBe(getCharacterSkeleton(characterId));
-              expect(art.activeFrames).toBeNull();
+          const standing = getCharacterSkeleton(characterId);
+          const at = (actionFrameCounter: number) =>
+            getSkeletonModePose(
+              { characterId, actionStateId, actionFrameCounter },
+              undefined,
+              true,
+            )!;
+          expect(at(first).joints).not.toBe(standing);
+          expect(at(last).joints).toBe(at(first).joints);
+          if (action.frames) {
+            if (first > 0) {
+              expect(at(first - 1).joints).toBe(standing);
             }
+            expect(at(last + 1).joints).toBe(at(first).joints);
+            expect(at(last + 20).joints).toBe(at(first).joints);
           }
+          // The attack-only lookup keeps action states standing.
+          const attackOnly = getSkeletonPose(
+            { characterId, actionStateId, actionFrameCounter: first },
+            undefined,
+            true,
+          )!;
+          expect(attackOnly.joints).toBe(standing);
+          expect(attackOnly.activeFrames).toBeNull();
         }
       }
     });

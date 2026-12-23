@@ -16,10 +16,10 @@ import {
 /**
  * Which pose a fighter is in: the standing one (idleSkeletons.ts), or an attack's own
  * (attackSkeletons.ts) from the first to the last frame its hitbox is out, or Fox's while he
- * aims his blaster (foxBlaster.ts), and in skeleton mode alone the pose of a ledge hang, grab,
- * throw or special (actionSkeletons.ts). Replays record position and facing, not joint rotations,
- * so those are the only poses there are. Nothing here draws: skeleton mode does that, and art
- * fitted to these poses could use the same lookup.
+ * aims his blaster (foxBlaster.ts), or the pose of a ledge hang, grab, throw or special
+ * (actionSkeletons.ts). Replays record position and facing, not joint rotations, so those are
+ * the only poses there are. Nothing here draws: both skeleton mode and the original twelve
+ * fighters' art use this lookup.
  */
 
 export interface SkeletonJoint {
@@ -188,12 +188,15 @@ export function getSkeletonPose(
 }
 
 /**
- * The pose skeleton mode draws: an action's own where it has one, else as getSkeletonPose. The
- * fighters' art keeps to getSkeletonPose, which leaves these actions standing.
+ * The pose for a recorded state including ledge hangs, grabs, throws and specials
+ * (actionSkeletons.ts), falling back to getSkeletonPose for attacks, Fox's blaster and standing.
+ * When holdUntilAttackEnd is true, both attacks and windowed action poses (grabs, specials) hold
+ * from their onset frame until the state ends.
  */
 export function getSkeletonModePose(
   state: Parameters<typeof getSkeletonPose>[0],
   goodName?: string,
+  holdUntilAttackEnd?: boolean,
 ): SkeletonPose | null {
   const action = actions.find((a) => {
     if (
@@ -203,11 +206,15 @@ export function getSkeletonModePose(
       return false;
     }
     if (!a.frames) return true;
-    let frame = state.actionFrameCounter + (a.counterOffset ?? 2);
+    const rawFrame = state.actionFrameCounter + (a.counterOffset ?? 2);
+    if (holdUntilAttackEnd) {
+      return rawFrame >= a.frames[0];
+    }
+    let frame = rawFrame;
     if (a.loopFrames) frame = ((frame - 1) % a.loopFrames) + 1;
     return frame >= a.frames[0] && frame <= a.frames[1];
   });
-  if (!action) return getSkeletonPose(state, goodName);
+  if (!action) return getSkeletonPose(state, goodName, holdUntilAttackEnd);
   return usesJapanese(state.characterId, goodName)
     ? action.japanese
     : action.pose;

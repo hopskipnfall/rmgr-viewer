@@ -41,6 +41,7 @@ function drawPikachuAttackPose(
   skeleton: CharacterSkeleton,
   u: number,
   dir: number,
+  actionStateId: number,
   pal: PikachuPalette,
 ): void {
   const facingRight = dir >= 0;
@@ -347,6 +348,24 @@ function drawPikachuAttackPose(
   drawLeg(nearLeg.hip, nearLeg.knee, nearLeg.foot, nearLeg.toe);
   drawBodyAndFace();
   drawEar(ear2Base, ear2Tip, 56, true);
+
+  // Ledge hang (0x54, 0x55): show a stubby rounded yellow paw visibly gripping the stage corner.
+  if (actionStateId === 0x54 || actionStateId === 0x55) {
+    const rSh = j(8);
+    const rHand = j(9);
+    const pawAnchor = midPt(rSh, rHand);
+    const pawDir = normPt(subPt(rHand, rSh), bodyFwd);
+    drawOrientedEllipse(
+      ctx,
+      pawAnchor,
+      36 * u,
+      26 * u,
+      pawDir,
+      pal.body,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  }
 }
 
 export function drawPikachuPolygons(
@@ -436,17 +455,26 @@ export function drawPikachuPolygons(
 
   if (attackActionStateId !== undefined && attackSkeleton) {
     const u = worldUnit ?? heightPx / PIKACHU_TRUE_HEIGHT;
-    drawPikachuAttackPose(ctx, posX, y, attackSkeleton, u, dir, {
-      body: bodyColor,
-      earTip: earTipColor,
-      cheek: cheekColor,
-      stripe: stripeColor,
-      tailBase: tailBaseColor,
-      dark: resolveColor("#18181b", isOpponent),
-      white: resolveColor("#ffffff", isOpponent),
-      outline: outlineColor,
-      outlineWidth,
-    });
+    drawPikachuAttackPose(
+      ctx,
+      posX,
+      y,
+      attackSkeleton,
+      u,
+      dir,
+      attackActionStateId,
+      {
+        body: bodyColor,
+        earTip: earTipColor,
+        cheek: cheekColor,
+        stripe: stripeColor,
+        tailBase: tailBaseColor,
+        dark: resolveColor("#18181b", isOpponent),
+        white: resolveColor("#ffffff", isOpponent),
+        outline: outlineColor,
+        outlineWidth,
+      },
+    );
     drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
     ctx.restore();
     return;

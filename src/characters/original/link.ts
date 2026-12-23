@@ -45,6 +45,7 @@ function drawLinkAttackPose(
   skeleton: CharacterSkeleton,
   u: number,
   dir: number,
+  actionStateId: number,
   pal: LinkPalette,
 ): void {
   const facingRight = dir >= 0;
@@ -180,6 +181,8 @@ function drawLinkAttackPose(
 
   const drawSword = () => {
     if (!hasSword) return;
+    // On ledge hang (0x54, 0x55), sword_base->sword_tip is tiny (~23u) behind the gripping hand; skip stub
+    if (actionStateId === 0x54 || actionStateId === 0x55) return;
     const blade = boneBasis(swordBase, swordTip, headFwd);
     if (blade.length < 10 * u) return;
     const bDir = blade.dir;
@@ -529,17 +532,26 @@ export function drawLinkPolygons(
   );
 
   if (attackActionStateId !== undefined && idleSkeleton) {
-    drawLinkAttackPose(ctx, posX, y, idleSkeleton, rig.unit, effectiveDir, {
-      tunicGreen,
-      blondeHair,
-      skin: skinColor,
-      leatherBrown,
-      shieldBlue,
-      shieldSilver,
-      white: whiteColor,
-      outline: outlineColor,
-      outlineWidth,
-    });
+    drawLinkAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      attackActionStateId,
+      {
+        tunicGreen,
+        blondeHair,
+        skin: skinColor,
+        leatherBrown,
+        shieldBlue,
+        shieldSilver,
+        white: whiteColor,
+        outline: outlineColor,
+        outlineWidth,
+      },
+    );
     drawCharacterStateAuras(
       ctx,
       posX,
