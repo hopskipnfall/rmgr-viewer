@@ -59,7 +59,9 @@ export function drawItemObjects(
     // holder's hand instead (and mirror directional shapes to the holder's
     // facing). A held item whose holder is not in the frame is skipped.
     const held = isItemHeld(item);
-    const placement = held ? getHeldItemPlacement(item, frame) : null;
+    const placement = held
+      ? getHeldItemPlacement(item, frame, replay?.header?.goodName)
+      : null;
     if (held && (!placement || placement.hidden)) continue;
     const { x, y } = placement
       ? camera.worldToScreen(placement.x, placement.y)

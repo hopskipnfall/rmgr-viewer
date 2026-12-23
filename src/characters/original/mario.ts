@@ -1,5 +1,16 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import {
+  drawEllipse,
+  drawOrderedSides,
+  drawPoly,
+  jointPt,
+  makeJointRig,
+  offsetPt,
+} from "./jointDraw.js";
+
+const MARIO_TRUE_HEIGHT = 447;
 
 export function drawMarioPolygons(
   ctx: CanvasRenderingContext2D,
@@ -11,8 +22,10 @@ export function drawMarioPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -93,218 +106,206 @@ export function drawMarioPolygons(
     hairColor = resolveColor(baseHair, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Back Shoe & Leg
-  ctx.beginPath();
-  ctx.ellipse(
-    posX - 0.35 * dir * w,
-    y - 0.08 * h,
-    Math.max(0.1, 0.25 * w),
-    Math.max(0.1, 0.12 * h),
-    0,
-    0,
-    Math.PI * 2,
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    MARIO_TRUE_HEIGHT,
+    0x00,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = brownColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
+  const u = rig.unit;
+  const xs = rig.xScale;
 
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.4 * h);
-  ctx.lineTo(posX - 0.45 * dir * w, y - 0.4 * h);
-  ctx.lineTo(posX - 0.48 * dir * w, y - 0.15 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y - 0.15 * h);
-  ctx.closePath();
-  ctx.fillStyle = blueColor;
-  ctx.fill();
-  ctx.stroke();
+  const pelvis = jointPt(rig, 0);
+  const neck = jointPt(rig, 1);
+  const headTop = jointPt(rig, 2);
+  const faceFront = jointPt(rig, 3);
+  const hs = Math.max(1, neck.y - headTop.y) / (u * 198);
 
-  // Front Shoe & Leg
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.38 * dir * w,
-    y - 0.08 * h,
-    Math.max(0.1, 0.28 * w),
-    Math.max(0.1, 0.12 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = brownColor;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.4 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.4 * h);
-  ctx.lineTo(posX + 0.48 * dir * w, y - 0.15 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.15 * h);
-  ctx.closePath();
-  ctx.fillStyle = blueColor;
-  ctx.fill();
-  ctx.stroke();
-
-  // Overalls Torso & Red Shirt
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.38 * h);
-  ctx.closePath();
-  ctx.fillStyle = redColor;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.62 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.62 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 0.38 * h);
-  ctx.closePath();
-  ctx.fillStyle = blueColor;
-  ctx.fill();
-  ctx.stroke();
-
-  // Yellow Button on Overalls
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.18 * dir * w,
-    y - 0.55 * h,
-    Math.max(0.1, 0.08 * w),
-    Math.max(0.1, 0.08 * w),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = goldColor;
-  ctx.fill();
-
-  // Arms & White Gloves
-  ctx.beginPath();
-  ctx.ellipse(
-    posX - 0.45 * dir * w,
-    y - 0.48 * h,
-    Math.max(0.1, 0.16 * w),
-    Math.max(0.1, 0.16 * w),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.52 * dir * w,
-    y - 0.48 * h,
-    Math.max(0.1, 0.18 * w),
-    Math.max(0.1, 0.18 * w),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-  ctx.stroke();
-
-  // Head, Face & Cap
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.12 * dir * w,
-    y - 0.76 * h,
-    Math.max(0.1, 0.35 * w),
-    Math.max(0.1, 0.22 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = skinColor;
-  ctx.fill();
-
-  // Big Mario Nose
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.46 * dir * w,
-    y - 0.74 * h,
-    Math.max(0.1, 0.18 * w),
-    Math.max(0.1, 0.14 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = skinColor;
-  ctx.fill();
-  ctx.stroke();
-
-  // Mustache
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.18 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.62 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.68 * dir * w, y - 0.62 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.62 * h);
-  ctx.closePath();
-  ctx.fillStyle = hairColor;
-  ctx.fill();
-
-  // Eye
-  if (Math.abs(dir) > 0.15) {
-    ctx.beginPath();
-    ctx.ellipse(
-      posX + 0.28 * dir * w,
-      y - 0.8 * h,
-      Math.max(0.1, 0.08 * w),
-      Math.max(0.1, 0.12 * h),
-      0,
-      0,
-      Math.PI * 2,
+  const drawLeg = (hipI: number, footI: number, toeI: number) => {
+    const hip = jointPt(rig, hipI);
+    const foot = jointPt(rig, footI);
+    const toe = jointPt(rig, toeI);
+    drawEllipse(
+      ctx,
+      (foot.x + toe.x) / 2,
+      y - 16 * u,
+      50 * u * xs,
+      22 * u,
+      brownColor,
+      outlineColor,
+      outlineWidth,
     );
-    ctx.fillStyle = blueColor;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(
-      posX + (0.28 + 0.03 * dir) * w,
-      y - 0.82 * h,
-      Math.max(0.1, 0.03 * w),
-      Math.max(0.1, 0.04 * h),
-      0,
-      0,
-      Math.PI * 2,
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, hip, -26, 6),
+        offsetPt(rig, hip, 26, 6),
+        offsetPt(rig, foot, 24, 18),
+        offsetPt(rig, foot, -24, 18),
+      ],
+      blueColor,
+      outlineColor,
+      outlineWidth,
     );
-    ctx.fillStyle = resolveColor("#ffffff", isOpponent);
-    ctx.fill();
-  }
+  };
 
-  // Red Cap Dome & Visor
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 1.0 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 1.05 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.92 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.85 * h);
-  ctx.closePath();
-  ctx.fillStyle = redColor;
-  ctx.fill();
-  ctx.stroke();
+  const drawGlove = (handI: number, tipI: number) => {
+    const hand = jointPt(rig, handI);
+    const tip = jointPt(rig, tipI);
+    drawEllipse(
+      ctx,
+      (hand.x + tip.x) / 2,
+      (hand.y + tip.y) / 2,
+      30 * u * xs,
+      30 * u,
+      whiteColor,
+      outlineColor,
+      outlineWidth,
+    );
+  };
 
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.18 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX + 0.72 * dir * w, y - 0.84 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.8 * h);
-  ctx.closePath();
-  ctx.fillStyle = redColor;
-  ctx.fill();
-  ctx.stroke();
+  const drawBodyAndHead = () => {
+    const torsoTop = neck.y + 8 * u;
+    const torsoBot = pelvis.y + 18 * u;
+    drawPoly(
+      ctx,
+      [
+        { x: pelvis.x - rig.dir * 62 * u, y: torsoTop },
+        { x: pelvis.x + rig.dir * 62 * u, y: torsoTop },
+        { x: pelvis.x + rig.dir * 62 * u, y: torsoBot },
+        { x: pelvis.x - rig.dir * 62 * u, y: torsoBot },
+      ],
+      redColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        { x: pelvis.x - rig.dir * 48 * u, y: torsoTop + 10 * u },
+        { x: pelvis.x + rig.dir * 48 * u, y: torsoTop + 10 * u },
+        { x: pelvis.x + rig.dir * 56 * u, y: torsoBot },
+        { x: pelvis.x - rig.dir * 56 * u, y: torsoBot },
+      ],
+      blueColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawEllipse(
+      ctx,
+      pelvis.x + rig.dir * 28 * u,
+      torsoTop + 34 * u,
+      13 * u * xs,
+      13 * u,
+      goldColor,
+    );
 
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
+    // Head
+    drawEllipse(
+      ctx,
+      neck.x + rig.dir * 14 * u * hs,
+      neck.y - 72 * u * hs,
+      78 * u * hs * xs,
+      68 * u * hs,
+      skinColor,
+    );
+
+    // Big Mario nose
+    drawEllipse(
+      ctx,
+      faceFront.x - rig.dir * 16 * u * hs,
+      faceFront.y,
+      34 * u * hs * xs,
+      24 * u * hs,
+      skinColor,
+      outlineColor,
+      outlineWidth,
+    );
+
+    // Mustache
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, 34 * hs, 46 * hs),
+        offsetPt(rig, neck, 108 * hs, 46 * hs),
+        offsetPt(rig, neck, 114 * hs, 26 * hs),
+        offsetPt(rig, neck, 50 * hs, 26 * hs),
+      ],
+      hairColor,
+    );
+
+    // Eye
+    if (rig.absDir > 0.15) {
+      drawEllipse(
+        ctx,
+        neck.x + rig.dir * 50 * u * hs,
+        neck.y - 88 * u * hs,
+        14 * u * hs * xs,
+        24 * u * hs,
+        blueColor,
+      );
+      drawEllipse(
+        ctx,
+        neck.x + rig.dir * 55 * u * hs,
+        neck.y - 94 * u * hs,
+        6 * u * hs * xs,
+        9 * u * hs,
+        resolveColor("#ffffff", isOpponent),
+      );
+    }
+
+    // Red cap dome & visor
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -58 * hs, 94 * hs),
+        offsetPt(rig, neck, -68 * hs, 148 * hs),
+        headTop,
+        offsetPt(rig, neck, 102 * hs, 146 * hs),
+        offsetPt(rig, neck, 58 * hs, 114 * hs),
+      ],
+      redColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, 36 * hs, 128 * hs),
+        offsetPt(rig, neck, 140 * hs, 118 * hs),
+        offsetPt(rig, neck, 102 * hs, 104 * hs),
+      ],
+      redColor,
+      outlineColor,
+      outlineWidth,
+    );
+  };
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => {
+      drawLeg(12, 14, 15);
+      drawGlove(6, 7);
+    },
+    drawBodyAndHead,
+    () => {
+      drawLeg(16, 18, 19);
+      drawGlove(10, 11);
+    },
+  );
+
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
+  );
   ctx.restore();
 }
-
-/**
- * 4. LUIGI: Green cap with brim, navy overalls with yellow buttons, green shirt, wavy mustache.
- */

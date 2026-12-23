@@ -82,6 +82,7 @@ export function computeMagnifier(
   canvasWidth: number,
   canvasHeight: number,
   fighter: MagnifierFighter,
+  goodName?: string,
 ): MagnifierLayout | null {
   if (
     SUPPRESSED_STATES.has(fighter.actionStateId) ||
@@ -145,7 +146,9 @@ export function computeMagnifier(
     base: 13 * px,
     halfWidth: 3 * px,
     lensX: fighter.positionX,
-    lensY: fighter.positionY + characterSize(fighter.characterId).height / 2,
+    lensY:
+      fighter.positionY +
+      characterSize(fighter.characterId, goodName).height / 2,
   };
 }
 

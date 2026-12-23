@@ -1,24 +1,19 @@
+import { GoodName } from "@hopskipnfall/rmgr";
 import { DREAM_LAND_SIDE_PLATFORM_GAP } from "./stageGeometry.js";
 
 /**
- * Player marker dimensions in world units, calibrated against the
- * Dream Land ground-to-side-platform gap.
+ * Player marker dimensions in world units.
  *
- * Height hierarchy (calibrated with Pikachu anchored at 40% of the platform gap):
- * 1. Samus: tallest (~1.62x Pikachu)
- * 2. Captain Falcon: tiny bit smaller (~1.53x Pikachu)
- * 3. Link, Fox, DK: tiny bit smaller (~1.42x Pikachu)
- * 4. Yoshi, Luigi: little bit smaller (~1.28x Pikachu)
- * 5. Ness, Mario: little bit smaller (~1.14x Pikachu)
- * 6. Pikachu: little bit smaller (1.00x Pikachu, anchored)
- * 7. Kirby, Jigglypuff: little bit smaller (~0.88x Pikachu)
+ * 11 of the 12 original fighters use their true standing model silhouette
+ * dimensions (matching idleSkeletons.ts). Pikachu keeps its original calibrated
+ * size, and out-of-scope Smash Remix fighters retain their legacy baselines.
  */
 export interface CharacterSize {
   width: number;
   height: number;
 }
 
-// Anchored base height: 40% of Dream Land ground-to-side-platform gap (~362.2 world units)
+// Legacy baseline dimensions preserved for Pikachu and out-of-scope Smash Remix fighters.
 const PIKACHU_HEIGHT = DREAM_LAND_SIDE_PLATFORM_GAP * 0.4;
 const DEFAULT_HEIGHT = PIKACHU_HEIGHT;
 const DEFAULT_WIDTH = DEFAULT_HEIGHT;
@@ -26,109 +21,50 @@ const DEFAULT_SIZE: CharacterSize = {
   width: DEFAULT_WIDTH,
   height: DEFAULT_HEIGHT,
 };
+const LEGACY_FALCON_HEIGHT = (DREAM_LAND_SIDE_PLATFORM_GAP * 2) / 3;
+const LEGACY_FALCON_WIDTH = DEFAULT_WIDTH * 0.85;
+const LEGACY_SAMUS_HEIGHT = LEGACY_FALCON_HEIGHT * 1.06;
+const LEGACY_LINK_HEIGHT = LEGACY_FALCON_HEIGHT * 0.92;
+const LEGACY_LINK_WIDTH = LEGACY_LINK_HEIGHT * 0.88;
+const LEGACY_FOX_HEIGHT = LEGACY_FALCON_HEIGHT * 0.92;
+const LEGACY_FOX_WIDTH = LEGACY_FOX_HEIGHT * 0.88;
+const LEGACY_DK_HEIGHT = LEGACY_FALCON_HEIGHT * 0.92;
+const LEGACY_DK_WIDTH = LEGACY_DK_HEIGHT * 1.02;
+const LEGACY_NESS_HEIGHT = LEGACY_FALCON_HEIGHT * 0.7;
+const LEGACY_NESS_WIDTH = LEGACY_NESS_HEIGHT * 0.95;
+const LEGACY_MARIO_HEIGHT = LEGACY_FALCON_HEIGHT * 0.7;
+const LEGACY_MARIO_WIDTH = LEGACY_MARIO_HEIGHT * 0.96;
 
-// 2. Captain Falcon (restored to original 2/3 Dream Land platform gap)
-const CAPTAIN_FALCON_HEIGHT = (DREAM_LAND_SIDE_PLATFORM_GAP * 2) / 3;
-const CAPTAIN_FALCON_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT,
-  width: DEFAULT_WIDTH * 0.85,
-};
-
-// 1. Samus (tallest, tiny bit taller than Falcon)
-const SAMUS_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 1.06,
-  width: CAPTAIN_FALCON_HEIGHT * 1.06 * 0.8,
-};
-
-// 3. Link, Fox, Donkey Kong (tiny bit smaller than Falcon)
-const LINK_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 0.92,
-  width: CAPTAIN_FALCON_HEIGHT * 0.92 * 0.88,
-};
-
-const FOX_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 0.92,
-  width: CAPTAIN_FALCON_HEIGHT * 0.92 * 0.88,
-};
-
-const DONKEY_KONG_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 0.92,
-  width: CAPTAIN_FALCON_HEIGHT * 0.92 * 1.02,
-};
-
-// 4. Yoshi, Luigi (little bit smaller than Link/Fox/DK)
-const YOSHI_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 0.81,
-  width: CAPTAIN_FALCON_HEIGHT * 0.81 * 0.95,
-};
-
-const LUIGI_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 0.81,
-  width: CAPTAIN_FALCON_HEIGHT * 0.81 * 0.82,
-};
-
-/** Same region split and ratio as Mario (221_LuigiMain.c: US 1.12, JP 1.00 -
- * identical values to Mario's, confirmed from source). See MARIO_JP_SIZE's
- * comment for why this is a ratio applied to LUIGI_SIZE, not a lookup. */
-const LUIGI_JP_SIZE: CharacterSize = {
-  height: LUIGI_SIZE.height * (1.0 / 1.12),
-  width: LUIGI_SIZE.width * (1.0 / 1.12),
-};
-
-// 5. Ness, Mario (little bit smaller than Yoshi/Luigi)
-const NESS_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 0.7,
-  width: CAPTAIN_FALCON_HEIGHT * 0.7 * 0.95,
-};
-
-const MARIO_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 0.7,
-  width: CAPTAIN_FALCON_HEIGHT * 0.7 * 0.96,
-};
-
-/**
- * FTAttributes.size is region-split for Mario (203_MarioMain.c: US 1.12,
- * JP 1.00 - confirmed from source, Game Expert relay 2026-09-18). Applied as
- * a ratio (0.893 = 1.00/1.12) onto MARIO_SIZE's already-calibrated US
- * dimensions, not as a replacement value - MARIO_SIZE's numbers are a
- * hand-tuned visual hierarchy against the stage, not a direct copy of
- * FTAttributes.size, so only the region *ratio* transfers.
- */
-const MARIO_JP_SIZE: CharacterSize = {
-  height: MARIO_SIZE.height * (1.0 / 1.12),
-  width: MARIO_SIZE.width * (1.0 / 1.12),
-};
-
-// 6. Pikachu (little bit smaller than Ness/Mario - ANCHORED)
+// True standing dimensions (game world units) matching the idle skeletons.
+const MARIO_SIZE: CharacterSize = { height: 447, width: 274 };
+const FOX_SIZE: CharacterSize = { height: 516, width: 408 };
+const DONKEY_KONG_SIZE: CharacterSize = { height: 747, width: 567 };
+const SAMUS_SIZE: CharacterSize = { height: 569, width: 356 };
+const LUIGI_SIZE: CharacterSize = { height: 514, width: 272 };
+const LINK_SIZE: CharacterSize = { height: 559, width: 369 };
+const YOSHI_SIZE: CharacterSize = { height: 557, width: 597 };
+const CAPTAIN_FALCON_SIZE: CharacterSize = { height: 593, width: 408 };
+const KIRBY_SIZE: CharacterSize = { height: 292, width: 266 };
 const PIKACHU_SIZE: CharacterSize = {
   height: PIKACHU_HEIGHT,
   width: PIKACHU_HEIGHT,
 };
+const JIGGLYPUFF_SIZE: CharacterSize = { height: 335, width: 325 };
+const NESS_SIZE: CharacterSize = { height: 434, width: 194 };
 
-// 7. Kirby, Jigglypuff (little bit smaller than Pikachu)
-const KIRBY_SIZE: CharacterSize = {
-  height: PIKACHU_HEIGHT * 0.88,
-  width: PIKACHU_HEIGHT * 0.88,
-};
-
-/** FTAttributes.size is region-split for Kirby too (229_KirbyMain.c: US
- * 0.91, JP 0.94 - confirmed from source), but unlike Mario/Luigi, JP Kirby
- * is the LARGER one. See MARIO_JP_SIZE's comment for why this is a ratio
- * applied to KIRBY_SIZE, not a lookup. */
-const KIRBY_JP_SIZE: CharacterSize = {
-  height: KIRBY_SIZE.height * (0.94 / 0.91),
-  width: KIRBY_SIZE.width * (0.94 / 0.91),
-};
-
-const JIGGLYPUFF_SIZE: CharacterSize = {
-  height: PIKACHU_HEIGHT * 0.88,
-  width: PIKACHU_HEIGHT * 0.88,
-};
+/**
+ * Japanese standing dimensions for the three region-split original fighters.
+ * Mario and Luigi shrink their bodies by 1/1.12 while keeping their heads near
+ * full US size, matching JP_IDLE_SKELETONS. Kirby is larger in Japan (~1.033x).
+ */
+const MARIO_JP_SIZE: CharacterSize = { height: 424, width: 258 };
+const LUIGI_JP_SIZE: CharacterSize = { height: 487, width: 257 };
+const KIRBY_JP_SIZE: CharacterSize = { height: 302, width: 275 };
 
 // 8. Bowser: massive, wide spiked shell, heavy stance
 const BOWSER_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 1.04,
-  width: CAPTAIN_FALCON_HEIGHT * 1.04 * 1.05,
+  height: LEGACY_FALCON_HEIGHT * 1.04,
+  width: LEGACY_FALCON_HEIGHT * 1.04 * 1.05,
 };
 
 const GIGA_BOWSER_SIZE: CharacterSize = {
@@ -137,78 +73,78 @@ const GIGA_BOWSER_SIZE: CharacterSize = {
 };
 
 const GANONDORF_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 1.05,
-  width: CAPTAIN_FALCON_SIZE.width * 1.06,
+  height: LEGACY_FALCON_HEIGHT * 1.05,
+  width: LEGACY_FALCON_WIDTH * 1.06,
 };
 
 const WARIO_SIZE: CharacterSize = {
-  height: MARIO_SIZE.height * 0.98,
-  width: MARIO_SIZE.width * 1.16,
+  height: LEGACY_MARIO_HEIGHT * 0.98,
+  width: LEGACY_MARIO_WIDTH * 1.16,
 };
 
 const DEDEDE_SIZE: CharacterSize = {
-  height: DONKEY_KONG_SIZE.height * 0.96,
-  width: DONKEY_KONG_SIZE.width * 1.02,
+  height: LEGACY_DK_HEIGHT * 0.96,
+  width: LEGACY_DK_WIDTH * 1.02,
 };
 
 const MEWTWO_SIZE: CharacterSize = {
-  height: CAPTAIN_FALCON_HEIGHT * 1.02,
-  width: CAPTAIN_FALCON_SIZE.width * 0.88,
+  height: LEGACY_FALCON_HEIGHT * 1.02,
+  width: LEGACY_FALCON_WIDTH * 0.88,
 };
 
 const SONIC_SIZE: CharacterSize = {
-  height: MARIO_SIZE.height * 0.96,
-  width: MARIO_SIZE.width * 0.9,
+  height: LEGACY_MARIO_HEIGHT * 0.96,
+  width: LEGACY_MARIO_WIDTH * 0.9,
 };
 
 const PEACH_SIZE: CharacterSize = {
-  height: SAMUS_SIZE.height * 0.98,
-  width: MARIO_SIZE.width * 0.96,
+  height: LEGACY_SAMUS_HEIGHT * 0.98,
+  width: LEGACY_MARIO_WIDTH * 0.96,
 };
 
 const MARTH_SIZE: CharacterSize = {
-  height: LINK_SIZE.height * 1.02,
-  width: LINK_SIZE.width * 0.95,
+  height: LEGACY_LINK_HEIGHT * 1.02,
+  width: LEGACY_LINK_WIDTH * 0.95,
 };
 
 const BANJO_SIZE: CharacterSize = {
-  height: DONKEY_KONG_SIZE.height * 0.92,
-  width: DONKEY_KONG_SIZE.width * 0.92,
+  height: LEGACY_DK_HEIGHT * 0.92,
+  width: LEGACY_DK_WIDTH * 0.92,
 };
 
 const LANKY_KONG_SIZE: CharacterSize = {
-  height: DONKEY_KONG_SIZE.height * 0.94,
-  width: DONKEY_KONG_SIZE.width * 1.22,
+  height: LEGACY_DK_HEIGHT * 0.94,
+  width: LEGACY_DK_WIDTH * 1.22,
 };
 
 const SANDBAG_SIZE: CharacterSize = {
-  height: MARIO_SIZE.height * 0.85,
-  width: MARIO_SIZE.width * 0.65,
+  height: LEGACY_MARIO_HEIGHT * 0.85,
+  width: LEGACY_MARIO_WIDTH * 0.65,
 };
 
 const PIANO_SIZE: CharacterSize = {
-  height: MARIO_SIZE.height * 0.95,
-  width: MARIO_SIZE.width * 1.25,
+  height: LEGACY_MARIO_HEIGHT * 0.95,
+  width: LEGACY_MARIO_WIDTH * 1.25,
 };
 
 const CONKER_SIZE: CharacterSize = {
-  height: NESS_SIZE.height * 0.92,
-  width: NESS_SIZE.width,
+  height: LEGACY_NESS_HEIGHT * 0.92,
+  width: LEGACY_NESS_WIDTH,
 };
 
 const CRASH_SIZE: CharacterSize = {
-  height: MARIO_SIZE.height * 1.02,
-  width: MARIO_SIZE.width * 0.9,
+  height: LEGACY_MARIO_HEIGHT * 1.02,
+  width: LEGACY_MARIO_WIDTH * 0.9,
 };
 
 const SHEIK_SIZE: CharacterSize = {
-  height: LINK_SIZE.height * 0.98,
-  width: LINK_SIZE.width * 0.88,
+  height: LEGACY_LINK_HEIGHT * 0.98,
+  width: LEGACY_LINK_WIDTH * 0.88,
 };
 
 const WOLF_SIZE: CharacterSize = {
-  height: FOX_SIZE.height * 1.02,
-  width: FOX_SIZE.width,
+  height: LEGACY_FOX_HEIGHT * 1.02,
+  width: LEGACY_FOX_WIDTH,
 };
 
 const CHARACTER_SIZES: Partial<Record<number, CharacterSize>> = {
@@ -313,14 +249,33 @@ export const VARIANT_TO_BASE_ID: Partial<Record<number, number>> = {
   0x33: 0x03, // Samus (EU)
 };
 
-export function characterSize(characterId: number): CharacterSize {
-  // Exact id first: Mario/Luigi/Kirby JP (0x2a/0x2b/0x30) have their own
-  // entries below (MARIO_JP_SIZE etc.) despite VARIANT_TO_BASE_ID collapsing
+const JP_CHARACTER_SIZES: Partial<Record<number, CharacterSize>> = {
+  0x00: MARIO_JP_SIZE, // Mario (JP)
+  0x04: LUIGI_JP_SIZE, // Luigi (JP)
+  0x08: KIRBY_JP_SIZE, // Kirby (JP)
+};
+
+export function characterSize(
+  characterId: number,
+  goodName?: string,
+): CharacterSize {
+  // Exact id first: Smash Remix's Mario/Luigi/Kirby JP (0x2a/0x2b/0x30) have
+  // their own entries in CHARACTER_SIZES despite VARIANT_TO_BASE_ID collapsing
   // them to their base fighter for every OTHER purpose (icon, ledge-grab
   // reach) - only rendered model size is region-split for these three.
   const exact = CHARACTER_SIZES[characterId];
-  if (exact) return exact;
+  if (exact) {
+    if (goodName === GoodName.SuperSmashBros_J) {
+      const jpExact = JP_CHARACTER_SIZES[characterId];
+      if (jpExact) return jpExact;
+    }
+    return exact;
+  }
   const resolvedId = VARIANT_TO_BASE_ID[characterId] ?? characterId;
+  if (goodName === GoodName.SuperSmashBros_J) {
+    const jpSize = JP_CHARACTER_SIZES[resolvedId];
+    if (jpSize) return jpSize;
+  }
   return CHARACTER_SIZES[resolvedId] ?? DEFAULT_SIZE;
 }
 

@@ -1,5 +1,16 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import {
+  drawEllipse,
+  drawOrderedSides,
+  drawPoly,
+  jointPt,
+  makeJointRig,
+  offsetPt,
+} from "./jointDraw.js";
+
+const FOX_TRUE_HEIGHT = 516;
 
 export function drawFoxPolygons(
   ctx: CanvasRenderingContext2D,
@@ -11,8 +22,10 @@ export function drawFoxPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -108,176 +121,227 @@ export function drawFoxPolygons(
     scouterColor = resolveColor(baseScouter, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Bushy Fox Tail (Background)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.4 * dir * w, y - 0.35 * h);
-  ctx.lineTo(posX - 1.05 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX - 0.85 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = furColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 1.05 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX - 1.25 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX - 0.85 * dir * w, y - 0.82 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteFur;
-  ctx.fill();
-  ctx.stroke();
-
-  // Back Ear
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.9 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 1.32 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 1.05 * h);
-  ctx.closePath();
-  ctx.fillStyle = furColor;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.22 * dir * w, y - 1.15 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 1.32 * h);
-  ctx.lineTo(posX - 0.08 * dir * w, y - 1.18 * h);
-  ctx.closePath();
-  ctx.fillStyle = darkEar;
-  ctx.fill();
-
-  // Dark navy blue pants (legs)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.2 * h);
-  ctx.closePath();
-  ctx.fillStyle = navyPants;
-  ctx.fill();
-  ctx.stroke();
-
-  // Purple boots (left)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.42 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.16 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.16 * dir * w, y);
-  ctx.lineTo(posX - 0.42 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = purpleBoots;
-  ctx.fill();
-  ctx.stroke();
-
-  // Purple boots (right)
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.18 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX + 0.5 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX + 0.5 * dir * w, y);
-  ctx.lineTo(posX + 0.18 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = purpleBoots;
-  ctx.fill();
-  ctx.stroke();
-
-  // Purple jacket / torso
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 0.42 * h);
-  ctx.closePath();
-  ctx.fillStyle = purpleJacket;
-  ctx.fill();
-  ctx.stroke();
-
-  // White chest / flight vest patch
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.1 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.14 * dir * w, y - 0.52 * h);
-  ctx.lineTo(posX - 0.08 * dir * w, y - 0.52 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteFur;
-  ctx.fill();
-
-  // Belt
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.44 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.44 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 0.38 * h);
-  ctx.closePath();
-  ctx.fillStyle = beltColor;
-  ctx.fill();
-
-  // Front Ear
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.12 * dir * w, y - 0.95 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 1.35 * h);
-  ctx.lineTo(posX + 0.42 * dir * w, y - 0.95 * h);
-  ctx.closePath();
-  ctx.fillStyle = furColor;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.28 * dir * w, y - 1.2 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 1.35 * h);
-  ctx.lineTo(posX + 0.4 * dir * w, y - 1.15 * h);
-  ctx.closePath();
-  ctx.fillStyle = darkEar;
-  ctx.fill();
-
-  // Fox Snout, Cheeks, Scouter, Eye
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.92 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.92 * h);
-  ctx.lineTo(posX + 0.88 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.6 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.7 * h);
-  ctx.closePath();
-  ctx.fillStyle = furColor;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.35 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.85 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.55 * dir * w, y - 0.58 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteFur;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.86 * dir * w,
-    y - 0.68 * h,
-    Math.max(0.1, 0.06 * w),
-    Math.max(0.1, 0.06 * w),
-    0,
-    0,
-    Math.PI * 2,
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    FOX_TRUE_HEIGHT,
+    0x01,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = darkEar;
-  ctx.fill();
+  const u = rig.unit;
+  const xs = rig.xScale;
 
-  // Cyan Scouter Headset
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.15 * dir * w, y - 0.86 * h);
-  ctx.lineTo(posX + 0.33 * dir * w, y - 0.86 * h);
-  ctx.lineTo(posX + 0.33 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 0.78 * h);
-  ctx.closePath();
-  ctx.fillStyle = scouterColor;
-  ctx.fill();
-  ctx.stroke();
+  const pelvis = jointPt(rig, 0);
+  const neck = jointPt(rig, 1);
+  const head = jointPt(rig, 2);
+  const headTop = jointPt(rig, 3);
+  const faceFront = jointPt(rig, 4);
+  const tail1 = jointPt(rig, 21);
+  const tail2 = jointPt(rig, 22);
+  const tailTip = jointPt(rig, 23);
+  const kneeY = y - 102 * u;
 
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
+  const drawBoot = (footI: number) => {
+    const f = jointPt(rig, footI);
+    drawPoly(
+      ctx,
+      [
+        { x: f.x - rig.dir * 24 * u, y: kneeY },
+        { x: f.x + rig.dir * 28 * u, y: kneeY },
+        { x: f.x + rig.dir * 56 * u, y },
+        { x: f.x - rig.dir * 28 * u, y },
+      ],
+      purpleBoots,
+      outlineColor,
+      outlineWidth,
+    );
+  };
+
+  const drawBodyAndHead = () => {
+    // Bushy Fox Tail sweeping along tail1 -> tail2 -> tailTip
+    const tSplitX = tail2.x + (tailTip.x - tail2.x) * 0.4;
+    const tSplitY = tail2.y + (tailTip.y - tail2.y) * 0.4;
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, tail1, 0, -14),
+        offsetPt(rig, tail2, 0, -24),
+        { x: tSplitX, y: tSplitY + 18 * u },
+        { x: tSplitX, y: tSplitY - 22 * u },
+        offsetPt(rig, tail2, 0, 26),
+        offsetPt(rig, tail1, 0, 20),
+      ],
+      furColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        { x: tSplitX, y: tSplitY + 18 * u },
+        tailTip,
+        { x: tSplitX, y: tSplitY - 22 * u },
+      ],
+      whiteFur,
+      outlineColor,
+      outlineWidth,
+    );
+
+    // Back ear
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -34, 72),
+        offsetPt(rig, head, -68, 198),
+        offsetPt(rig, head, 12, 102),
+      ],
+      furColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -44, 138),
+        offsetPt(rig, head, -68, 198),
+        offsetPt(rig, head, -14, 142),
+      ],
+      darkEar,
+    );
+
+    // Dark navy pants
+    drawPoly(
+      ctx,
+      [
+        { x: pelvis.x - rig.dir * 52 * u, y: pelvis.y + 4 * u },
+        { x: pelvis.x + rig.dir * 68 * u, y: pelvis.y + 4 * u },
+        { x: pelvis.x + rig.dir * 92 * u, y: kneeY },
+        { x: pelvis.x - rig.dir * 58 * u, y: kneeY },
+      ],
+      navyPants,
+      outlineColor,
+      outlineWidth,
+    );
+
+    // Purple jacket torso, white chest patch, belt
+    drawPoly(
+      ctx,
+      [
+        { x: neck.x - rig.dir * 62 * u, y: neck.y + 4 * u },
+        { x: neck.x + rig.dir * 66 * u, y: neck.y + 4 * u },
+        { x: pelvis.x + rig.dir * 68 * u, y: pelvis.y + 4 * u },
+        { x: pelvis.x - rig.dir * 54 * u, y: pelvis.y + 4 * u },
+      ],
+      purpleJacket,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        { x: neck.x - rig.dir * 10 * u, y: neck.y + 4 * u },
+        { x: neck.x + rig.dir * 42 * u, y: neck.y + 4 * u },
+        { x: neck.x + rig.dir * 34 * u, y: neck.y + 58 * u },
+        { x: neck.x - rig.dir * 6 * u, y: neck.y + 58 * u },
+      ],
+      whiteFur,
+    );
+    drawPoly(
+      ctx,
+      [
+        { x: pelvis.x - rig.dir * 54 * u, y: pelvis.y - 6 * u },
+        { x: pelvis.x + rig.dir * 68 * u, y: pelvis.y - 6 * u },
+        { x: pelvis.x + rig.dir * 68 * u, y: pelvis.y + 16 * u },
+        { x: pelvis.x - rig.dir * 54 * u, y: pelvis.y + 16 * u },
+      ],
+      beltColor,
+    );
+
+    // Front ear
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -4, 86),
+        offsetPt(rig, headTop, 10, 32),
+        offsetPt(rig, head, 62, 86),
+      ],
+      furColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, 32, 140),
+        offsetPt(rig, headTop, 10, 32),
+        offsetPt(rig, head, 64, 128),
+      ],
+      darkEar,
+    );
+
+    // Angular Fox head & snout, white cheek, black nose, cyan scouter
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -54, 92),
+        offsetPt(rig, head, 56, 92),
+        faceFront,
+        offsetPt(rig, faceFront, -54, -22),
+        offsetPt(rig, head, -54, 0),
+      ],
+      furColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, 36, 4),
+        offsetPt(rig, faceFront, -6, 0),
+        offsetPt(rig, faceFront, -50, -24),
+      ],
+      whiteFur,
+    );
+    drawEllipse(
+      ctx,
+      faceFront.x - rig.dir * 4 * u,
+      faceFront.y,
+      10 * u * xs,
+      10 * u,
+      darkEar,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, 16, 68),
+        offsetPt(rig, head, 54, 68),
+        offsetPt(rig, head, 54, 42),
+        offsetPt(rig, head, 16, 42),
+      ],
+      scouterColor,
+      outlineColor,
+      outlineWidth,
+    );
+  };
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => drawBoot(15),
+    drawBodyAndHead,
+    () => drawBoot(19),
+  );
+
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
+  );
   ctx.restore();
 }

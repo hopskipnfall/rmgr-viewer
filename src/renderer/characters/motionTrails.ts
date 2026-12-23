@@ -34,7 +34,7 @@ export function drawPikachuQuickAttackStreak(
   pathPoints.reverse(); // Chronological order: [startPoint, ..., currentPoint]
 
   const charId = replay.matchSettings?.characterId[port] ?? 0x09;
-  const size = characterSize(charId);
+  const size = characterSize(charId, replay.header?.goodName);
   const halfHeightWorld = size.height / 2;
 
   const screenPoints = pathPoints.map((pt) =>
@@ -193,7 +193,7 @@ export function drawRollTrail(
     if (!pData || !isRollState(pData.actionStateId)) {
       break;
     }
-    const size = characterSize(pData.characterId);
+    const size = characterSize(pData.characterId, replay.header?.goodName);
     const crouching = isCrouchState(pData.actionStateId);
     const heightPx = camera.worldLengthToScreen(
       size.height * (crouching ? 0.5 : 1.0),

@@ -3220,7 +3220,7 @@ export class MatchViewController {
       ) {
         continue;
       }
-      const size = characterSize(post.characterId);
+      const size = characterSize(post.characterId, replay.header?.goodName);
       const crouching = isCrouchState(post.actionStateId);
       const height = size.height * (crouching ? 0.5 : 1.0);
       const halfWidth = size.width / 2;
