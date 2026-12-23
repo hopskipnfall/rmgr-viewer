@@ -50,7 +50,11 @@ A Tauri desktop build (macOS, Windows, Linux) points at a library folder and kee
 - **macOS (Gatekeeper):** right-click the app and choose Open, then Open again. Or run `xattr -dr com.apple.quarantine "/Applications/RMGR Viewer.app"`.
 - **Windows (SmartScreen):** click More info, then Run anyway.
 
-**Library folder.** Defaults to `~/Documents/Replays` (created on first launch). Use **Choose folder** in Library to pick another folder. **Rescan** checks it again. The folder is scanned on launch and watched while the app runs. The app reads recordings without editing them. Background analysis pauses when you enter the player and resumes when you leave.
+**Library folder.** On first launch, choose the folder where RMG-K saves recordings or open a single replay. Returning users keep their chosen folder. The app also recognizes an existing project in `~/Documents/Replays`. It watches the folder, skips empty recordings and never edits replay files. **Rescan** checks for changes.
+
+**Processing.** Indexing reads new recordings for playback. **Analyze new** computes statistics for indexed games. **Update older stats** replaces results from previous versions. Both actions apply to all eligible recordings available in the library. You can keep watching and reviewing games without either action. Progress separates results by analysis version.
+
+**Pause** holds the current job until you resume. **Stop** keeps completed batches. Use **Rescan** to finish indexing or select the relevant stats action to continue. Opening the player automatically suspends background work until you leave it. A manual pause stays in effect.
 
 **Opening `.rmgr` files.** The installer associates `.rmgr` files with RMGR Viewer on macOS, Windows, and Linux (`.deb`/`.rpm`). Opening a `.rmgr` file from Finder, File Explorer, or your file manager launches RMGR Viewer (or focuses the running window) and loads that game directly. Files outside your library folder open for playback without being added to your library stats.
 

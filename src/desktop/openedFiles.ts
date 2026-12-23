@@ -166,7 +166,10 @@ export async function resolveOpenedReplayFiles(
 
   let firstExternalId: string | null = null;
   if (externalItems.length > 0) {
-    const parseExternal = deps.parseExternalFiles ?? importReplayFiles;
+    const parseExternal =
+      deps.parseExternalFiles ??
+      ((files: ReplayFileSource[]) =>
+        importReplayFiles(files, undefined, undefined, true));
     const { games, errors: externalErrors } = await parseExternal(
       externalItems.map((item) => item.source),
     );

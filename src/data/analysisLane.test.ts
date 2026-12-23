@@ -63,3 +63,27 @@ it("does not start a worker when playback begins during disk I/O", async () => {
   finish(0);
   await result;
 });
+
+it("keeps a user pause independent of playback and can stop a paused batch", async () => {
+  const { lane, workers, file, finish } = fixture();
+  const batch = lane.batch();
+  const pending = batch.analyze(file, true);
+  await vi.waitFor(() =>
+    expect(workers[0]?.postMessage).toHaveBeenCalledOnce(),
+  );
+  expect(workers[0]!.postMessage.mock.calls[0]![0].indexOnly).toBe(true);
+  lane.setPaused(true);
+  lane.setPlayback(true);
+  lane.setPlayback(false);
+  await new Promise((r) => setTimeout(r, 5));
+  expect(file.read).toHaveBeenCalledOnce();
+  lane.cancel();
+  await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  await expect(batch.ready()).rejects.toMatchObject({ name: "AbortError" });
+  const restarted = lane.batch().analyze(file);
+  await vi.waitFor(() =>
+    expect(workers[1]?.postMessage).toHaveBeenCalledOnce(),
+  );
+  finish(1);
+  await restarted;
+});

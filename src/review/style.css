@@ -947,3 +947,15 @@ body .rm .rm-top button:disabled {
   flex-shrink: 0;
   color: var(--accent);
 }
+#study #libraryWork {
+  flex-wrap: wrap;
+}
+#libraryWorkLabel {
+  flex: 1 1 230px;
+}
+#study #libraryWork button.primary {
+  color: var(--rm-cta-text);
+}
+#study #libraryWork button {
+  margin: 0;
+}

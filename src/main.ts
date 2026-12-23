@@ -1,3 +1,4 @@
+import { libraryControls } from "./desktop/libraryControls";
 import { AnalysisLane } from "./data/analysisLane";
 import { review } from "./review/main.js";
 import { initLanguage, setLanguage, t, type Language } from "./i18n.js";
@@ -335,7 +336,7 @@ let desktopProject: {
 const importFinishedListeners = new Set<() => void>();
 
 function renderStaleBanner(): void {
-  const count = staleEntries.length;
+  const count = isTauri() ? 0 : staleEntries.length;
   const bannerEl = document.getElementById("libStaleBanner");
   const bannerText = document.getElementById("libStaleBannerText");
   const bannerBtn = document.getElementById("libStaleBannerBtn");
@@ -347,10 +348,7 @@ function renderStaleBanner(): void {
     bannerText.textContent = staleMissingFromImport
       ? tr.staleBannerNotInFolder(count)
       : tr.staleBanner(count);
-  if (isTauri() && bannerText)
-    bannerText.textContent = `${count} ${count === 1 ? "game needs" : "games need"} updated stats. ${staleMissingFromImport ? "Check that the original files are in your replay folder." : "You can watch while updates are pending."}`;
-  if (bannerBtn)
-    bannerBtn.textContent = isTauri() ? tr.rescan : tr.reimportFolder;
+  if (bannerBtn) bannerBtn.textContent = tr.reimportFolder;
 }
 
 /**
@@ -440,6 +438,8 @@ function handlePickedFiles(files: ReplayFileSource[]): void {
 async function handleImport(
   files: ReplayFileSource[],
   foreground = false,
+  mode: "index" | "analyze" = isTauri() ? "index" : "analyze",
+  batch = analysis.batch(),
 ): Promise<{
   failures: number;
   summaries: GameSummary[];
@@ -449,7 +449,8 @@ async function handleImport(
     return { failures: 0, summaries: [], errors: [] };
   }
   const background = !foreground && typeof Worker !== "undefined";
-  if (background) await analysis.ready();
+  if (isTauri() && !foreground && !background)
+    throw new Error("Worker unavailable. Restart to index your folder.");
   let failures: number;
   let summaries: GameSummary[] = [];
   let errors: import("./data/importer.js").ImportError[];
@@ -479,7 +480,11 @@ async function handleImport(
       progress.total > 0
         ? Math.round((progress.loaded / progress.total) * 100)
         : 0;
-    review.importProgress(progress.loaded, progress.total);
+    review.importProgress(
+      progress.loaded,
+      progress.total,
+      mode === "index" ? "Indexing" : "Analyzing",
+    );
     if (libProgressBar)
       libProgressBar.style.setProperty("--progress-pct", `${pct}%`);
     if (libProgressText)
@@ -511,7 +516,7 @@ async function handleImport(
         },
         background
           ? {
-              work: analysis,
+              work: batch,
               publish: (batch, added) => {
                 migrateUserDataIds(added);
                 attachImportedSummaries(batch);
@@ -520,6 +525,7 @@ async function handleImport(
               },
             }
           : undefined,
+        mode,
       );
       migrateUserDataIds(result.newIds);
       const replaced = new Set(
@@ -540,7 +546,8 @@ async function handleImport(
       const result = await importReplayFiles(
         files,
         onProgress,
-        background ? analysis : undefined,
+        background ? batch : undefined,
+        mode === "index",
       );
       summaries = result.games.map((g) => g.summary);
       errors = result.errors;
@@ -561,6 +568,7 @@ async function handleImport(
     }
     if (libStatusEl) libStatusEl.textContent = messages.join(" ");
   } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
     failures = 1;
     errors = [
       {
@@ -1099,7 +1107,7 @@ async function startDesktopLibrary(): Promise<void> {
     ui.setLibraryFolderPath(state.root);
     document.getElementById("studyRoot")!.textContent = state.root;
     ui.setFolderMissingBanner(state.kind === "missing");
-    if (state.kind === "missing") {
+    if (state.kind !== "ok") {
       currentLibraryRoot = null;
       await sync.detach();
       return state;
@@ -1117,6 +1125,7 @@ async function startDesktopLibrary(): Promise<void> {
   };
 
   const scanAndWatchRoot = async (root: string): Promise<void> => {
+    const scanBatch = analysis.batch();
     // Subscribe before enumeration so files arriving during a long rebuild
     // cannot fall between the scan and watcher. Serialize imports and coalesce
     // bursts so there is never a fan-out of full IndexedDB scans.
@@ -1136,17 +1145,26 @@ async function startDesktopLibrary(): Promise<void> {
       try {
         while (backlog.size && !stopped) {
           await analysis.ready();
+          if (scanning) {
+            await activeScan;
+            continue;
+          }
           if (stopped) break;
           const batch = [...backlog.values()];
           backlog.clear();
           try {
-            const { errors } = await handleImport(
-              batch.map((item) => item.source),
-            );
-            await analysis.ready();
-            await applyPerspectives();
-            review.updated();
-            refreshCurrentMatchSessionSummaries();
+            let errors: import("./data/importer").ImportError[] = [];
+            await runGuardedScan(async () => {
+              controls.begin("Indexing new recordings…");
+              const result = await handleImport(
+                batch.map((item) => item.source),
+              );
+              errors = result.errors;
+              await analysis.ready();
+              await applyPerspectives();
+              review.updated();
+              refreshCurrentMatchSessionSummaries();
+            });
             for (const item of batch) {
               const error = errors.find((e) => e.fileName === item.source.name);
               if (error) item.reject(new Error(error.error));
@@ -1175,6 +1193,7 @@ async function startDesktopLibrary(): Promise<void> {
             backlog.delete(path);
             for (const s of libraryController.getSummaries())
               if (s.source?.meta.sourcePath === path) s.source = null;
+            controls.refresh();
           },
           onError: (path, error) =>
             console.warn("Could not import", path, error),
@@ -1192,8 +1211,10 @@ async function startDesktopLibrary(): Promise<void> {
       backlog.clear();
     };
     try {
-      const files = await folder.scanLibrary(fs, root, () => analysis.ready());
-      await handleImport(files);
+      controls.begin("Scanning replay folder…");
+      const files = await folder.scanLibrary(fs, root, scanBatch.ready);
+      await scanBatch.ready();
+      await handleImport(files, false, "index", scanBatch);
       await analysis.ready();
       await applyPerspectives();
       review.updated();
@@ -1204,6 +1225,17 @@ async function startDesktopLibrary(): Promise<void> {
     }
   };
 
+  const controls = libraryControls(
+    analysis,
+    () => libraryController.getSummaries(),
+    (files) => {
+      if (scanning || !files.length) return;
+      void runGuardedScan(async () => {
+        controls.begin("Analyzing selected recordings…");
+        await handleImport(files, false, "analyze");
+      });
+    },
+  );
   let scanning = false;
   let activeScan: Promise<void> = Promise.resolve();
 
@@ -1220,7 +1252,15 @@ async function startDesktopLibrary(): Promise<void> {
     const task = (async () => {
       try {
         await body();
+      } catch (err) {
+        if (!(err instanceof DOMException && err.name === "AbortError")) {
+          console.warn("Library processing failed", err);
+          review.imported(
+            "Library processing failed. Check the folder and rescan.",
+          );
+        }
       } finally {
+        controls.end();
         scanning = false;
         ui.setScanning(false);
         review.scanning(false);
@@ -1243,7 +1283,15 @@ async function startDesktopLibrary(): Promise<void> {
     const picked = await fs.pickDirectory();
     if (!picked) return;
     await activeScan;
-    await fs.saveRoot(picked);
+    try {
+      await fs.readDir(picked);
+      await fs.saveRoot(picked);
+    } catch {
+      review.imported(
+        "Could not open the selected folder. Check its permissions.",
+      );
+      return;
+    }
     unmatchAll();
     await scanAndWatch();
   };
@@ -1782,7 +1830,32 @@ async function init(): Promise<void> {
         ? document.getElementById("changeFolderBtn")
         : folderPicker
       )?.click(),
-    files: () => filePicker.click(),
+    files: () => {
+      if (!isTauri()) return filePicker.click();
+      const picker = document.createElement("input");
+      picker.type = "file";
+      picker.accept = ".rmgr";
+      picker.onchange = async () => {
+        const file = picker.files?.[0];
+        if (!file) return;
+        const { games, errors } = await importReplayFiles(
+          [fromBrowserFile(file)],
+          undefined,
+          undefined,
+          true,
+        );
+        const summary = games[0]?.summary;
+        if (!summary) {
+          review.imported(errors[0]?.error ?? "Could not open replay.");
+          return;
+        }
+        const existing = libraryController.getSummaryById(summary.id);
+        if (existing) existing.source = summary.source;
+        else standaloneSummaries.set(summary.id, summary);
+        navigateToMatch(summary.id);
+      };
+      picker.click();
+    },
     player: matchController,
     search: (sessionId) =>
       navigateToSearch({ ...defaultSearchCriteria(), sessionId }),

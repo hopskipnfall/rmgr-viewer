@@ -1,3 +1,4 @@
+import { INDEX_ONLY, ANALYSIS_VERSION } from "../data/analysisVersion";
 import type { GameSummary } from "../data/gameSummary";
 
 import { stageName } from "../lookups";
@@ -131,7 +132,9 @@ let scanning = false;
 const imports = () =>
   btn("folder", lib.desktop ? "Choose folder" : "Open folder", "primary") +
   (lib.desktop
-    ? btn("rescan", "Rescan", "outline")
+    ? el("studyRoot").textContent
+      ? btn("rescan", "Rescan", "outline")
+      : btn("files", "Open replay", "outline")
     : btn("files", "Select files", "outline"));
 // The scene is decoration. Reuse the renderer's drawings and leave all
 // matchup and result text in the game list.
@@ -145,7 +148,7 @@ function figures(left: number, right: number) {
 function welcome() {
   return `<div class="welcome">${platformArt}
  <div class="eyebrow">Smash 64 · Replay library</div><h1>Watch your matches</h1>
- <p>Open your .rmgr folder to browse sessions, replay games<br>and jump to the moments you want to study.</p>
+ <p>${lib.desktop ? "Choose the folder where RMG-K saves your .rmgr files.<br>We’ll index games for playback. You decide when to analyze them." : "Open your .rmgr folder to browse sessions, replay games<br>and jump to the moments you want to study."}</p>
  <div class="rm-row">${imports()}</div>${btn("sample", "Explore sample sessions →", "link")}</div>`;
 }
 function identity() {
@@ -185,7 +188,14 @@ function gameRow(g: GameSummary, i: number) {
   const notes = loadMatchNotes(g.id).length;
   const playLabel =
     lastWatched === g.id ? '<span class="watched">Last viewed</span>' : "";
-  const metadata = `<small class="gameMeta">${clock(g.recordedAt)}${notes ? " · " + count(notes, "note") : ""} ${playLabel}</small>`;
+  const state =
+    g.analysisVersion === INDEX_ONLY
+      ? " · Not analyzed"
+      : g.analysisVersion !== undefined &&
+          g.analysisVersion !== ANALYSIS_VERSION
+        ? " · Stats v" + g.analysisVersion
+        : "";
+  const metadata = `<small class="gameMeta">${clock(g.recordedAt)}${state}${notes ? " · " + count(notes, "note") : ""} ${playLabel}</small>`;
   const banner =
     ports.length === 2
       ? figures(ports[0]!.characterId, ports[1]!.characterId)
@@ -212,6 +222,23 @@ const questions = [
   "I missed my recovery",
 ];
 function shortcuts(rows: Entry[]) {
+  // A freshly detected queue might not agree with a historical summary.
+  // Offer an explicit, uncached review instead of displaying misleading counts.
+  if (
+    rows.some(
+      ({ game }) =>
+        game.analysisVersion !== undefined &&
+        game.analysisVersion !== ANALYSIS_VERSION,
+    )
+  ) {
+    return (
+      '<small>Find moments on demand without replacing saved stats.</small><div class="shortcuts">' +
+      questions
+        .map((q, i) => btn("review:" + i, esc(q) + " →", "shortcut"))
+        .join("") +
+      "</div>"
+    );
+  }
   const n = categories.slice(0, 3).map((c) => {
     const t = totals(rows, c);
     return t.count - t.wins;
@@ -302,18 +329,26 @@ function progress() {
   const comparison = previous.length
     ? count(new Set(previous.map((e) => e.session)).size, "session")
     : "No earlier games";
-  return `<div class="rm-row rm-progress-title"><h1>Progress</h1>${select(
+  const heading = `<div class="rm-row rm-progress-title"><h1>Progress</h1>${select(
     "rmMatchup",
     "Matchup",
     pairs(entries).map(pairing),
     pairs(entries).findIndex((e) => e.pair === entry.pair),
   )}${btn("pin", isPinned(entry) ? "★ Pinned" : "☆ Pin " + char(entry.me.characterId), "link")}
  <div class="rm-row push">${select("rmOpponent", "Opponent", ["All opponents", ...opponents()], opponents().indexOf(opponent) + 1)}${select("rmMode", "Comparison", ["Latest vs. previous five", "Last five vs. five before", "Latest vs. all earlier"], mode)}</div></div>
- <div class="progress-layout"><section class="sheet">
+`;
+  if (entry.game.analysisVersion === INDEX_ONLY)
+    return (
+      heading +
+      '<section class="sheet"><h2>Ready to watch</h2><p>Analyze these games to see your Progress. You can still review moments from the session.</p></section>'
+    );
+  return (
+    heading +
+    `<div class="progress-layout"><section class="sheet">
 
  <div class="eyebrow">${count(recent.length)} · ${count(new Set(recent.map((e) => e.session)).size, "session")} · ${esc(lib.identity().displayName)}</div>
  <div class="rm-row score-heading"><h2>Neutral Score</h2><div class="score push">${share === null ? "—" : share + "%"}</div></div>
- <small>Share of detected openings you initiated.</small>
+ <small>Share of detected openings you initiated. ${entry.game.analysisVersion !== undefined && entry.game.analysisVersion !== ANALYSIS_VERSION ? "Historical counts. Reviewing moments uses today’s detectors." : ""}</small>
  ${share === null ? "" : `<div class="shareTrack" aria-hidden="true"><div style="width:${share}%"></div></div>`}
  <div class="rm-row openingTotals">${btn("created", stats.openingsWon + " created", "link")}${btn("conceded", stats.openingsLost + " conceded", "link")}</div>
  <small class="playHint">Select a count to watch those openings.</small>
@@ -338,7 +373,8 @@ function progress() {
  <div class="metric"><small>Recent</small><span>${habitSummary(recent)}</span></div>
  <div class="metric"><small>Earlier</small><span>${habitSummary(previous)}</span></div>
  <div class="rm-row">${btn("position", "Review positions", "outline")}${btn("workshop", "Edge guard workshop →", "link")}</div></div>
- </section></div>`;
+ </section></div>`
+  );
 }
 function scanButtons() {
   if (!lib.desktop) return;
@@ -559,9 +595,9 @@ export const review = {
     sync();
     player.mount(g, playlist);
   },
-  importProgress(n: number, total: number) {
+  importProgress(n: number, total: number, task = "Importing") {
     player.importProgress(n, total);
-    status.textContent = total ? "Importing " + n + " / " + total : "";
+    status.textContent = total ? task + " " + n + " / " + total : "";
   },
   imported(message: string) {
     status.textContent = message;

@@ -95,6 +95,8 @@ export interface GamePortSummary {
 }
 
 export interface GameSummary {
+  /** Runtime projection of StoredGame.analysisVersion. Missing on samples and fresh summaries. */
+  analysisVersion?: number;
   romRegion?: "J" | "U";
   rules?: import("./matchFormat").Rules;
   id: string;
@@ -416,6 +418,7 @@ export function deserializeGameSummary(
 export function summarizeReplay(
   loaded: LoadedReplay,
   source: ReplayFileSource | null = null,
+  indexOnly = false,
 ): GameSummary {
   const { replay, sourceName, recordedAt } = loaded;
   const seated = getSeatedPorts(replay);
@@ -465,7 +468,7 @@ export function summarizeReplay(
     seatedStartStocks[0] !== seatedStartStocks[1];
 
   const statsByPort: Partial<Record<PortIndex, RawCounters>> = {};
-  if (seated.length === 2) {
+  if (!indexOnly && seated.length === 2) {
     for (const port of seated) {
       statsByPort[port] = computeRawCountersForPort(replay, port);
     }

@@ -1,8 +1,7 @@
 /**
  * Version of everything `summarizeReplay()` computes. Persisted alongside
  * every cached game summary (see libraryStore.ts); a cached entry whose
- * version differs is stale and gets recomputed from the raw replay on the
- * next import.
+ * version differs is stale. Desktop users opt in to recomputation.
  *
  * Bump this whenever a change alters summarizeReplay()'s output - a new
  * stat, a changed definition, a detector fix. demoSummaries.test.ts fails
@@ -12,6 +11,8 @@
 // 19 - Record rules independently from fighter variants in each game summary.
 // 20 - Read the ROM region for recordings without Remix gameplay settings.
 export const ANALYSIS_VERSION = 20;
+/** Reserved for desktop catalog rows with no computed counters. Never a detector version. */
+export const INDEX_ONLY = -1;
 // History:
 // 1 - initial persistent library.
 // 2 - GameSummary.lobbyNames (whole lobby, for rotating 3-4 player sessions).
