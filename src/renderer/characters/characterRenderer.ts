@@ -254,6 +254,23 @@ export function isInvincibleOrInvulnerable(
   return false;
 }
 
+function supportsArtAttackPose(characterId: number): boolean {
+  return (
+    isMarioCharacter(characterId) ||
+    isFoxCharacter(characterId) ||
+    isDonkeyKongCharacter(characterId) ||
+    isSamusCharacter(characterId) ||
+    isLuigiCharacter(characterId) ||
+    isLinkCharacter(characterId) ||
+    isYoshiCharacter(characterId) ||
+    isFalconCharacter(characterId) ||
+    isKirbyCharacter(characterId) ||
+    isPikachuCharacter(characterId) ||
+    isJigglypuffCharacter(characterId) ||
+    isNessCharacter(characterId)
+  );
+}
+
 function resolveArtIdleSkeleton(
   characterId: number,
   goodName?: string,
@@ -324,6 +341,7 @@ export function drawPlayer(
   animationModeEnabled?: boolean,
   /** Leave out text and HUD, as inside the off-screen magnifying glass. */
   worldOnly?: boolean,
+  holdAttackPoseUntilEnd?: boolean,
 ): void {
   // In daylight mode on mountain (cherry tree) theme, fighters are illuminated with
   // standard daylight colors rather than nocturnal moonlit skins.
@@ -379,10 +397,29 @@ export function drawPlayer(
     ? camera.worldLengthToScreen(skeletonHeight(skeleton))
     : 0;
 
+  // Normal-art attack pose (all 12 original fighters on active attack frames).
+  const artAttackPose =
+    !skeletonModeEnabled &&
+    !isEggEncasedState(post.actionStateId) &&
+    supportsArtAttackPose(post.characterId)
+      ? getSkeletonPose(post, goodName, holdAttackPoseUntilEnd)
+      : null;
+  const isArtAttackPose = Boolean(artAttackPose?.activeFrames);
+  const artPoseJoints = isArtAttackPose ? artAttackPose!.joints : idleSkeleton;
+  const artPoseStateId = isArtAttackPose ? post.actionStateId : undefined;
+  const hasPosedBlasterGun = Boolean(
+    isArtAttackPose && artAttackPose?.heldGun !== undefined,
+  );
+  const artPosePx =
+    isArtAttackPose && artAttackPose
+      ? camera.worldLengthToScreen(skeletonHeight(artAttackPose.joints))
+      : 0;
+
   // Default label vertical position is generously above the character model
   let labelY = topY - 18;
-  // A skeleton is drawn at true size, which can be taller than the art's box.
+  // A skeleton or posed attack drawing is drawn at true size, which can be taller than the art's box.
   if (skeleton) labelY = Math.min(labelY, y - skeletonPx - 18);
+  else if (isArtAttackPose) labelY = Math.min(labelY, y - artPosePx - 18);
 
   // Check shield state for label vertical offset
   const shielding = isShieldState(post.actionStateId);
@@ -535,8 +572,8 @@ export function drawPlayer(
     perspectivePort !== undefined &&
     port !== perspectivePort;
 
-  // A get-up attack's skeleton stands at true height, so its label stays above it.
-  if (isProne || (isGetUpAttack && !skeleton)) {
+  // A get-up attack's skeleton or posed drawing stands at true height, so its label stays above it.
+  if (isProne || (isGetUpAttack && !skeleton && !isArtAttackPose)) {
     labelY = y - 28;
   } else if (
     isGroundTechInPlaceState(post.actionStateId) &&
@@ -615,11 +652,11 @@ export function drawPlayer(
   }
 
   ctx.save();
-  if (skeleton) {
-    // A skeleton shows true proportions at the tracked position, so it takes none of the
-    // squashes, bobs and leans that act out a state on the drawn art: only the tumble spin here,
-    // and lying flat when prone (in drawCharacterSkeleton).
-    if (isTumble) {
+  if (skeleton || isArtAttackPose) {
+    // A skeleton or active attack pose shows true proportions at the tracked position, so it takes
+    // none of the squashes, bobs and leans that act out a state on standing art: only the tumble
+    // spin for skeletons (and lying flat when prone, in drawCharacterSkeleton).
+    if (skeleton && isTumble) {
       const pivotY = y - skeletonPx / 2;
       ctx.translate(x, pivotY);
       ctx.rotate(post.actionFrameCounter * 0.22 * (facingRight ? 1 : -1));
@@ -865,9 +902,9 @@ export function drawPlayer(
   // around the character's own center over the move's real duration, instead of drawing a still
   // pose - see attackAnimation.ts. Falls back to the normal still art when off or undefined for
   // this character/move.
-  // (A skeleton keeps to its real poses.)
+  // (A skeleton or posed attack drawing keeps to its real poses.)
   const attackAnimationAngle =
-    animationModeEnabled && !skeleton
+    animationModeEnabled && !skeleton && !isArtAttackPose
       ? getAttackAnimationAngle(
           post.characterId,
           post.actionStateId,
@@ -1392,6 +1429,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        isArtAttackPose ? artAttackPose!.joints : null,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (isFalconCharacter(post.characterId)) {
       drawFalconPolygons(
@@ -1406,8 +1446,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isMarioCharacter(post.characterId)) {
       drawMarioPolygons(
@@ -1422,8 +1463,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isLuigiCharacter(post.characterId)) {
       drawLuigiPolygons(
@@ -1438,8 +1480,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isKirbyCharacter(post.characterId)) {
       drawKirbyPolygons(
@@ -1454,8 +1497,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isJigglypuffCharacter(post.characterId)) {
       drawJigglypuffPolygons(
@@ -1470,8 +1514,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isFoxCharacter(post.characterId)) {
       drawFoxPolygons(
@@ -1486,8 +1531,10 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
+        isArtAttackPose ? artAttackPose!.heldGun : undefined,
       );
     } else if (isYoshiCharacter(post.characterId)) {
       drawYoshiPolygons(
@@ -1502,8 +1549,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isDonkeyKongCharacter(post.characterId)) {
       drawDonkeyKongPolygons(
@@ -1518,8 +1566,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isLinkCharacter(post.characterId)) {
       drawLinkPolygons(
@@ -1534,8 +1583,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isNessCharacter(post.characterId)) {
       drawNessPolygons(
@@ -1550,8 +1600,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isSamusCharacter(post.characterId)) {
       drawSamusPolygons(
@@ -1566,8 +1617,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isBowserCharacter(post.characterId)) {
       drawBowserPolygons(
@@ -1731,8 +1783,11 @@ export function drawPlayer(
       pikaSpecial,
     );
   }
-  // A skeleton holds the game's own gun, drawn with it above.
-  if (foxSpecial && !(foxSpecial === "blaster_gun" && heldGun)) {
+  // A skeleton or posed Fox blaster holds the game's own gun, drawn with it above.
+  if (
+    foxSpecial &&
+    !(foxSpecial === "blaster_gun" && (heldGun || hasPosedBlasterGun))
+  ) {
     drawFoxSpecial(
       ctx,
       x,

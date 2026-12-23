@@ -266,6 +266,9 @@ export class MatchViewController {
   private animationToggleBtn: HTMLButtonElement;
   /** Play animated attacks (where defined) instead of a still pose. */
   private animationModeEnabled = false;
+  /** Hold attack pose from hitbox onset through end of attack (default on). */
+  private holdAttackPoseBtn: HTMLButtonElement | null;
+  private holdAttackPoseUntilEnd = true;
   private fpsDisplay: HTMLDivElement;
   private recoveryWidget: HTMLElement;
   private recoveryCollapseBtn: HTMLButtonElement;
@@ -706,6 +709,9 @@ export class MatchViewController {
     this.animationToggleBtn = document.getElementById(
       "animationToggleBtn",
     ) as HTMLButtonElement;
+    this.holdAttackPoseBtn = document.getElementById(
+      "holdAttackPoseBtn",
+    ) as HTMLButtonElement | null;
     this.fpsDisplay = document.getElementById("fpsDisplay") as HTMLDivElement;
 
     this.recoveryWidget = document.getElementById(
@@ -1572,6 +1578,41 @@ export class MatchViewController {
         this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
       }
     });
+
+    if (this.holdAttackPoseBtn) {
+      try {
+        this.holdAttackPoseUntilEnd =
+          localStorage.getItem("rmgr-viewer-hold-attack-pose") !== "false";
+      } catch {
+        this.holdAttackPoseUntilEnd = true;
+      }
+      this.holdAttackPoseBtn.classList.toggle(
+        "active",
+        this.holdAttackPoseUntilEnd,
+      );
+      this.stageRenderer.setHoldAttackPoseUntilEnd(this.holdAttackPoseUntilEnd);
+      this.holdAttackPoseBtn.addEventListener("click", () => {
+        this.holdAttackPoseUntilEnd = !this.holdAttackPoseUntilEnd;
+        this.holdAttackPoseBtn?.classList.toggle(
+          "active",
+          this.holdAttackPoseUntilEnd,
+        );
+        this.stageRenderer.setHoldAttackPoseUntilEnd(
+          this.holdAttackPoseUntilEnd,
+        );
+        try {
+          localStorage.setItem(
+            "rmgr-viewer-hold-attack-pose",
+            String(this.holdAttackPoseUntilEnd),
+          );
+        } catch {
+          // Ignore localStorage write error
+        }
+        if (this.lastFrame && this.currentReplay) {
+          this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
+        }
+      });
+    }
 
     this.addNoteBtn.addEventListener("click", () => {
       if (!this.currentReplay) return;

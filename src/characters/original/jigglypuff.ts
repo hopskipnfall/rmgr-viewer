@@ -2,15 +2,329 @@ import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.j
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
 import {
+  basisPt,
+  dotPt,
   drawEllipse,
   drawOrderedSides,
+  drawOrientedEllipse,
   drawPoly,
   jointPt,
+  lenPt,
+  makeFacingBasis,
   makeJointRig,
+  midPt,
+  normPt,
   offsetPt,
+  perpPt,
+  subPt,
+  worldPt,
+  type JointPoint,
 } from "./jointDraw.js";
 
 const JIGGLYPUFF_TRUE_HEIGHT = 335;
+
+interface PuffPalette {
+  lightPink: string;
+  deepPink: string;
+  innerEar: string;
+  tealEye: string;
+  white: string;
+  mouth: string;
+  outline: string;
+  outlineWidth: number;
+}
+
+function drawJigglypuffAttackPose(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  skeleton: CharacterSkeleton,
+  u: number,
+  dir: number,
+  actionStateId: number,
+  pal: PuffPalette,
+): void {
+  const facingRight = dir >= 0;
+  const j = (i: number): JointPoint => {
+    const jt = skeleton[i]!;
+    return worldPt(ox, oy, dir, u, jt.x, jt.y);
+  };
+
+  const body = j(0);
+  const headTop = j(1);
+  const faceFront = j(2);
+  const lSh = j(3);
+  const lHand = j(4);
+  const lTip = j(5);
+  const rSh = j(6);
+  const rHand = j(7);
+  const rTip = j(8);
+  const lFoot = j(9);
+  const lToe = j(10);
+  const rFoot = j(11);
+  const rToe = j(12);
+
+  const worldUp: JointPoint = { x: 0, y: -1 };
+  const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
+
+  const faceBasis = makeFacingBasis(
+    body,
+    headTop,
+    faceFront,
+    worldUp,
+    worldFwd,
+  );
+  const headUp = faceBasis.up;
+  const headFwd = faceBasis.fwd;
+  const sphereR = 140 * u;
+
+  const isFrontView = actionStateId === 0xd0;
+  const earUp = isFrontView ? worldUp : headUp;
+  const earFwd = isFrontView ? worldFwd : headFwd;
+
+  // Back ear is clearly visible behind sphere in most poses
+  const drawBackEar = () => {
+    const baseA = isFrontView ? 34 : 26;
+    const tipX = isFrontView ? 88 : 78;
+    const baseB = isFrontView ? 104 : 86;
+    drawPoly(
+      ctx,
+      [
+        basisPt(body, earFwd, earUp, baseA * u, sphereR * 0.72),
+        basisPt(body, earFwd, earUp, tipX * u, sphereR + 36 * u),
+        basisPt(body, earFwd, earUp, baseB * u, sphereR * 0.56),
+      ],
+      pal.lightPink,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        basisPt(body, earFwd, earUp, (baseA + 16) * u, sphereR * 0.74),
+        basisPt(body, earFwd, earUp, (tipX - 4) * u, sphereR + 20 * u),
+        basisPt(body, earFwd, earUp, (baseB - 10) * u, sphereR * 0.62),
+      ],
+      pal.innerEar,
+    );
+  };
+
+  const drawNearEar = () => {
+    const baseA = isFrontView ? -104 : -78;
+    const tipX = isFrontView ? -88 : -32;
+    const baseB = isFrontView ? -34 : 8;
+    drawPoly(
+      ctx,
+      [
+        basisPt(
+          body,
+          earFwd,
+          earUp,
+          baseA * u,
+          sphereR * (isFrontView ? 0.56 : 0.62),
+        ),
+        basisPt(
+          body,
+          earFwd,
+          earUp,
+          tipX * u,
+          sphereR + (isFrontView ? 36 : 40) * u,
+        ),
+        basisPt(body, earFwd, earUp, baseB * u, sphereR * 0.72),
+      ],
+      pal.lightPink,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        basisPt(
+          body,
+          earFwd,
+          earUp,
+          (baseA + 16) * u,
+          sphereR * (isFrontView ? 0.62 : 0.66),
+        ),
+        basisPt(body, earFwd, earUp, (tipX + 4) * u, sphereR + 22 * u),
+        basisPt(body, earFwd, earUp, (baseB - 16) * u, sphereR * 0.72),
+      ],
+      pal.innerEar,
+    );
+  };
+
+  const drawFoot = (foot: JointPoint, toe: JointPoint) => {
+    const vec = subPt(toe, foot);
+    const fl = lenPt(vec);
+    const fDir = fl > 8 * u ? normPt(vec, headFwd) : headFwd;
+    const isLongKick = fl > 120 * u;
+    const rx = isLongKick
+      ? fl * 0.56 + 18 * u
+      : Math.max(48 * u, fl * 0.56 + 20 * u);
+    const ry = isLongKick ? 26 * u : 24 * u;
+    const center = fl > 8 * u ? midPt(foot, toe) : foot;
+    drawOrientedEllipse(
+      ctx,
+      center,
+      rx,
+      ry,
+      fDir,
+      pal.deepPink,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawArm = (sh: JointPoint, hand: JointPoint, tip: JointPoint) => {
+    const root = {
+      x: body.x + (sh.x - body.x) * 0.76,
+      y: body.y + (sh.y - body.y) * 0.76,
+    };
+    const armVec = subPt(tip, root);
+    const al = lenPt(armVec);
+    const aDir = al > 8 * u ? normPt(armVec, headFwd) : headFwd;
+    const isSlap = al > 110 * u;
+    const rx = isSlap
+      ? al * 0.55
+      : Math.max(30 * u, Math.min(48 * u, al * 0.52));
+    const ry = isSlap ? 24 * u : 25 * u;
+    const center = isSlap ? midPt(root, tip) : midPt(root, midPt(hand, tip));
+    drawOrientedEllipse(
+      ctx,
+      center,
+      rx,
+      ry,
+      aDir,
+      pal.lightPink,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawSwirl = () => {
+    const s0 = basisPt(
+      body,
+      earFwd,
+      earUp,
+      (isFrontView ? -14 : 12) * u,
+      sphereR * 0.72,
+    );
+    const s1 = basisPt(
+      body,
+      earFwd,
+      earUp,
+      (isFrontView ? 22 : 72) * u,
+      sphereR + 28 * u,
+    );
+    const s2 = basisPt(
+      body,
+      earFwd,
+      earUp,
+      (isFrontView ? 48 : 114) * u,
+      sphereR * 0.76,
+    );
+    const s3 = basisPt(
+      body,
+      earFwd,
+      earUp,
+      (isFrontView ? 4 : 44) * u,
+      sphereR * 0.52,
+    );
+    const s4 = basisPt(
+      body,
+      earFwd,
+      earUp,
+      (isFrontView ? 20 : 66) * u,
+      sphereR * 0.42,
+    );
+    ctx.beginPath();
+    ctx.moveTo(s0.x, s0.y);
+    ctx.quadraticCurveTo(s1.x, s1.y, s2.x, s2.y);
+    ctx.quadraticCurveTo(s3.x, s3.y, s4.x, s4.y);
+    ctx.closePath();
+    ctx.fillStyle = pal.deepPink;
+    ctx.fill();
+    ctx.strokeStyle = pal.outline;
+    ctx.lineWidth = pal.outlineWidth;
+    ctx.stroke();
+  };
+
+  const drawFace = () => {
+    // In getup-facedown (0x4f) and jab2 (0xbf), Puff is mostly turned away; keep minimal swirl visible
+    if (actionStateId === 0x4f) return;
+
+    const frontShift = isFrontView ? 0 : 62 * u;
+
+    const drawEye = (along: number, r: number) => {
+      const e = basisPt(body, earFwd, earUp, along, 10 * u);
+      drawOrientedEllipse(ctx, e, r, r, earFwd, pal.tealEye, pal.outline, 1);
+      const hi1 = basisPt(e, earFwd, earUp, r * 0.2, r * 0.24);
+      const hi2 = basisPt(e, earFwd, earUp, -r * 0.14, -r * 0.24);
+      drawOrientedEllipse(ctx, hi1, r * 0.36, r * 0.36, earFwd, pal.white);
+      drawOrientedEllipse(ctx, hi2, r * 0.16, r * 0.16, earFwd, pal.white);
+    };
+
+    if (isFrontView) {
+      drawEye(-50 * u, 32 * u);
+      drawEye(50 * u, 32 * u);
+    } else {
+      drawEye(frontShift - 18 * u, 32 * u);
+      drawEye(frontShift + 42 * u, 26 * u);
+    }
+
+    // Cute smile arc oriented with head
+    const mouthC = basisPt(
+      body,
+      earFwd,
+      earUp,
+      isFrontView ? 0 : frontShift + 14 * u,
+      -28 * u,
+    );
+    const angle = Math.atan2(earFwd.y, earFwd.x);
+    ctx.save();
+    ctx.translate(mouthC.x, mouthC.y);
+    ctx.rotate(angle);
+    if (dotPt(earUp, perpPt(earFwd)) > 0) {
+      ctx.scale(1, -1);
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(0.1, 14 * u), 0, Math.PI);
+    ctx.strokeStyle = pal.mouth;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const leftIsNear = !facingRight;
+  const farFoot = leftIsNear ? { f: rFoot, t: rToe } : { f: lFoot, t: lToe };
+  const nearFoot = leftIsNear ? { f: lFoot, t: lToe } : { f: rFoot, t: rToe };
+  const farArm = leftIsNear
+    ? { s: rSh, h: rHand, t: rTip }
+    : { s: lSh, h: lHand, t: lTip };
+  const nearArm = leftIsNear
+    ? { s: lSh, h: lHand, t: lTip }
+    : { s: rSh, h: rHand, t: rTip };
+
+  drawBackEar();
+  drawFoot(farFoot.f, farFoot.t);
+  drawArm(farArm.s, farArm.h, farArm.t);
+  // Iconic Jigglypuff round pink puff sphere
+  drawEllipse(
+    ctx,
+    body.x,
+    body.y,
+    sphereR * 1.04,
+    sphereR * 0.96,
+    pal.lightPink,
+    pal.outline,
+    pal.outlineWidth,
+  );
+  drawNearEar();
+  drawSwirl();
+  drawFace();
+  drawFoot(nearFoot.f, nearFoot.t);
+  drawArm(nearArm.s, nearArm.h, nearArm.t);
+}
 
 export function drawJigglypuffPolygons(
   ctx: CanvasRenderingContext2D,
@@ -26,6 +340,7 @@ export function drawJigglypuffPolygons(
   state: CharacterAnimState,
   idleSkeleton?: CharacterSkeleton | null,
   worldUnit?: number,
+  attackActionStateId?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -95,6 +410,40 @@ export function drawJigglypuffPolygons(
     idleSkeleton,
     worldUnit,
   );
+
+  if (attackActionStateId !== undefined && idleSkeleton) {
+    drawJigglypuffAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      attackActionStateId,
+      {
+        lightPink,
+        deepPink,
+        innerEar,
+        tealEye,
+        white: resolveColor("#ffffff", isOpponent),
+        mouth: resolveColor("#be123c", isOpponent),
+        outline: outlineColor,
+        outlineWidth,
+      },
+    );
+    drawCharacterStateAuras(
+      ctx,
+      posX,
+      y,
+      halfWidth,
+      heightPx,
+      effectiveDir,
+      state,
+    );
+    ctx.restore();
+    return;
+  }
+
   const u = rig.unit;
   const xs = rig.xScale;
   const dir = rig.dir;

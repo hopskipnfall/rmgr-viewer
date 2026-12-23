@@ -9,8 +9,10 @@ import {
   makeJointRig,
   offsetPt,
 } from "./jointDraw.js";
+import { drawPlumberAttackPose } from "./mario.js";
 
 const LUIGI_TRUE_HEIGHT = 514;
+const LUIGI_HEAD_LEN = 219;
 
 export function drawLuigiPolygons(
   ctx: CanvasRenderingContext2D,
@@ -26,6 +28,7 @@ export function drawLuigiPolygons(
   state: CharacterAnimState,
   idleSkeleton?: CharacterSkeleton | null,
   worldUnit?: number,
+  attackActionStateId?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -116,6 +119,44 @@ export function drawLuigiPolygons(
     idleSkeleton,
     worldUnit,
   );
+
+  if (attackActionStateId !== undefined && idleSkeleton) {
+    drawPlumberAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      attackActionStateId,
+      {
+        shirt: greenColor,
+        overalls: navyColor,
+        gold: goldColor,
+        white: whiteColor,
+        skin: skinColor,
+        shoes: brownColor,
+        hair: hairColor,
+        outline: outlineColor,
+        outlineWidth,
+      },
+      LUIGI_HEAD_LEN,
+      54,
+      true,
+    );
+    drawCharacterStateAuras(
+      ctx,
+      posX,
+      y,
+      halfWidth,
+      heightPx,
+      effectiveDir,
+      state,
+    );
+    ctx.restore();
+    return;
+  }
+
   const u = rig.unit;
   const xs = rig.xScale;
 
