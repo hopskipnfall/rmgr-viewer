@@ -5,10 +5,20 @@ import type { FileMeta } from "./replayFileSource";
 
 self.onmessage = async ({
   data,
-}: MessageEvent<{ name: string; meta: FileMeta; bytes: Uint8Array }>) => {
+}: MessageEvent<{
+  name: string;
+  meta: FileMeta;
+  indexOnly: boolean;
+  bytes: Uint8Array;
+}>) => {
   try {
     self.postMessage({
-      game: await analyzeBytes(data.bytes, data.name, data.meta),
+      game: await analyzeBytes(
+        data.bytes,
+        data.name,
+        data.meta,
+        data.indexOnly,
+      ),
     });
   } catch (error) {
     self.postMessage({ error: String(error) });

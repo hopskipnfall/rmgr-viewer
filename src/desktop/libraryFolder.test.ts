@@ -86,13 +86,20 @@ describe("fromLibraryPath", () => {
 });
 
 describe("resolveRoot", () => {
-  it("creates the default folder when nothing is saved and it is missing", async () => {
+  it("requires a choice on first run and leaves Documents untouched", async () => {
     const fs = fakeFs();
+    expect(await resolveRoot(fs)).toEqual({
+      kind: "unconfigured",
+      root: "",
+    });
+    expect(fs.mkdir).not.toHaveBeenCalled();
+  });
+  it("retains existing desktop projects in the legacy default folder", async () => {
+    const fs = fakeFs({ "/docs/Replays/rmgr-viewer-project.json": file(10) });
     expect(await resolveRoot(fs)).toEqual({
       kind: "ok",
       root: "/docs/Replays",
     });
-    expect(fs.mkdir).toHaveBeenCalledWith("/docs/Replays");
   });
 
   it("reports a saved root that no longer exists without creating it", async () => {
@@ -137,6 +144,7 @@ describe("scanLibrary", () => {
       "/r/a.rmgr": file(1),
       "/r/b.RMGR": file(2),
       "/r/notes.txt": file(3),
+      "/r/unfinished.rmgr": file(0),
       "/r/sub/c.rmgr": file(4),
     });
     const sources = await scanLibrary(fs, "/r");
@@ -192,6 +200,18 @@ describe("startWatcher", () => {
     await vi.advanceTimersByTimeAsync(10);
     stop();
     await vi.advanceTimersByTimeAsync(1100);
+    expect(onSource).toHaveBeenCalledOnce();
+  });
+
+  it("ignores empty recorder placeholders until the finished game arrives", async () => {
+    const { fs, onSource, onError } = await setup({ "/r/a.rmgr": file(0) });
+    fs.emit({ kind: "create", paths: ["/r/a.rmgr"] });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(onSource).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+    fs.files["/r/a.rmgr"] = file(20);
+    fs.emit({ kind: "modify", paths: ["/r/a.rmgr"] });
+    await vi.advanceTimersByTimeAsync(3000);
     expect(onSource).toHaveBeenCalledOnce();
   });
 

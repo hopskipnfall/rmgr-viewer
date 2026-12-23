@@ -20,11 +20,13 @@ export function fromLibraryPath(
 }
 
 export type RootState =
-  { kind: "ok"; root: string } | { kind: "missing"; root: string };
+  | { kind: "unconfigured"; root: "" }
+  | { kind: "ok"; root: string }
+  | { kind: "missing"; root: string };
 
 /**
  * The saved root if there is one (reported "missing" if it has vanished),
- * else `$DOCUMENT/Replays`, created on demand.
+ * else recover the previous implicit folder only if it contains a project.
  */
 export async function resolveRoot(fs: FsAdapter): Promise<RootState> {
   const saved = await fs.getSavedRoot();
@@ -34,7 +36,9 @@ export async function resolveRoot(fs: FsAdapter): Promise<RootState> {
       : { kind: "missing", root: saved };
   }
   const root = await fs.join(await fs.documentDir(), "Replays");
-  if (!(await fs.exists(root))) await fs.mkdir(root);
+  if (!(await fs.exists(await fs.join(root, "rmgr-viewer-project.json"))))
+    return { kind: "unconfigured", root: "" };
+
   return { kind: "ok", root };
 }
 
@@ -57,7 +61,9 @@ export async function scanLibrary(
         const abs = await fs.join(root, ...childRel.split("/"));
         await ready?.();
         try {
-          sources.push(fromLibraryPath(fs, root, childRel, await fs.stat(abs)));
+          const info = await fs.stat(abs);
+          if (info.size > 0)
+            sources.push(fromLibraryPath(fs, root, childRel, info));
         } catch (err) {
           // Recorders sometimes rename a file between listing and stat.
           // Keep scanning sibling files, but surface real filesystem errors.
@@ -133,7 +139,7 @@ export async function startWatcher(
     let lastError: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {
       const stat = await waitStable(abs);
-      if (!stat || stopped) return;
+      if (!stat || !stat.size || stopped) return;
       try {
         inFlight.set(rel, false);
         await handlers.onSource(fromLibraryPath(fs, root, rel, stat));

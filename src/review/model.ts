@@ -1,3 +1,4 @@
+import { ANALYSIS_VERSION, INDEX_ONLY } from "../data/analysisVersion";
 import { formatFor } from "../data/matchFormat";
 import { type Replay, type PortIndex } from "@hopskipnfall/rmgr";
 import { computeEdgeGuardEvents } from "../edgeGuard";
@@ -124,7 +125,11 @@ export function sessionsFor(
               (game.romRegion === "J" &&
               getCharacterGroup(me.characterId) === "na"
                 ? "/J-ROM"
-                : ""),
+                : "") +
+              (game.analysisVersion === undefined ||
+              game.analysisVersion === ANALYSIS_VERSION
+                ? ""
+                : "/stats-" + game.analysisVersion),
           },
         ];
       });
@@ -155,7 +160,13 @@ export function pairing({ me, opp, game }: Entry) {
     " vs. " +
     fighter(opp.characterId) +
     " · " +
-    suffix
+    suffix +
+    (game.analysisVersion === INDEX_ONLY
+      ? " · Not analyzed"
+      : game.analysisVersion !== undefined &&
+          game.analysisVersion !== ANALYSIS_VERSION
+        ? " · Stats v" + game.analysisVersion
+        : "")
   );
 }
 export function result({ game, me, opp }: Entry) {

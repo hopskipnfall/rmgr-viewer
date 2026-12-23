@@ -90,3 +90,18 @@ it("keeps the J ROM label after a reload and separates U fighters on J settings"
   );
   expect(new Set(session!.entries.map((e) => e.pair)).size).toBe(2);
 });
+
+it("keeps earlier stats and unprocessed games out of current comparisons", () => {
+  const [session] = sessionsFor(
+    [
+      game(1, 0),
+      { ...game(2, 2), analysisVersion: 10 },
+      { ...game(3, 4), analysisVersion: -1 },
+    ],
+    createDefaultIdentity("George"),
+  );
+  expect(new Set(session!.entries.map((e) => e.pair)).size).toBe(3);
+  expect(history([session!], session!.entries[0]!.pair)).toEqual([
+    [session!.entries[0]],
+  ]);
+});

@@ -1,3 +1,4 @@
+import { INDEX_ONLY, ANALYSIS_VERSION } from "./analysisVersion";
 import type { AnalysisWork } from "./analysisLane";
 import { parseReplay } from "@hopskipnfall/rmgr";
 import { summarizeReplay, type GameSummary } from "./gameSummary.js";
@@ -75,6 +76,7 @@ export async function importReplayFiles(
   files: readonly ReplayFileSource[],
   onProgress?: (progress: ImportProgress) => void,
   work?: AnalysisWork,
+  indexOnly = false,
 ): Promise<ImportResult> {
   const rmgrFiles = files.filter((f) => f.name.toLowerCase().endsWith(".rmgr"));
 
@@ -98,11 +100,17 @@ export async function importReplayFiles(
 
     try {
       const game = work
-        ? await work.analyze(file)
-        : await analyzeBytes(await file.read(), file.name, file.meta);
+        ? await work.analyze(file, indexOnly)
+        : await analyzeBytes(
+            await file.read(),
+            file.name,
+            file.meta,
+            indexOnly,
+          );
       game.summary.source = file;
       games.push(game);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") throw err;
       errors.push({
         fileName: file.name,
         error: (err as Error).message || "Unknown error while parsing replay",
@@ -123,6 +131,7 @@ export async function analyzeBytes(
   bytes: Uint8Array,
   sourceName: string,
   meta: FileMeta,
+  indexOnly = false,
 ): Promise<ImportedGame> {
   const replay = await parseReplay(bytes);
   const loaded: LoadedReplay = {
@@ -130,8 +139,11 @@ export async function analyzeBytes(
     sourceName,
     recordedAt: new Date(replay.header.recordedAtEpochMillis),
   };
+  const summary = summarizeReplay(loaded, null, indexOnly);
+  summary.analysisVersion =
+    indexOnly && summary.ports.length === 2 ? INDEX_ONLY : ANALYSIS_VERSION;
   return {
-    summary: summarizeReplay(loaded, null),
+    summary,
     contentHash: await sha256Hex(bytes),
     formatVersion: replay.header.version,
     recorderSchemaVersion:

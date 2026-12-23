@@ -53,6 +53,7 @@ function summaryFromEntry(
 ): GameSummary {
   const summary = deserializeGameSummary(entry.summary);
   summary.source = source;
+  summary.analysisVersion = entry.analysisVersion;
   if (entry.manualPerspectivePort !== null) {
     summary.manualPerspectivePort = entry.manualPerspectivePort;
   }
@@ -112,7 +113,7 @@ function entryFromImport(
     contentHash: game.contentHash,
     formatVersion: game.formatVersion,
     recorderSchemaVersion: game.recorderSchemaVersion,
-    analysisVersion: ANALYSIS_VERSION,
+    analysisVersion: game.summary.analysisVersion ?? ANALYSIS_VERSION,
     sourcePath: game.meta.sourcePath,
     size: game.meta.size,
     lastModified: game.meta.lastModified,
@@ -142,6 +143,7 @@ export async function importIntoLibrary(
       newIds: PersistImportResult["newIds"],
     ) => void;
   },
+  mode: "index" | "analyze" = "analyze",
 ): Promise<PersistImportResult> {
   await background?.work.ready();
   const existing = await store.getAll();
@@ -165,15 +167,20 @@ export async function importIntoLibrary(
     } else if (!match) {
       const old = byPath.get(file.meta.sourcePath);
       if (
-        background &&
+        (background || mode === "index") &&
         old &&
         old.size === file.meta.size &&
         old.lastModified === file.meta.lastModified &&
         !isKnownBadEncoding(old)
       ) {
         // The file is still playable while its derived counters are stale.
-        playable.push(summaryFromEntry(old, file));
-        refresh.push(file);
+        if (mode === "index") {
+          summaries.push(summaryFromEntry(old, file));
+          attachedIds.add(old.id);
+        } else {
+          playable.push(summaryFromEntry(old, file));
+          refresh.push(file);
+        }
       } else toParse.push(file);
     }
   }
@@ -190,7 +197,7 @@ export async function importIntoLibrary(
   }
   const preferred = new Map<string, ImportedGame>();
   const errors: ImportError[] = [];
-  const saved = new Set<string>();
+  const saved = new Map<string, StoredGame>();
   const earlyIds: PersistImportResult["newIds"] = [];
   let duplicateCount = 0;
   for (let offset = 0; offset < toParse.length;) {
@@ -206,12 +213,25 @@ export async function importIntoLibrary(
           total: toParse.length,
         }),
       background?.work,
+      mode === "index",
     );
     await background?.work.ready();
     errors.push(...part.errors);
     const changed = new Map<string, ImportedGame>();
     for (const game of part.games) {
       const id = game.summary.id;
+      // A move or mtime change must not discard previously computed stats.
+      const cached = byId.get(id);
+      if (
+        mode === "index" &&
+        cached?.contentHash === game.contentHash &&
+        !isKnownBadEncoding(cached)
+      ) {
+        game.summary = {
+          ...summaryFromEntry(cached, game.summary.source),
+          sourceName: game.summary.sourceName,
+        };
+      }
       const seen = preferred.get(id);
       if (seen) duplicateCount++;
       if (seen && pickPreferred(seen, game) === seen) continue;
@@ -237,7 +257,7 @@ export async function importIntoLibrary(
         batch.push(entryFromImport(game, old?.manualPerspectivePort ?? null));
         if (!old && !saved.has(id))
           additions.push({ id, legacyId: legacyIdFor(game) });
-        saved.add(id);
+        saved.set(id, batch[batch.length - 1]!);
       }
       await store.putMany(batch);
       await background.work.ready();
@@ -302,9 +322,9 @@ export async function importIntoLibrary(
   for (const oldId of supersededIds) await store.delete(oldId);
 
   await background?.work.ready();
-  const writtenIds = new Set([...saved, ...writes.map((w) => w.id)]);
+  for (const row of writes) saved.set(row.id, row);
   const staleEntries = existing.filter(
-    (e) => isStale(e) && !writtenIds.has(e.id) && !supersededIds.includes(e.id),
+    (e) => isStale(e) && !saved.has(e.id) && !supersededIds.includes(e.id),
   );
 
   // The game set a cached search ran over just changed.
@@ -312,7 +332,10 @@ export async function importIntoLibrary(
 
   return {
     summaries,
-    staleEntries,
+    staleEntries: [
+      ...staleEntries,
+      ...[...saved.values()].filter((row) => isStale(row)),
+    ],
     errors,
     duplicateCount,
     newIds: [...earlyIds, ...newIds],

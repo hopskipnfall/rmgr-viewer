@@ -3,7 +3,7 @@ import type { ReplayFileSource } from "./replayFileSource";
 
 export interface AnalysisWork {
   ready(): Promise<void>;
-  analyze(file: ReplayFileSource): Promise<ImportedGame>;
+  analyze(file: ReplayFileSource, indexOnly?: boolean): Promise<ImportedGame>;
 }
 
 /** One bounded background job. A synchronous detector cannot service a pause
@@ -23,7 +23,40 @@ export class AnalysisLane implements AnalysisWork {
       }),
   ) {}
 
+  private generation = 0;
+  /** Cancel only the current batch. A later scan gets a fresh generation. */
+  cancel() {
+    this.generation++;
+    this.setPaused(false);
+    this.dispose();
+  }
+  batch(): AnalysisWork {
+    const current = this.generation;
+    const check = () => {
+      if (this.generation !== current)
+        throw new DOMException("Stopped", "AbortError");
+    };
+    return {
+      ready: async () => {
+        check();
+        await this.ready();
+        check();
+      },
+      analyze: (file, indexOnly) => this.analyze(file, indexOnly, check),
+    };
+  }
+  private playing = false;
+  private paused = false;
   setPlayback(active: boolean) {
+    this.playing = active;
+    this.updateGate();
+  }
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    this.updateGate();
+  }
+  private updateGate() {
+    const active = this.paused || this.playing;
     if (active && !this.blocked) {
       this.blocked = new Promise((resolve) => {
         this.resume = resolve;
@@ -45,18 +78,24 @@ export class AnalysisLane implements AnalysisWork {
     this.interrupt?.();
     this.interrupt = undefined;
   }
-  analyze(file: ReplayFileSource) {
-    const next = this.tail.then(() => this.run(file));
+  analyze(file: ReplayFileSource, indexOnly = false, check = () => {}) {
+    const next = this.tail.then(() => this.run(file, indexOnly, check));
     this.tail = next.then(
       () => {},
       () => {},
     );
     return next;
   }
-  private async run(file: ReplayFileSource): Promise<ImportedGame> {
+  private async run(
+    file: ReplayFileSource,
+    indexOnly: boolean,
+    check: () => void,
+  ): Promise<ImportedGame> {
     for (;;) {
       await this.ready();
+      check();
       const bytes = await file.read();
+      check();
       if (this.blocked) continue;
       const worker = (this.worker ??= this.create());
       const game = await new Promise<ImportedGame | null>((resolve, reject) => {
@@ -74,9 +113,10 @@ export class AnalysisLane implements AnalysisWork {
         };
         worker.onmessageerror = () =>
           reject(new Error("Unreadable analysis response"));
-        worker.postMessage({ name: file.name, meta: file.meta, bytes }, [
-          bytes.buffer,
-        ]);
+        worker.postMessage(
+          { name: file.name, meta: file.meta, bytes, indexOnly },
+          [bytes.buffer],
+        );
       }).finally(() => {
         worker.onmessage = worker.onerror = worker.onmessageerror = null;
         this.interrupt = undefined;

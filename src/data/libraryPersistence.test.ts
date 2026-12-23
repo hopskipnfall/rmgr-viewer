@@ -363,3 +363,46 @@ it("attaches stale recordings immediately and checkpoints new games ahead of ref
   expect(chunks).toEqual([[fresh!.name], [old!.name]]);
   expect((await loadPersistedLibrary(store)).staleEntries).toHaveLength(0);
 }, 30000);
+
+it("indexes without counters and only runs an approved analysis on the selected games", async () => {
+  const store = await freshStore();
+  const [first, second] = demoFiles();
+  await importIntoLibrary(store, [first!]);
+  const old = (await store.getAll())[0]!;
+  await store.putMany([{ ...old, analysisVersion: ANALYSIS_VERSION - 1 }]);
+  const read = vi.spyOn(first!, "read");
+  const indexed = await importIntoLibrary(
+    store,
+    [first!, second!],
+    undefined,
+    undefined,
+    undefined,
+    "index",
+  );
+  expect(read).not.toHaveBeenCalled();
+  expect(indexed.summaries[0]!.source).toBe(first);
+  expect(indexed.summaries[0]!.statsByPort).toEqual(old.summary.statsByPort);
+  expect(indexed.summaries[1]!.statsByPort).toEqual({});
+  expect(indexed.staleEntries).toHaveLength(2);
+  const reload = await loadPersistedLibrary(store);
+  expect(reload.summaries).toHaveLength(2);
+  expect(reload.staleEntries).toHaveLength(2);
+  const analyzed = await importIntoLibrary(store, [second!]);
+  expect(analyzed.staleEntries.map((g) => g.id)).toEqual([old.id]);
+  expect(Object.keys(analyzed.summaries[0]!.statsByPort)).toHaveLength(2);
+  const moved = demoFiles((n) => "moved/" + n)[0]!;
+  const again = await importIntoLibrary(
+    store,
+    [moved],
+    undefined,
+    undefined,
+    undefined,
+    "index",
+  );
+  expect(again.summaries[0]!.analysisVersion).toBe(ANALYSIS_VERSION - 1);
+  expect(again.summaries[0]!.statsByPort).toEqual(old.summary.statsByPort);
+  expect(again.staleEntries).toHaveLength(1);
+  expect((await importIntoLibrary(store, [moved])).staleEntries).toHaveLength(
+    0,
+  );
+}, 30000);
