@@ -6,7 +6,7 @@
  * the very edge of a surface. Scanned every recorded match's Teeter frames
  * and clustered positionX by surface - every edge came out as a single
  * exact float across hundreds of samples and many characters, so these are
- * ground truth, not estimates. No other stage has been measured yet.
+ * ground truth, not estimates.
  *
  * Dream Land's ground leftX/rightX were originally recorded as ∓2278 via
  * that method, but a real ledge-grab visualization bug (a grounded
@@ -16,8 +16,12 @@
  * side/top platforms' X ranges (their Y values were already right and are
  * unchanged) - the Teeter-based method apparently had the same kind of
  * systematic offset on every platform, not just the ground.
+ *
+ * The other stages are drawn from their collision data instead (stageData.ts,
+ * stageShape.ts); only their blast zones come through here.
  */
 import { StageId } from "@hopskipnfall/rmgr";
+import { STAGE_DATA } from "./stageData.js";
 
 export interface PlatformSpec {
   leftX: number;
@@ -133,7 +137,22 @@ const STAGE_BLAST_ZONES: Partial<Record<number, BlastZoneSpec>> = {
 export function stageBlastZone(
   stageId: number | undefined,
 ): BlastZoneSpec | undefined {
-  return stageId !== undefined ? STAGE_BLAST_ZONES[stageId] : undefined;
+  if (stageId === undefined) return undefined;
+  const measured = STAGE_BLAST_ZONES[stageId];
+  if (measured) return measured;
+  const data = STAGE_DATA[stageId];
+  if (!data) return undefined;
+  const [topY, bottomY, rightX, leftX] = data.blastZone;
+  return { leftX, rightX, bottomY, topY };
+}
+
+/**
+ * Whether the neutral analysis (openings, edge guards, ledge traps,
+ * recoveries) applies to a stage. Each one needs its rules rethought per
+ * stage, so only Dream Land has it.
+ */
+export function supportsNeutralAnalysis(stageId: number | undefined): boolean {
+  return stageId === DREAM_LAND_STAGE_ID;
 }
 
 export interface StageHeatmapBounds {

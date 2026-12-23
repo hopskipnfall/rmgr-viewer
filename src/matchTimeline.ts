@@ -4,6 +4,7 @@ import {
   type Replay,
 } from "@hopskipnfall/rmgr";
 import { computeNeutralHitEvents } from "./neutralHits.js";
+import { supportsNeutralAnalysis } from "./stageGeometry.js";
 import { buildRecoveryMap, buildLedgeMap } from "./ledgeTrap.js";
 
 /**
@@ -17,9 +18,10 @@ import { buildRecoveryMap, buildLedgeMap } from "./ledgeTrap.js";
  *   (e.g. riding the spawn platform), since that's brief enough not to
  *   warrant its own color.
  * - "other": frame data missing for one of the two ports.
+ * - "unanalyzed": a stage without neutral analysis; a plain track.
  */
 export type FrameClassification =
-  "neutral" | "advantage" | "disadvantage" | "other";
+  "neutral" | "advantage" | "disadvantage" | "other" | "unanalyzed";
 
 /**
  * Classifies every frame of `replay` from `perspectivePort`'s point of
@@ -33,6 +35,11 @@ export function classifyMatchFrames(
 ): FrameClassification[] {
   if (getSeatedPorts(replay).length !== 2) {
     return [];
+  }
+  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) {
+    return new Array<FrameClassification>(replay.frames.length).fill(
+      "unanalyzed",
+    );
   }
 
   const exchangeAttacker = new Map<number, PortIndex>();

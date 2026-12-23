@@ -489,6 +489,7 @@ export interface Translations {
   neutralOpeningsGroupTitle: (count: number) => string;
   neutralPunishesGroupTitle: (count: number) => string;
   noNeutralHits: string;
+  neutralAnalysisDreamLandOnly: string;
   addNoteButtonTitle: string;
   addNoteRowTitle: string;
   notePlaceholder: string;
@@ -1266,6 +1267,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     neutralOpeningsGroupTitle: (count) => `Neutral Openings (${count})`,
     neutralPunishesGroupTitle: (count) => `Neutral Punishes Taken (${count})`,
     noNeutralHits: "No neutral hits in this match.",
+    neutralAnalysisDreamLandOnly:
+      "Neutral analysis is only available on Dream Land.",
     addNoteButtonTitle: "Add a note at the current frame",
     addNoteRowTitle: "Add a note for this interaction",
     notePlaceholder: "Write a note...",
@@ -2028,6 +2031,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     neutralOpeningsGroupTitle: (count) => `差し込み成功 (${count})`,
     neutralPunishesGroupTitle: (count) => `被弾・被差し返し (${count})`,
     noNeutralHits: "この試合で差し込みヒットはありません。",
+    neutralAnalysisDreamLandOnly: "立ち回り分析はプププランドのみ対応です。",
     addNoteButtonTitle: "現在のフレームにメモを追加",
     addNoteRowTitle: "この場面にメモを追加",
     notePlaceholder: "メモを入力...",

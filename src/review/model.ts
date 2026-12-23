@@ -4,6 +4,7 @@ import { type Replay, type PortIndex } from "@hopskipnfall/rmgr";
 import { computeEdgeGuardEvents } from "../edgeGuard";
 import { computeLedgeTrapEvents } from "../ledgeTrap";
 import { computeNeutralHitEvents } from "../neutralHits";
+import { supportsNeutralAnalysis } from "../stageGeometry";
 import {
   computeClassifiedSituations,
   hopelessEnteredFrameIndices,
@@ -207,6 +208,7 @@ export function totals(entries: Entry[], category: Category) {
   let count = 0,
     wins = 0;
   for (const { game, me, opp } of entries) {
+    if (!supportsNeutralAnalysis(game.stageId)) continue;
     const a = game.statsByPort[me.port],
       b = game.statsByPort[opp.port];
     if (!a || !b) continue;

@@ -119,15 +119,16 @@ function makeMockReplayWithAction(options: {
   }
 
   return {
+    matchSettings: { stageId: DREAM_LAND_STAGE_ID },
     header: {
       gameMode: 0,
-      stageId: 2,
+      stageId: DREAM_LAND_STAGE_ID,
       isTeams: false,
       itemSpawnRate: 0,
       randomSeed: 0,
     },
     gameStart: {
-      stageId: 2,
+      stageId: DREAM_LAND_STAGE_ID,
       isTeams: false,
       itemSpawnRate: 0,
       randomSeed: 0,
@@ -362,6 +363,7 @@ describe("classifyNeutralOpening", () => {
     }
 
     const replay = {
+      matchSettings: { stageId: DREAM_LAND_STAGE_ID },
       header: {
         gameMode: 0,
         stageId: DREAM_LAND_STAGE_ID,
@@ -480,6 +482,7 @@ describe("classifyNeutralOpening", () => {
     }
 
     const replay = {
+      matchSettings: { stageId: DREAM_LAND_STAGE_ID },
       header: {
         gameMode: 0,
         stageId: DREAM_LAND_STAGE_ID,
@@ -627,15 +630,16 @@ describe("classifyNeutralOpening", () => {
     }
 
     const replay = {
+      matchSettings: { stageId: DREAM_LAND_STAGE_ID },
       header: {
         gameMode: 0,
-        stageId: 2,
+        stageId: DREAM_LAND_STAGE_ID,
         isTeams: false,
         itemSpawnRate: 0,
         randomSeed: 0,
       },
       gameStart: {
-        stageId: 2,
+        stageId: DREAM_LAND_STAGE_ID,
         isTeams: false,
         itemSpawnRate: 0,
         randomSeed: 0,
@@ -753,15 +757,16 @@ describe("classifyNeutralOpening", () => {
     }
 
     const replay = {
+      matchSettings: { stageId: DREAM_LAND_STAGE_ID },
       header: {
         gameMode: 0,
-        stageId: 2,
+        stageId: DREAM_LAND_STAGE_ID,
         isTeams: false,
         itemSpawnRate: 0,
         randomSeed: 0,
       },
       gameStart: {
-        stageId: 2,
+        stageId: DREAM_LAND_STAGE_ID,
         isTeams: false,
         itemSpawnRate: 0,
         randomSeed: 0,
@@ -873,15 +878,16 @@ describe("classifyNeutralOpening", () => {
     }
 
     const replay = {
+      matchSettings: { stageId: DREAM_LAND_STAGE_ID },
       header: {
         gameMode: 0,
-        stageId: 2,
+        stageId: DREAM_LAND_STAGE_ID,
         isTeams: false,
         itemSpawnRate: 0,
         randomSeed: 0,
       },
       gameStart: {
-        stageId: 2,
+        stageId: DREAM_LAND_STAGE_ID,
         isTeams: false,
         itemSpawnRate: 0,
         randomSeed: 0,
@@ -1582,6 +1588,7 @@ describe("classifyNeutralOpening", () => {
     }
 
     const replay = {
+      matchSettings: { stageId: DREAM_LAND_STAGE_ID },
       header: {
         gameMode: 0,
         stageId: DREAM_LAND_STAGE_ID,
@@ -2019,6 +2026,7 @@ describe("classifyNeutralOpening", () => {
     pushF(90, 0x0a, 0, 0, 0x00, 0, 0, 4, 3);
 
     const replay = {
+      matchSettings: { stageId: DREAM_LAND_STAGE_ID },
       header: {
         version: 4,
         streamLength: frames.length,
