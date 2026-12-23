@@ -2,15 +2,375 @@ import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.j
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
 import {
+  addPt,
+  basisPt,
+  boneBasis,
+  dotPt,
   drawEllipse,
   drawOrderedSides,
+  drawOrientedEllipse,
   drawPoly,
   jointPt,
+  lenPt,
+  makeFacingBasis,
   makeJointRig,
+  midPt,
+  mulPt,
+  normPt,
   offsetPt,
+  subPt,
+  worldPt,
+  type JointPoint,
 } from "./jointDraw.js";
 
 const DK_TRUE_HEIGHT = 747;
+
+// In these moves, DK's hand_tip joints point in the wrong direction relative to the model.
+// Per GUIDE.md, ignore hand_tip and orient the fist from elbow -> hand instead.
+const BAD_HAND_TIP_STATES = new Set([0x4f, 0xc7, 0xd0]);
+
+interface DkPalette {
+  fur: string;
+  skin: string;
+  tieRed: string;
+  tieYellow: string;
+  outline: string;
+  outlineWidth: number;
+}
+
+function drawDkAttackPose(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  skeleton: CharacterSkeleton,
+  u: number,
+  dir: number,
+  actionStateId: number,
+  pal: DkPalette,
+): void {
+  const facingRight = dir >= 0;
+  const j = (i: number): JointPoint => {
+    const jt = skeleton[i]!;
+    return worldPt(ox, oy, dir, u, jt.x, jt.y);
+  };
+
+  const pelvis = j(0);
+  const chest = j(1);
+  const neck = j(2);
+  const headTop = j(3);
+  const faceFront = j(4);
+  const lSh = j(5);
+  const lElb = j(6);
+  const lHand = j(7);
+  const lTip = j(8);
+  const rSh = j(9);
+  const rElb = j(10);
+  const rHand = j(11);
+  const rTip = j(12);
+  const lHip = j(13);
+  const lKnee = j(14);
+  const lFoot = j(15);
+  const lToe = j(16);
+  const rHip = j(17);
+  const rKnee = j(18);
+  const rFoot = j(19);
+  const rToe = j(20);
+
+  const worldUp: JointPoint = { x: 0, y: -1 };
+  const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
+
+  const headBasis = makeFacingBasis(
+    neck,
+    headTop,
+    faceFront,
+    worldUp,
+    worldFwd,
+  );
+  const headUp = headBasis.up;
+  const headFwd = headBasis.fwd;
+
+  const torsoBasis = makeFacingBasis(
+    pelvis,
+    neck,
+    addPt(neck, mulPt(headFwd, 200 * u)),
+    worldUp,
+    headFwd,
+  );
+  const torsoUp = torsoBasis.up;
+  const torsoFwd = torsoBasis.fwd;
+
+  const badHandTip = BAD_HAND_TIP_STATES.has(actionStateId);
+  const isFrontFacing = actionStateId === 0xcf || actionStateId === 0xd0;
+
+  const drawFoot = (foot: JointPoint, toe: JointPoint) => {
+    // Charming legless idle-DK style: just a big chunky brown oval foot (no thigh/shin boxes!)
+    const footVec = subPt(toe, foot);
+    const fl = lenPt(footVec);
+    const fDir = fl > 10 * u ? normPt(footVec, torsoFwd) : torsoFwd;
+    const rx = Math.max(92 * u, Math.min(126 * u, fl * 0.48 + 46 * u));
+    const ry = 42 * u;
+    const center = fl > 10 * u ? midPt(foot, toe) : foot;
+    drawOrientedEllipse(
+      ctx,
+      center,
+      rx,
+      ry,
+      fDir,
+      pal.fur,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawArm = (
+    sh: JointPoint,
+    elb: JointPoint,
+    hand: JointPoint,
+    tip: JointPoint,
+  ) => {
+    // ONE clean, single-piece simple brown gorilla arm bar (NO multi-box segments,
+    // NO elbow/shoulder seam circles, NO separate tan fist ovals!)
+    const upper = boneBasis(sh, elb, torsoFwd);
+    const fore = boneBasis(elb, hand, upper.dir);
+
+    let fistExt = 34 * u;
+    if (!badHandTip) {
+      const tipLen = lenPt(subPt(tip, hand));
+      if (tipLen > 16 * u) {
+        fistExt = Math.min(tipLen * 0.65, 72 * u);
+      }
+    } else if (actionStateId === 0xc7) {
+      fistExt = 44 * u;
+    } else if (actionStateId === 0xd0) {
+      fistExt = 24 * u;
+    }
+
+    const endPt = addPt(hand, mulPt(fore.dir, fistExt));
+    const startPt = addPt(sh, mulPt(upper.dir, -16 * u));
+    const totalVec = subPt(endPt, startPt);
+    const totalLen = lenPt(totalVec);
+
+    const hwSh = 50 * u;
+    const hwElb = 46 * u;
+    const hwEnd = 52 * u;
+
+    // If upper or forearm is very short (or nearly straight), draw a single clean 4-point bar
+    const bendAlign = dotPt(upper.dir, fore.dir);
+    if (
+      upper.length < 35 * u ||
+      fore.length < 35 * u ||
+      bendAlign > 0.94 ||
+      totalLen < 60 * u
+    ) {
+      const bar = boneBasis(startPt, endPt, torsoFwd);
+      drawPoly(
+        ctx,
+        [
+          addPt(startPt, mulPt(bar.normal, hwSh)),
+          addPt(endPt, mulPt(bar.normal, hwEnd)),
+          addPt(endPt, mulPt(bar.normal, -hwEnd)),
+          addPt(startPt, mulPt(bar.normal, -hwSh)),
+        ],
+        pal.fur,
+        pal.outline,
+        pal.outlineWidth,
+      );
+      return;
+    }
+
+    // Seamless single 6-vertex bent polygon (zero internal seam lines!)
+    const uNorm = upper.normal;
+    const fNorm =
+      dotPt(fore.normal, uNorm) >= 0 ? fore.normal : mulPt(fore.normal, -1);
+    const avgSum = addPt(uNorm, fNorm);
+    const avgLen = lenPt(avgSum);
+    // Clamp miter scale so extreme elbow folds never spike
+    const eNorm =
+      avgLen > 0.35
+        ? mulPt(avgSum, Math.min(1.35, 2 / (avgLen * avgLen + 1)) / avgLen)
+        : uNorm;
+    const miterNorm = normPt(eNorm, uNorm);
+    const miterScale = Math.min(
+      1.35,
+      Math.max(1.0, 1 / Math.max(0.5, dotPt(miterNorm, uNorm))),
+    );
+    const eHW = hwElb * miterScale;
+
+    drawPoly(
+      ctx,
+      [
+        addPt(startPt, mulPt(uNorm, hwSh)),
+        addPt(elb, mulPt(miterNorm, eHW)),
+        addPt(endPt, mulPt(fNorm, hwEnd)),
+        addPt(endPt, mulPt(fNorm, -hwEnd)),
+        addPt(elb, mulPt(miterNorm, -eHW)),
+        addPt(startPt, mulPt(uNorm, -hwSh)),
+      ],
+      pal.fur,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawTorso = () => {
+    const chestCenter = midPt(pelvis, neck);
+    const spineLen = Math.max(120 * u, lenPt(subPt(neck, pelvis)));
+    const halfSpan = spineLen * 0.54;
+
+    if (isFrontFacing) {
+      // Symmetric chunky barrel torso for usmash / dsmash
+      drawOrientedEllipse(
+        ctx,
+        chestCenter,
+        Math.max(130 * u, halfSpan),
+        142 * u,
+        torsoUp,
+        pal.fur,
+        pal.outline,
+        pal.outlineWidth,
+      );
+      drawOrientedEllipse(
+        ctx,
+        addPt(chestCenter, mulPt(torsoUp, 18 * u)),
+        88 * u,
+        92 * u,
+        torsoUp,
+        pal.skin,
+      );
+    } else {
+      // Hunched massive gorilla torso aligned to pelvis -> chest -> neck
+      const backBulge = subPt(chest, chestCenter);
+      const backDot = dotPt(backBulge, torsoFwd);
+      const rearShift = Math.min(-72 * u, backDot - 62 * u);
+      drawPoly(
+        ctx,
+        [
+          basisPt(pelvis, torsoFwd, torsoUp, -88 * u, -24 * u),
+          basisPt(chest, torsoFwd, torsoUp, rearShift, 18 * u),
+          basisPt(neck, torsoFwd, torsoUp, -56 * u, 28 * u),
+          basisPt(neck, torsoFwd, torsoUp, 96 * u, -10 * u),
+          basisPt(pelvis, torsoFwd, torsoUp, 118 * u, -20 * u),
+        ],
+        pal.fur,
+        pal.outline,
+        pal.outlineWidth,
+      );
+
+      // Tan chest oval
+      const plateC = basisPt(
+        midPt(chest, neck),
+        torsoFwd,
+        torsoUp,
+        56 * u,
+        -24 * u,
+      );
+      drawOrientedEllipse(ctx, plateC, 70 * u, 94 * u, torsoFwd, pal.skin);
+    }
+
+    // Bold red DK tie with yellow emblem
+    const tieAnchor = isFrontFacing
+      ? addPt(neck, mulPt(torsoUp, -64 * u))
+      : basisPt(neck, torsoFwd, torsoUp, 56 * u, -62 * u);
+    const tieDown = isFrontFacing
+      ? mulPt(torsoUp, -1)
+      : normPt(
+          addPt(mulPt(torsoUp, -0.92), mulPt(torsoFwd, 0.38)),
+          mulPt(torsoUp, -1),
+        );
+    const tieAcross = { x: -tieDown.y, y: tieDown.x };
+    drawPoly(
+      ctx,
+      [
+        basisPt(tieAnchor, tieDown, tieAcross, 0, -24 * u),
+        basisPt(tieAnchor, tieDown, tieAcross, 0, 24 * u),
+        basisPt(tieAnchor, tieDown, tieAcross, 128 * u, 36 * u),
+        basisPt(tieAnchor, tieDown, tieAcross, 158 * u, 0),
+        basisPt(tieAnchor, tieDown, tieAcross, 128 * u, -36 * u),
+      ],
+      pal.tieRed,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawOrientedEllipse(
+      ctx,
+      basisPt(tieAnchor, tieDown, tieAcross, 86 * u, 0),
+      15 * u,
+      19 * u,
+      tieDown,
+      pal.tieYellow,
+    );
+  };
+
+  const drawHead = () => {
+    const crestLen = Math.max(150 * u, lenPt(subPt(headTop, neck)));
+    const muzzleDist = Math.max(120 * u, lenPt(subPt(faceFront, neck)) * 0.52);
+
+    // Head with iconic pointed hair crest reaching head_top
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, headFwd, headUp, -108 * u, -18 * u),
+        basisPt(neck, headFwd, headUp, -68 * u, crestLen * 0.68),
+        basisPt(neck, headFwd, headUp, -8 * u, crestLen),
+        basisPt(neck, headFwd, headUp, 98 * u, crestLen * 0.56),
+        basisPt(neck, headFwd, headUp, 120 * u, -32 * u),
+      ],
+      pal.fur,
+      pal.outline,
+      pal.outlineWidth,
+    );
+
+    // Tan oval muzzle reaching face_front
+    if (isFrontFacing && actionStateId === 0xd0) {
+      // Top-down rear view in dsmash: keep crest clean without giant muzzle sticking through back
+      return;
+    }
+    const muzzleCenter = basisPt(
+      neck,
+      headFwd,
+      headUp,
+      isFrontFacing ? 20 * u : muzzleDist * 0.72,
+      28 * u,
+    );
+    drawOrientedEllipse(
+      ctx,
+      muzzleCenter,
+      isFrontFacing ? 96 * u : 104 * u,
+      68 * u,
+      headFwd,
+      pal.skin,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const leftIsNear = !facingRight;
+  const farFoot = leftIsNear
+    ? { foot: rFoot, toe: rToe }
+    : { foot: lFoot, toe: lToe };
+  const nearFoot = leftIsNear
+    ? { foot: lFoot, toe: lToe }
+    : { foot: rFoot, toe: rToe };
+  const farArm = leftIsNear
+    ? { sh: rSh, elb: rElb, hand: rHand, tip: rTip }
+    : { sh: lSh, elb: lElb, hand: lHand, tip: lTip };
+  const nearArm = leftIsNear
+    ? { sh: lSh, elb: lElb, hand: lHand, tip: lTip }
+    : { sh: rSh, elb: rElb, hand: rHand, tip: rTip };
+
+  // Unused hip/knee refs kept explicit for skeleton readability
+  void lHip;
+  void lKnee;
+  void rHip;
+  void rKnee;
+
+  drawFoot(farFoot.foot, farFoot.toe);
+  drawArm(farArm.sh, farArm.elb, farArm.hand, farArm.tip);
+  drawTorso();
+  drawHead();
+  drawFoot(nearFoot.foot, nearFoot.toe);
+  drawArm(nearArm.sh, nearArm.elb, nearArm.hand, nearArm.tip);
+}
 
 export function drawDonkeyKongPolygons(
   ctx: CanvasRenderingContext2D,
@@ -26,6 +386,7 @@ export function drawDonkeyKongPolygons(
   state: CharacterAnimState,
   idleSkeleton?: CharacterSkeleton | null,
   worldUnit?: number,
+  attackActionStateId?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -95,6 +456,38 @@ export function drawDonkeyKongPolygons(
     idleSkeleton,
     worldUnit,
   );
+
+  if (attackActionStateId !== undefined && idleSkeleton) {
+    drawDkAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      attackActionStateId,
+      {
+        fur: furColor,
+        skin: skinColor,
+        tieRed,
+        tieYellow,
+        outline: outlineColor,
+        outlineWidth,
+      },
+    );
+    drawCharacterStateAuras(
+      ctx,
+      posX,
+      y,
+      halfWidth,
+      heightPx,
+      effectiveDir,
+      state,
+    );
+    ctx.restore();
+    return;
+  }
+
   const u = rig.unit;
   const xs = rig.xScale;
 

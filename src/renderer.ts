@@ -216,6 +216,7 @@ export class StageRenderer {
   private skeletonModeEnabled = false;
   /** Play animated attacks, where defined, instead of a still pose. */
   private animationModeEnabled = false;
+  private holdAttackPoseUntilEnd = true;
   private bgBufferCanvas: HTMLCanvasElement | null = null;
   private bgBufferDirty = true;
   private bgBufferIsLight: boolean | null = null;
@@ -691,6 +692,10 @@ export class StageRenderer {
 
   public setAnimationMode(enabled: boolean): void {
     this.animationModeEnabled = enabled;
+  }
+
+  public setHoldAttackPoseUntilEnd(enabled: boolean): void {
+    this.holdAttackPoseUntilEnd = enabled;
   }
 
   public isAnimationModeEnabled(): boolean {
@@ -1563,6 +1568,7 @@ export class StageRenderer {
       this.skeletonModeEnabled,
       this.animationModeEnabled,
       worldOnly,
+      this.holdAttackPoseUntilEnd,
     );
   }
 

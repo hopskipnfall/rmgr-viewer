@@ -146,10 +146,19 @@ export function getSkeletonPose(
     readonly actionFrameCounter: number;
   },
   goodName?: string,
+  holdUntilAttackEnd?: boolean,
 ): SkeletonPose | null {
   const attack = attacks.find((a) => {
     // The recorded counter is behind the animation frame (see attackSkeletons.ts).
-    let frame = state.actionFrameCounter + (a.counterOffset ?? 2);
+    const rawFrame = state.actionFrameCounter + (a.counterOffset ?? 2);
+    if (holdUntilAttackEnd) {
+      return (
+        a.actionStateId === state.actionStateId &&
+        a.characterIds.includes(state.characterId) &&
+        rawFrame >= a.firstActiveFrame
+      );
+    }
+    let frame = rawFrame;
     if (a.loopFrames) frame = ((frame - 1) % a.loopFrames) + 1;
     return (
       a.actionStateId === state.actionStateId &&

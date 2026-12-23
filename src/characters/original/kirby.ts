@@ -2,13 +2,256 @@ import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.j
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
 import {
+  basisPt,
+  dotPt,
   drawEllipse,
   drawOrderedSides,
+  drawOrientedEllipse,
   jointPt,
+  lenPt,
+  makeFacingBasis,
   makeJointRig,
+  midPt,
+  normPt,
+  perpPt,
+  subPt,
+  worldPt,
+  type JointPoint,
 } from "./jointDraw.js";
 
 const KIRBY_TRUE_HEIGHT = 292;
+const KIRBY_HEAD_DIST = 156;
+
+interface KirbyPalette {
+  pink: string;
+  foot: string;
+  cheek: string;
+  eyeBlue: string;
+  mouth: string;
+  dark: string;
+  white: string;
+  outline: string;
+  outlineWidth: number;
+}
+
+function drawKirbyAttackPose(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  skeleton: CharacterSkeleton,
+  u: number,
+  dir: number,
+  pal: KirbyPalette,
+): void {
+  const facingRight = dir >= 0;
+  const j = (i: number): JointPoint => {
+    const jt = skeleton[i]!;
+    return worldPt(ox, oy, dir, u, jt.x, jt.y);
+  };
+
+  const body = j(0);
+  const headTop = j(1);
+  const faceFront = j(2);
+  const lSh = j(3);
+  const lHand = j(4);
+  const lTip = j(5);
+  const rSh = j(6);
+  const rHand = j(7);
+  const rTip = j(8);
+  const lFoot = j(9);
+  const lToe = j(10);
+  const rFoot = j(11);
+  const rToe = j(12);
+
+  const worldUp: JointPoint = { x: 0, y: -1 };
+  const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
+
+  const faceBasis = makeFacingBasis(
+    body,
+    headTop,
+    faceFront,
+    worldUp,
+    worldFwd,
+  );
+  const headUp = faceBasis.up;
+  const headFwd = faceBasis.fwd;
+
+  // JP Kirby scales cleanly (~1.033x) via body -> head_top distance!
+  const s = Math.max(0.85, lenPt(subPt(headTop, body)) / (u * KIRBY_HEAD_DIST));
+
+  const drawFoot = (foot: JointPoint, toe: JointPoint) => {
+    const vec = subPt(toe, foot);
+    const fl = lenPt(vec);
+    const fDir = fl > 8 * u ? normPt(vec, headFwd) : headFwd;
+    const rx = Math.max(66 * u * s, fl * 0.56 + 24 * u * s);
+    const ry = Math.max(
+      30 * u * s,
+      Math.min(44 * u * s, 30 * u * s + fl * 0.04),
+    );
+    const center = fl > 8 * u ? midPt(foot, toe) : foot;
+    drawOrientedEllipse(
+      ctx,
+      center,
+      rx,
+      ry,
+      fDir,
+      pal.foot,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawArm = (sh: JointPoint, hand: JointPoint, tip: JointPoint) => {
+    // Anchor arm root slightly inside Kirby's sphere so arms never look detached
+    const root = {
+      x: body.x + (sh.x - body.x) * 0.78,
+      y: body.y + (sh.y - body.y) * 0.78,
+    };
+    const armVec = subPt(tip, root);
+    const al = lenPt(armVec);
+    const aDir = al > 8 * u ? normPt(armVec, headFwd) : headFwd;
+    const isPunch = al > 110 * u * s;
+    const rx = isPunch
+      ? al * 0.56
+      : Math.max(30 * u * s, Math.min(46 * u * s, al * 0.52));
+    const ry = isPunch ? 24 * u * s : 26 * u * s;
+    const center = isPunch ? midPt(root, tip) : midPt(root, midPt(hand, tip));
+    drawOrientedEllipse(
+      ctx,
+      center,
+      rx,
+      ry,
+      aDir,
+      pal.pink,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawFace = () => {
+    // Only draw face clearly on the forward hemisphere of the sphere
+    const lookLen = lenPt(subPt(faceFront, body));
+    const frontShift = Math.min(
+      82 * u * s,
+      Math.max(46 * u * s, lookLen * 0.58),
+    );
+
+    const cheekL = basisPt(
+      body,
+      headFwd,
+      headUp,
+      frontShift - 36 * u * s,
+      -12 * u * s,
+    );
+    const cheekR = basisPt(
+      body,
+      headFwd,
+      headUp,
+      frontShift + 26 * u * s,
+      -12 * u * s,
+    );
+    drawOrientedEllipse(
+      ctx,
+      cheekL,
+      20 * u * s,
+      13 * u * s,
+      headFwd,
+      pal.cheek,
+    );
+    drawOrientedEllipse(
+      ctx,
+      cheekR,
+      16 * u * s,
+      13 * u * s,
+      headFwd,
+      pal.cheek,
+    );
+
+    const drawEye = (along: number, rx: number, ry: number) => {
+      const eyeC = basisPt(body, headFwd, headUp, along, 32 * u * s);
+      const irisC = basisPt(body, headFwd, headUp, along, 18 * u * s);
+      const glintC = basisPt(
+        body,
+        headFwd,
+        headUp,
+        along + 2 * u * s,
+        44 * u * s,
+      );
+      drawOrientedEllipse(ctx, eyeC, rx, ry, headFwd, pal.dark);
+      drawOrientedEllipse(
+        ctx,
+        irisC,
+        rx * 0.85,
+        ry * 0.5,
+        headFwd,
+        pal.eyeBlue,
+      );
+      drawOrientedEllipse(
+        ctx,
+        glintC,
+        rx * 0.45,
+        ry * 0.34,
+        headFwd,
+        pal.white,
+      );
+    };
+    drawEye(frontShift - 14 * u * s, 13 * u * s, 30 * u * s);
+    drawEye(frontShift + 20 * u * s, 11 * u * s, 27 * u * s);
+
+    // Open smile / mouth oriented with head
+    const mouthC = basisPt(
+      body,
+      headFwd,
+      headUp,
+      frontShift + 4 * u * s,
+      -14 * u * s,
+    );
+    const angle = Math.atan2(headFwd.y, headFwd.x);
+    ctx.save();
+    ctx.translate(mouthC.x, mouthC.y);
+    ctx.rotate(angle);
+    if (dotPt(headUp, perpPt(headFwd)) > 0) {
+      ctx.scale(1, -1);
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.max(0.1, 13 * u * s), 0, Math.PI);
+    ctx.fillStyle = pal.mouth;
+    ctx.fill();
+    ctx.strokeStyle = pal.outline;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const leftIsNear = !facingRight;
+  const farFoot = leftIsNear ? { f: rFoot, t: rToe } : { f: lFoot, t: lToe };
+  const nearFoot = leftIsNear ? { f: lFoot, t: lToe } : { f: rFoot, t: rToe };
+  const farArm = leftIsNear
+    ? { s: rSh, h: rHand, t: rTip }
+    : { s: lSh, h: lHand, t: lTip };
+  const nearArm = leftIsNear
+    ? { s: lSh, h: lHand, t: lTip }
+    : { s: rSh, h: rHand, t: rTip };
+
+  // Keep kicking feet clearly visible behind/around sphere
+  drawFoot(farFoot.f, farFoot.t);
+  drawArm(farArm.s, farArm.h, farArm.t);
+  // Main adorable pink sphere
+  const sphereR = 128 * u * s;
+  drawEllipse(
+    ctx,
+    body.x,
+    body.y,
+    sphereR,
+    sphereR * 0.96,
+    pal.pink,
+    pal.outline,
+    pal.outlineWidth,
+  );
+  drawFace();
+  drawFoot(nearFoot.f, nearFoot.t);
+  drawArm(nearArm.s, nearArm.h, nearArm.t);
+}
 
 export function drawKirbyPolygons(
   ctx: CanvasRenderingContext2D,
@@ -24,6 +267,7 @@ export function drawKirbyPolygons(
   state: CharacterAnimState,
   idleSkeleton?: CharacterSkeleton | null,
   worldUnit?: number,
+  attackActionStateId?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -103,6 +347,32 @@ export function drawKirbyPolygons(
     idleSkeleton,
     worldUnit,
   );
+
+  if (attackActionStateId !== undefined && idleSkeleton) {
+    drawKirbyAttackPose(ctx, posX, y, idleSkeleton, rig.unit, effectiveDir, {
+      pink: pinkColor,
+      foot: redFootColor,
+      cheek: cheekColor,
+      eyeBlue,
+      mouth: mouthColor,
+      dark: resolveColor("#18181b", isOpponent),
+      white: resolveColor("#ffffff", isOpponent),
+      outline: outlineColor,
+      outlineWidth,
+    });
+    drawCharacterStateAuras(
+      ctx,
+      posX,
+      y,
+      halfWidth,
+      heightPx,
+      effectiveDir,
+      state,
+    );
+    ctx.restore();
+    return;
+  }
+
   const u = rig.unit;
   const xs = rig.xScale;
   const dir = rig.dir;
