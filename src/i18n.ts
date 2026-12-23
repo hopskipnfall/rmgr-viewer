@@ -499,14 +499,25 @@ export interface Translations {
   noteCancelButton: string;
   noteEditTitle: string;
   noteDeleteTitle: string;
+  neutralReasonMissedZCancel: string;
   neutralReasonShieldPressure: string;
+  neutralReasonShieldPunish: string;
+  neutralReasonRollPunish: string;
   neutralReasonLandingLag: string;
+  neutralReasonLedgePunish: string;
+  neutralReasonTechChase: string;
   neutralReasonWhiffPunish: string;
+  neutralReasonStuffedStartup: string;
+  neutralReasonUnsafeHit: string;
   neutralReasonJumpPunish: string;
+  neutralReasonAirHit: string;
   neutralReasonStandingHit: string;
   neutralReasonStandingGrab: string;
+  neutralReasonTrade: string;
   neutralReasonUnknown: string;
   neutralReasonReversal: string;
+  neutralCornerBadge: string;
+  neutralMoveFilterAll: (count: number) => string;
   neutralHitsBadge: (count: number) => string;
   neutralResultBadge: (pct: number) => string;
   neutralConversionEdgeGuard: string;
@@ -939,13 +950,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       `${count} game${count === 1 ? " was" : "s were"} analyzed with an older version and need${count === 1 ? "s" : ""} re-import.`,
     staleBannerNotInFolder: (count) =>
       `${count} game${count === 1 ? " was" : "s were"} analyzed with an older version, but ${count === 1 ? "its replay file wasn't" : "their replay files weren't"} in the folder you just imported. Their cached stats are still shown; import the original ${count === 1 ? "file" : "files"} to update ${count === 1 ? "it" : "them"}.`,
-    reimportFolder: "Re-import folder",
+    reimportFolder: "Open folder",
     importDuplicatesSkipped: (count) =>
       `Skipped ${count} duplicate cop${count === 1 ? "y" : "ies"} of the same game.`,
-    missingFileTitle: "Replay not loaded",
+    missingFileTitle: "Reconnect recording",
     missingFileBody: (path) =>
-      `This replay isn't loaded in this session: ${path}`,
-    importThisFile: "Import this file",
+      `To watch this game, reopen the folder or select ${path}`,
+    importThisFile: "Select file",
     missingFileNoMatch: (path) =>
       `That file isn't ${path}. Choose the matching replay.`,
     missingFileCancelled: "Replay not loaded.",
@@ -1269,14 +1280,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     noteCancelButton: "Cancel",
     noteEditTitle: "Click to edit",
     noteDeleteTitle: "Delete note",
+    neutralReasonMissedZCancel: "Missed Z-Cancel",
     neutralReasonShieldPressure: "Unsafe Shield Pressure",
+    neutralReasonShieldPunish: "Shield Punish",
+    neutralReasonRollPunish: "Roll Punish",
     neutralReasonLandingLag: "Land Punish",
+    neutralReasonLedgePunish: "Ledge Punish",
+    neutralReasonTechChase: "Tech Chase",
     neutralReasonWhiffPunish: "Whiff Punish",
+    neutralReasonStuffedStartup: "Stuffed Startup",
+    neutralReasonUnsafeHit: "Unsafe Hit",
     neutralReasonJumpPunish: "Jump Punish",
+    neutralReasonAirHit: "Caught Airborne",
     neutralReasonStandingHit: "Standing Hit",
     neutralReasonStandingGrab: "Standing Grab",
+    neutralReasonTrade: "Trade",
     neutralReasonUnknown: "Neutral Hit",
     neutralReasonReversal: "Reversal",
+    neutralCornerBadge: "Corner",
+    neutralMoveFilterAll: (count) => `All (${count})`,
     neutralHitsBadge: (count) => `${count} ${count === 1 ? "hit" : "hits"}`,
     neutralResultBadge: (pct) => `Result: ${pct}%`,
     neutralConversionEdgeGuard: "Edge Guard",
@@ -1408,9 +1430,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       'This is currently an early prototype, but if you want to try analyzing your own games, you can convert a krec file to a replay file by downloading the latest build from {link}, then using the "Export replays" button on the Playback screen. Do not use this version for netplay.',
     disclaimerFormat:
       "The replay file format is not finalized and backwards compatibility with future versions is not guaranteed.",
-    searchTitle: "Search Clips",
+    searchTitle: "Search clips",
     searchTypeLabel: "Type",
-    searchTypeEdgeGuards: "Edge Guards",
+    searchTypeEdgeGuards: "Edge guards",
     searchTypeCombos: "Combos",
     searchCopyFfmpeg: "Create video with ffmpeg",
     ffmpegModalTitle: "Create a clip video",
@@ -1426,9 +1448,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     searchFfmpegSkipped: (count) =>
       `${count} clip${count === 1 ? " isn't" : "s aren't"} linked to this video and ${count === 1 ? "was" : "were"} left out.`,
     searchComboByLabel: "Combo by",
-    searchComboByCharacterLabel: "Combo by character",
+    searchComboByCharacterLabel: "Attacker character",
     searchComboOnLabel: "Combo on",
-    searchComboOnCharacterLabel: "Combo on character",
+    searchComboOnCharacterLabel: "Opponent character",
     searchMinAttacksLabel: "Minimum attacks",
     searchKoLabel: "KO",
     searchKoYes: "KO'd",
@@ -1438,13 +1460,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     searchGapsAllow: "Allow ≤0.5s gaps",
     comboClipLabel: (attacks, startDamage, endDamage, killed) =>
       `${attacks} attacks · ${Math.round(startDamage)}% → ${Math.round(endDamage)}%${killed ? " · KO" : ""}`,
-    searchResultLabel: "Result",
+    searchResultLabel: "Recovery",
     searchResultAny: "Any",
-    searchResultSuccess: "Success (killed)",
-    searchResultFailure: "Failure (survived)",
+    searchResultSuccess: "Stopped",
+    searchResultFailure: "Recovered",
     searchSessionLabel: "Session",
     searchAnySession: "Any session",
-    searchPlayerLabel: "By player",
+    searchPlayerLabel: "Edge guard by",
     searchAnyPlayer: "Any player",
     searchPlayerCharacterLabel: "Player character",
     searchOpponentCharacterLabel: "Opponent character",
@@ -2024,14 +2046,25 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     noteCancelButton: "キャンセル",
     noteEditTitle: "クリックして編集",
     noteDeleteTitle: "メモを削除",
+    neutralReasonMissedZCancel: "Zキャンミス",
     neutralReasonShieldPressure: "シールド反撃",
+    neutralReasonShieldPunish: "ガード狩り",
+    neutralReasonRollPunish: "回避狩り",
     neutralReasonLandingLag: "着地狩り",
+    neutralReasonLedgePunish: "崖行動狩り",
+    neutralReasonTechChase: "受け身狩り",
     neutralReasonWhiffPunish: "後隙狩り (空振り)",
+    neutralReasonStuffedStartup: "出掛かり潰し",
+    neutralReasonUnsafeHit: "ヒット後反撃",
     neutralReasonJumpPunish: "ジャンプ狩り",
+    neutralReasonAirHit: "空中ヒット",
     neutralReasonStandingHit: "地上ヒット",
     neutralReasonStandingGrab: "地上掴み",
+    neutralReasonTrade: "相打ち",
     neutralReasonUnknown: "立ち回りヒット",
     neutralReasonReversal: "反撃",
+    neutralCornerBadge: "崖端",
+    neutralMoveFilterAll: (count) => `すべて (${count})`,
     neutralHitsBadge: (count) => `${count}ヒット`,
     neutralResultBadge: (pct) => `結果: ${pct}%`,
     neutralConversionEdgeGuard: "復帰阻止",

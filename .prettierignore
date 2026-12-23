@@ -2,3 +2,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 public/replays/
+
+.claude/worktrees/
+src-tauri/target/
+src-tauri/gen/

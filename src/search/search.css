@@ -1,0 +1,120 @@
+.search-view.rm-wrap {
+  margin: 0 auto;
+}
+.search-heading {
+  gap: 24px;
+  margin: 4px 0 20px;
+}
+.search-modes {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel);
+  border-radius: 6px;
+}
+.search-modes button {
+  color: var(--text-dim);
+  padding: 6px 14px;
+}
+.search-modes button[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+.search-layout {
+  display: grid;
+  grid-template-columns: minmax(350px, 33%) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.rm .search-filters {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px 12px;
+  padding: 20px;
+}
+.rm .search-filter {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  font-weight: 500;
+}
+.search-filter span {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.search-filter :is(select, button) {
+  min-width: 0;
+  width: 100%;
+  padding: 9px 7px;
+}
+.search-filters .wide {
+  grid-column: 1/-1;
+}
+.search-divider {
+  border-top: 1px solid var(--panel-border);
+}
+.search-status {
+  font: 700 22px/1.15 var(--rm-title);
+  text-transform: uppercase;
+  font-weight: 650;
+  letter-spacing: 0.25px;
+}
+.search-status button,
+.search-status .search-unloaded-note {
+  font-size: 14px;
+  letter-spacing: normal;
+  font-family: var(--rm-font);
+  text-transform: none;
+}
+.search-status .search-unloaded-note {
+  width: 100%;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+.search-game {
+  margin: 22px 0 6px;
+  padding: 10px 4px;
+  font-weight: 600;
+}
+.search-game + .search-result-row {
+  border-top: 1px solid var(--panel-border);
+}
+.rm .search-result-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 58px 1fr 16px;
+  text-align: left;
+  width: 100%;
+  padding: 12px 10px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--panel-border);
+  overflow-wrap: anywhere;
+}
+.search-result-row span:last-child {
+  color: var(--accent);
+  font-size: 12px;
+}
+@media (max-width: 940px) {
+  .search-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .rm .search-filters {
+    position: static;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .search-filters .wide {
+    grid-column: span 2;
+  }
+  .search-divider {
+    display: none;
+  }
+}
+@media (max-width: 670px) {
+  .rm .search-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

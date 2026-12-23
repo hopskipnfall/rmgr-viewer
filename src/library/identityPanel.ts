@@ -49,6 +49,7 @@ export class IdentityPanel {
       </div>
       <div class="identity-name ${!hasAliases ? "not-selected" : ""}">${nameDisplay}</div>
       <div class="identity-aliases-count">${subDisplay}</div>
+      <small class="settings-only">Your tag and aliases determine which player you review.</small>
     `;
 
     const editBtn = this.container.querySelector(

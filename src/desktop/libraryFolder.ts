@@ -42,17 +42,27 @@ export async function resolveRoot(fs: FsAdapter): Promise<RootState> {
 export async function scanLibrary(
   fs: FsAdapter,
   root: string,
+  ready?: () => Promise<void>,
 ): Promise<ReplayFileSource[]> {
   const sources: ReplayFileSource[] = [];
   async function walk(rel: string): Promise<void> {
+    await ready?.();
     const dir = rel ? await fs.join(root, ...rel.split("/")) : root;
     for (const entry of await fs.readDir(dir)) {
+      await ready?.();
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory) {
         await walk(childRel);
       } else if (isReplayName(entry.name)) {
         const abs = await fs.join(root, ...childRel.split("/"));
-        sources.push(fromLibraryPath(fs, root, childRel, await fs.stat(abs)));
+        await ready?.();
+        try {
+          sources.push(fromLibraryPath(fs, root, childRel, await fs.stat(abs)));
+        } catch (err) {
+          // Recorders sometimes rename a file between listing and stat.
+          // Keep scanning sibling files, but surface real filesystem errors.
+          if (await fs.exists(abs)) throw err;
+        }
       }
     }
   }
@@ -79,12 +89,14 @@ export async function startWatcher(
   fs: FsAdapter,
   root: string,
   handlers: LibraryWatcherHandlers,
-  opts: { stabilityMs?: number } = {},
+  opts: { stabilityMs?: number; ready?: () => Promise<void> } = {},
 ): Promise<() => void> {
   const stabilityMs = opts.stabilityMs ?? 1000;
   const prefix = root.replace(/[\\/]+$/, "");
   let stopped = false;
-  const inFlight = new Set<string>();
+  // Coalesce events during stabilization. A write during import, however,
+  // requires a fresh sample after the current bytes have been processed.
+  const inFlight = new Map<string, boolean>();
 
   const relOf = (abs: string): string | null => {
     const norm = abs.replace(/\\/g, "/");
@@ -97,12 +109,15 @@ export async function startWatcher(
     abs: string,
   ): Promise<{ size: number; mtime: number } | null> {
     try {
+      await opts.ready?.();
+      if (stopped) return null;
       let prev = await fs.stat(abs);
       for (let i = 0; i < MAX_STABILITY_SAMPLES; i++) {
         await sleep(stabilityMs);
+        await opts.ready?.();
         if (stopped) return null;
         const next = await fs.stat(abs);
-        if (next.size === prev.size) return next;
+        if (next.size === prev.size && next.mtime === prev.mtime) return next;
         prev = next;
       }
     } catch {
@@ -112,12 +127,15 @@ export async function startWatcher(
   }
 
   async function process(rel: string): Promise<void> {
+    await opts.ready?.();
+    if (stopped) return;
     const abs = await fs.join(root, ...rel.split("/"));
     let lastError: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {
       const stat = await waitStable(abs);
       if (!stat || stopped) return;
       try {
+        inFlight.set(rel, false);
         await handlers.onSource(fromLibraryPath(fs, root, rel, stat));
         return;
       } catch (err) {
@@ -125,6 +143,19 @@ export async function startWatcher(
       }
     }
     handlers.onError(rel, lastError);
+  }
+
+  async function processChanges(rel: string) {
+    try {
+      do {
+        inFlight.set(rel, false);
+        await process(rel);
+      } while (!stopped && inFlight.get(rel));
+    } catch (err) {
+      handlers.onError(rel, err);
+    } finally {
+      inFlight.delete(rel);
+    }
   }
 
   const unwatch = await fs.watch(root, (event) => {
@@ -135,9 +166,8 @@ export async function startWatcher(
       if (event.kind === "remove") {
         handlers.onRemove(rel);
       } else if (event.kind === "create" || event.kind === "modify") {
-        if (inFlight.has(rel)) continue;
-        inFlight.add(rel);
-        void process(rel).finally(() => inFlight.delete(rel));
+        if (inFlight.has(rel)) inFlight.set(rel, true);
+        else void processChanges(rel);
       }
     }
   });

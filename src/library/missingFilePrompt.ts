@@ -42,28 +42,26 @@ export function promptForMissingFile(
     ? tr.notInLibraryBody(summary.sourceName)
     : tr.missingFileBody(summary.sourceName);
   const buttons = desktop
-    ? `<button id="missingFileCancelBtn" class="btn-secondary">${escapeHtml(tr.cancel)}</button>
-          <button id="missingFileRescanBtn" class="btn-primary">${escapeHtml(tr.rescan)}</button>`
-    : `<button id="missingFileCancelBtn" class="btn-secondary">${escapeHtml(tr.cancel)}</button>
-          <button id="missingFileFolderBtn" class="btn-secondary">${escapeHtml(tr.reimportFolder)}</button>
-          <button id="missingFileFileBtn" class="btn-primary">${escapeHtml(tr.importThisFile)}</button>`;
+    ? `<button id="missingFileRescanBtn" class="primary">${escapeHtml(tr.rescan)}</button>`
+    : `<button id="missingFileFolderBtn" class="primary">${escapeHtml(tr.reimportFolder)}</button>
+       <button id="missingFileFileBtn" class="outline">${escapeHtml(tr.importThisFile)}</button>`;
 
   return new Promise((resolve) => {
     modalContainer.hidden = false;
-    modalContainer.innerHTML = `
-      <div class="modal-backdrop" id="missingFileBackdrop"></div>
-      <div class="modal-dialog">
-        <div class="modal-header">
-          <h3>${escapeHtml(title)}</h3>
-          <button class="modal-close" id="missingFileCloseBtn">✕</button>
-        </div>
-        <p class="modal-subtitle">${escapeHtml(body)}</p>
-        <p class="modal-subtitle search-unloaded-note" id="missingFileMessage"></p>
-        <div class="modal-footer">
-          ${buttons}
-        </div>
-      </div>
-    `;
+    const dialog = document.createElement("dialog");
+    dialog.className = "rm recording-dialog";
+    dialog.setAttribute("aria-labelledby", "missingFileTitle");
+    dialog.setAttribute("aria-describedby", "missingFileBody");
+    dialog.innerHTML = `
+      <h2 id="missingFileTitle">${escapeHtml(title)}</h2>
+      <p id="missingFileBody">${escapeHtml(body)}</p>
+      <p role="status" id="missingFileMessage"></p>
+      <div class="rm-row">
+        ${buttons}
+        <button id="missingFileCancelBtn" class="push">${escapeHtml(tr.cancel)}</button>
+      </div>`;
+    modalContainer.replaceChildren(dialog);
+    dialog.showModal();
     const messageEl = modalContainer.querySelector(
       "#missingFileMessage",
     ) as HTMLElement;
@@ -83,6 +81,7 @@ export function promptForMissingFile(
 
     function close(loaded: boolean): void {
       unsubscribe();
+      dialog.close();
       modalContainer.hidden = true;
       modalContainer.innerHTML = "";
       resolve(loaded);
@@ -90,8 +89,18 @@ export function promptForMissingFile(
 
     const on = (id: string, handler: () => void) =>
       modalContainer.querySelector(id)?.addEventListener("click", handler);
-    on("#missingFileBackdrop", () => close(false));
-    on("#missingFileCloseBtn", () => close(false));
+    dialog.oncancel = () => close(false);
+    dialog.onclick = (ev) => {
+      if (ev.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      if (
+        ev.clientX < r.left ||
+        ev.clientX > r.right ||
+        ev.clientY < r.top ||
+        ev.clientY > r.bottom
+      )
+        close(false);
+    };
     on("#missingFileCancelBtn", () => close(false));
     on("#missingFileRescanBtn", () => {
       awaitingImport = true;

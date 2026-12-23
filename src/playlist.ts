@@ -111,7 +111,7 @@ function matchesEntryCriteria(
 export function computeEdgeGuardClips(
   replay: Replay,
   gameId: string,
-  label: string,
+  label: string | ((event: EdgeGuardEvent) => string),
   criteria: EdgeGuardSearchCriteria,
 ): PlaylistClip[] {
   const events = computeEdgeGuardEvents(replay);
@@ -139,7 +139,7 @@ export function computeEdgeGuardClips(
             lastFrameIndex,
             event.frameIndex + POST_ROLL_FRAMES,
           ),
-          label,
+          label: typeof label === "string" ? label : label(event),
         });
       }
       openFrameIndex = null;

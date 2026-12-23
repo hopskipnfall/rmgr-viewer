@@ -432,7 +432,9 @@ describe("v4 countdown & pause regression safety", () => {
       ),
     );
 
-    // Full GameSummary must be deeply identical
+    // Compare identical recorded settings. The older fixture has no rules,
+    // while the modern writer fills its absent flags with explicit zeroes.
+    // Check that conversion separately from countdown/pause invariance.
     const recordedAt = new Date(baseReplay.header.recordedAtEpochMillis);
     const baseSummary = summarizeReplay({
       replay: baseReplay,
@@ -444,7 +446,15 @@ describe("v4 countdown & pause regression safety", () => {
       sourceName: demoName,
       recordedAt,
     });
-    expect(v4Summary).toEqual(baseSummary);
+    expect(baseSummary.rules).toBe("Unknown");
+    expect(v4Summary.rules).toBe("U");
+    expect(v4Summary).toEqual({ ...baseSummary, rules: "U" });
+    const withoutCountdown = summarizeReplay({
+      replay: { ...v4Replay, countdownFrames: [], pauses: [] },
+      sourceName: demoName,
+      recordedAt,
+    });
+    expect(v4Summary).toEqual(withoutCountdown);
 
     // Every individual analysis module must produce deeply identical output
     const ports = baseSummary.ports.map((p) => p.port);

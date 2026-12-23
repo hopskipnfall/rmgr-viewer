@@ -1,3 +1,4 @@
+import { replayFormat } from "../data/matchFormat";
 import {
   getSeatedPorts,
   getRemixSettingValueName,
@@ -59,7 +60,6 @@ import {
   remixSettingFieldLabel,
   REMIX_GAMEPLAY_SETTING_FIELD_ORDER,
   REMIX_STAGE_SETTING_FIELD_ORDER,
-  isJapaneseVersionGameplaySettings,
 } from "../remixSettingsLabels.js";
 import {
   DREAM_LAND_STAGE_ID,
@@ -79,6 +79,7 @@ import {
   computeNeutralHitsStats,
   type NeutralHitEvent,
 } from "../neutralHits.js";
+import { formatNeutralMove, type NeutralMoveId } from "../neutralMoves.js";
 import {
   computeEdgeGuardEvents,
   computeEdgeGuardStats,
@@ -310,6 +311,7 @@ export class MatchViewController {
   private neutralShowWin = false;
   private neutralShowLoss = true;
   private neutralShowComments = true;
+  private neutralMoveFilter: NeutralMoveId | null = null;
   private matchNotes: MatchNote[] = [];
   private pendingAnchoredNoteFrameIndex: number | null = null;
   private pendingFreeformNoteFrameIndex: number | null = null;
@@ -394,7 +396,7 @@ export class MatchViewController {
   private replayInfoRegionLabel: HTMLSpanElement;
   private replayInfoRegion: HTMLSpanElement;
   /** Set by renderReplayInfo(), null when the row is hidden (schema <3) - lets a language switch re-translate the region VALUE (not just its label) without re-deriving it. */
-  private replayInfoRegionIsJapanese: boolean | null = null;
+
   private replayInfoRemixSettingsDetails: HTMLDetailsElement;
   private replayInfoRemixSettingsHeading: HTMLElement;
   private replayInfoGameplaySettingsSubheading: HTMLElement;
@@ -1885,6 +1887,8 @@ export class MatchViewController {
     }
     if (this.neutralSidebar) {
       this.neutralSidebar.hidden = !hasNeutralHits || this.leftSidebarCollapsed;
+      if (!this.neutralSidebar.hidden && this.playback)
+        this.updateNeutralHitsHighlight(this.playback.currentIndex);
     }
     if (this.expandLeftSidebarBtn) {
       this.expandLeftSidebarBtn.hidden =
@@ -1892,6 +1896,11 @@ export class MatchViewController {
     }
     if (this.sidebar) {
       this.sidebar.hidden = this.rightSidebarCollapsed;
+      if (!this.sidebar.hidden && this.playback) {
+        for (const panel of this.panels)
+          this.renderPanelPad(panel, this.lastFrame);
+        this.updateDILiveMonitor(this.playback.currentIndex);
+      }
     }
     if (this.expandRightSidebarBtn) {
       this.expandRightSidebarBtn.hidden = !this.rightSidebarCollapsed;
@@ -1955,6 +1964,7 @@ export class MatchViewController {
   }
 
   private handleKeyDown(e: KeyboardEvent): void {
+    if (e.defaultPrevented || e.target instanceof HTMLSelectElement) return;
     if (
       e.target instanceof HTMLTextAreaElement ||
       (e.target instanceof HTMLInputElement && e.target.type !== "range")
@@ -2242,11 +2252,6 @@ export class MatchViewController {
         tr.replayInfoStageSettingsSubheading;
     if (this.replayInfoRegionLabel)
       this.replayInfoRegionLabel.textContent = tr.replayInfoRegionLabel;
-    if (this.replayInfoRegion && this.replayInfoRegionIsJapanese !== null) {
-      this.replayInfoRegion.textContent = this.replayInfoRegionIsJapanese
-        ? tr.replayInfoRegionJapanese
-        : tr.replayInfoRegionStandard;
-    }
     if (this.videoUrlInput)
       this.videoUrlInput.placeholder = tr.youtubeVideoUrlPlaceholder;
     if (this.videoLinkSaveBtn)
@@ -2634,9 +2639,10 @@ export class MatchViewController {
         !this.stageRenderer.isQuickAttackOverlayActive();
     }
 
-    for (const panel of this.panels) {
-      this.renderPanelPad(panel, frame);
-    }
+    if (!this.rightSidebarCollapsed)
+      for (const panel of this.panels) {
+        this.renderPanelPad(panel, frame);
+      }
   }
 
   private eventLabel(
@@ -2652,41 +2658,22 @@ export class MatchViewController {
       replay.matchStart.playerNames[port] || PORT_LABELS[port];
 
     if (ev.kind === "neutral-hit") {
-      let reasonLabel: string;
-      switch (ev.reason) {
-        case "landing-lag":
-          reasonLabel = tr.neutralReasonLandingLag;
-          break;
-        case "whiff-punish":
-          reasonLabel = tr.neutralReasonWhiffPunish;
-          break;
-        case "jump-punish":
-          reasonLabel = tr.neutralReasonJumpPunish;
-          break;
-        case "standing-hit":
-          reasonLabel =
-            ev.hitType === "grab"
-              ? tr.neutralReasonStandingGrab
-              : tr.neutralReasonStandingHit;
-          break;
-        default:
-          reasonLabel =
-            ev.hitType === "grab" ? tr.neutralHitGrab : tr.neutralHitAttack;
-          break;
-      }
+      const reasonLabel = this.formatNeutralReasonText(ev, replay);
+      const moveLabel = this.formatNeutralAttackerMove(ev, replay);
+      const detail = moveLabel ? `${moveLabel} · ${reasonLabel}` : reasonLabel;
 
       if (perspective !== null) {
         const isOpening = ev.attackerPort === perspective;
         const prefix = isOpening ? tr.logOpeningPrefix : tr.logPunishPrefix;
         return {
-          text: `${ev.frame} — ${prefix}: ${reasonLabel}`,
+          text: `${ev.frame} — ${prefix}: ${detail}`,
           kind: isOpening ? "success" : "failure",
         };
       }
 
       const attackerName = name(ev.attackerPort);
       return {
-        text: `${ev.frame} — ${attackerName} ${tr.logOpeningPrefix}: ${reasonLabel}`,
+        text: `${ev.frame} — ${attackerName} ${tr.logOpeningPrefix}: ${detail}`,
         kind: "neutral-hit",
       };
     }
@@ -3172,15 +3159,15 @@ export class MatchViewController {
     const EXIT_FADE_FRAMES = 60; // 1 second fade out before disappearing
     const MAX_VISIBLE_LOGS = 10; // Up to 10 entries shown instead of 3
 
-    let activeIdx = -1;
-    for (let i = 0; i < this.currentLogEvents.length; i++) {
-      const ev = this.currentLogEvents[i];
-      if (ev && ev.frameIndex <= currentFrameIndex) {
-        activeIdx = i;
-      } else {
-        break;
-      }
+    let lo = 0,
+      hi = this.currentLogEvents.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (this.currentLogEvents[mid]!.frameIndex <= currentFrameIndex)
+        lo = mid + 1;
+      else hi = mid;
     }
+    const activeIdx = lo - 1;
 
     if (
       !this.hudOverlayEnabled ||
@@ -3199,7 +3186,11 @@ export class MatchViewController {
       ageFrames: number;
     }> = [];
 
-    for (let i = 0; i <= activeIdx; i++) {
+    for (
+      let i = Math.max(0, activeIdx - MAX_VISIBLE_LOGS + 1);
+      i <= activeIdx;
+      i++
+    ) {
       const ev = this.currentLogEvents[i];
       if (!ev) continue;
       const ageFrames = currentFrameIndex - ev.frameIndex;
@@ -3218,11 +3209,9 @@ export class MatchViewController {
     }
 
     this.stageOverlay.hidden = false;
-    this.stageOverlayList.innerHTML = "";
-
-    const visibleEvents = activeEvents.slice(-MAX_VISIBLE_LOGS);
-
-    for (const item of visibleEvents) {
+    while (this.stageOverlayList.childElementCount > activeEvents.length)
+      this.stageOverlayList.lastElementChild!.remove();
+    for (const [i, item] of activeEvents.entries()) {
       const { ev, isLatest, ageFrames } = item;
       const { text, kind } = this.eventLabel(
         ev,
@@ -3246,12 +3235,15 @@ export class MatchViewController {
       // only fading out smoothly during the final EXIT_FADE_FRAMES before disappearing.
       const finalOpacity = exitFadeRatio;
 
-      const entry = document.createElement("div");
-      entry.className = `overlay-entry kind-${kind}${isLatest ? " is-current" : ""}${isIncoming ? " is-incoming" : ""}`;
+      const entry =
+        (this.stageOverlayList.children[i] as HTMLElement | undefined) ??
+        document.createElement("div");
+      const className = `overlay-entry kind-${kind}${isLatest ? " is-current" : ""}${isIncoming ? " is-incoming" : ""}`;
+      if (entry.className !== className) entry.className = className;
       entry.style.setProperty("--highlight-ratio", highlightRatio.toFixed(3));
       entry.style.opacity = finalOpacity.toFixed(3);
-      entry.textContent = text;
-      this.stageOverlayList.appendChild(entry);
+      if (entry.textContent !== text) entry.textContent = text;
+      if (!entry.parentElement) this.stageOverlayList.appendChild(entry);
     }
   }
 
@@ -4227,30 +4219,131 @@ export class MatchViewController {
       : tr.openInVodAnnotatorTitle;
   }
 
+  private formatNeutralAttackerMove(
+    e: NeutralHitEvent,
+    replay: Replay | null,
+  ): string | null {
+    if (!e.attackerMove) return null;
+    const charId = replay?.matchSettings?.characterId[e.attackerPort];
+    return formatNeutralMove(e.attackerMove, {
+      characterId: charId,
+      projectileKind: e.attackerProjectileKind,
+      goodName: replay?.header?.goodName,
+    });
+  }
+
+  private formatNeutralReasonText(
+    e: NeutralHitEvent,
+    replay: Replay | null,
+  ): string {
+    const tr = t();
+    let base: string;
+    switch (e.reason) {
+      case "missed-z-cancel":
+        base = tr.neutralReasonMissedZCancel;
+        break;
+      case "shield-pressure":
+        base = tr.neutralReasonShieldPressure;
+        break;
+      case "shield-punish":
+        base = tr.neutralReasonShieldPunish;
+        break;
+      case "roll-punish":
+        base = tr.neutralReasonRollPunish;
+        break;
+      case "landing-lag":
+        base = tr.neutralReasonLandingLag;
+        break;
+      case "ledge-punish":
+        base = tr.neutralReasonLedgePunish;
+        break;
+      case "tech-chase":
+        base = tr.neutralReasonTechChase;
+        break;
+      case "whiff-punish":
+        base = tr.neutralReasonWhiffPunish;
+        break;
+      case "stuffed-startup":
+        base = tr.neutralReasonStuffedStartup;
+        break;
+      case "unsafe-hit":
+        base = tr.neutralReasonUnsafeHit;
+        break;
+      case "jump-punish":
+        base = tr.neutralReasonJumpPunish;
+        break;
+      case "air-hit":
+        base = tr.neutralReasonAirHit;
+        break;
+      case "standing-hit":
+        base =
+          e.hitType === "grab"
+            ? tr.neutralReasonStandingGrab
+            : tr.neutralReasonStandingHit;
+        break;
+      case "trade":
+        base = tr.neutralReasonTrade;
+        break;
+      case "reversal":
+        base = tr.neutralReasonReversal;
+        break;
+      default:
+        base = tr.neutralReasonUnknown;
+        break;
+    }
+
+    if (e.victimMove) {
+      const victimCharId = replay?.matchSettings?.characterId[e.victimPort];
+      const victimMoveLabel = formatNeutralMove(e.victimMove, {
+        characterId: victimCharId,
+        goodName: replay?.header?.goodName,
+      });
+      return `${base} (${victimMoveLabel})`;
+    }
+    return base;
+  }
+
+  private neutralReasonBadgeClass(reason: NeutralHitEvent["reason"]): string {
+    switch (reason) {
+      case "missed-z-cancel":
+        return "neutral-badge-missed-zc";
+      case "shield-pressure":
+        return "neutral-badge-shield";
+      case "shield-punish":
+        return "neutral-badge-shield-punish";
+      case "roll-punish":
+        return "neutral-badge-roll";
+      case "landing-lag":
+        return "neutral-badge-landing";
+      case "ledge-punish":
+        return "neutral-badge-ledge";
+      case "tech-chase":
+        return "neutral-badge-tech-chase";
+      case "whiff-punish":
+        return "neutral-badge-whiff";
+      case "stuffed-startup":
+        return "neutral-badge-stuffed";
+      case "unsafe-hit":
+        return "neutral-badge-unsafe-hit";
+      case "jump-punish":
+        return "neutral-badge-jump";
+      case "air-hit":
+        return "neutral-badge-air";
+      case "standing-hit":
+        return "neutral-badge-standing";
+      case "trade":
+        return "neutral-badge-trade";
+      case "reversal":
+        return "neutral-badge-reversal";
+      default:
+        return "neutral-badge-unknown";
+    }
+  }
+
   /** Exports every neutral win/loss (from the current perspective) and note, ignoring the panel's filter toggles. */
   private openInVodAnnotator(videoId: string, offsetSeconds: number): void {
     if (this.perspectivePort === null) return;
     const tr = t();
-    const reasonLabel = (e: NeutralHitEvent): string => {
-      switch (e.reason) {
-        case "shield-pressure":
-          return tr.neutralReasonShieldPressure;
-        case "landing-lag":
-          return tr.neutralReasonLandingLag;
-        case "whiff-punish":
-          return tr.neutralReasonWhiffPunish;
-        case "jump-punish":
-          return tr.neutralReasonJumpPunish;
-        case "standing-hit":
-          return e.hitType === "grab"
-            ? tr.neutralReasonStandingGrab
-            : tr.neutralReasonStandingHit;
-        case "reversal":
-          return tr.neutralReasonReversal;
-        default:
-          return tr.neutralReasonUnknown;
-      }
-    };
     const memos = buildVodMemos({
       videoId,
       offsetSeconds,
@@ -4259,10 +4352,14 @@ export class MatchViewController {
       events: this.neutralHitEvents,
       notes: this.matchNotes,
       describeEvent: (e) => {
+        const move = this.formatNeutralAttackerMove(e, this.currentReplay);
+        const reason = this.formatNeutralReasonText(e, this.currentReplay);
+        const core = move ? `${move} — ${reason}` : reason;
+        const prefix = e.isReversal ? `${tr.neutralReasonReversal}: ` : "";
         const hits = e.preSituationHits ?? e.totalHitsLanded;
         return hits
-          ? `${reasonLabel(e)} (${tr.neutralHitsBadge(hits)})`
-          : reasonLabel(e);
+          ? `${prefix}${core} (${tr.neutralHitsBadge(hits)})`
+          : `${prefix}${core}`;
       },
     });
     window.open(buildVodAnnotatorUrl(videoId, memos), "_blank", "noopener");
@@ -4325,49 +4422,51 @@ export class MatchViewController {
       const chipsWrap = document.createElement("div");
       chipsWrap.className = "neutral-chips-wrap";
 
+      const attackerMoveLabel = this.formatNeutralAttackerMove(e, replay);
+      if (attackerMoveLabel) {
+        const moveBadge = document.createElement("span");
+        moveBadge.className = "neutral-badge-move";
+        moveBadge.dataset.chip = "move";
+        moveBadge.dataset.startFrame = String(e.frameIndex);
+        moveBadge.dataset.endFrame = String(
+          e.openingEndFrameIndex ?? e.frameIndex + 30,
+        );
+        moveBadge.textContent = attackerMoveLabel;
+        chipsWrap.appendChild(moveBadge);
+      }
+
+      if (e.isReversal) {
+        const revBadge = document.createElement("span");
+        revBadge.className = "neutral-badge-reversal";
+        revBadge.dataset.chip = "is-reversal";
+        revBadge.dataset.startFrame = String(e.frameIndex);
+        revBadge.dataset.endFrame = String(
+          e.openingEndFrameIndex ?? e.frameIndex + 30,
+        );
+        revBadge.textContent = tr.neutralReasonReversal;
+        chipsWrap.appendChild(revBadge);
+      }
+
       const badgeEl = document.createElement("span");
       badgeEl.dataset.chip = "reason";
       badgeEl.dataset.startFrame = String(e.frameIndex);
       badgeEl.dataset.endFrame = String(
         e.openingEndFrameIndex ?? e.frameIndex + 30,
       );
-      switch (e.reason) {
-        case "shield-pressure":
-          badgeEl.className = "neutral-badge-shield";
-          badgeEl.textContent = tr.neutralReasonShieldPressure;
-          break;
-        case "landing-lag":
-          badgeEl.className = "neutral-badge-landing";
-          badgeEl.textContent = tr.neutralReasonLandingLag;
-          break;
-        case "whiff-punish":
-          badgeEl.className = "neutral-badge-whiff";
-          badgeEl.textContent = tr.neutralReasonWhiffPunish;
-          break;
-        case "jump-punish":
-          badgeEl.className = "neutral-badge-jump";
-          badgeEl.textContent = tr.neutralReasonJumpPunish;
-          break;
-        case "standing-hit":
-          badgeEl.className = "neutral-badge-standing";
-          badgeEl.textContent =
-            e.hitType === "grab"
-              ? tr.neutralReasonStandingGrab
-              : tr.neutralReasonStandingHit;
-          break;
-        case "reversal":
-          badgeEl.className = "neutral-badge-reversal";
-          badgeEl.textContent = tr.neutralReasonReversal;
-          break;
-        default:
-          badgeEl.className = "neutral-badge-unknown";
-          badgeEl.textContent = tr.neutralReasonUnknown;
-          break;
-      }
+      badgeEl.className = this.neutralReasonBadgeClass(e.reason);
+      badgeEl.textContent = this.formatNeutralReasonText(e, replay);
       if (e.reasonDetail) {
         badgeEl.title = e.reasonDetail;
       }
       chipsWrap.appendChild(badgeEl);
+
+      if (e.victimCornered) {
+        const cornerBadge = document.createElement("span");
+        cornerBadge.className = "neutral-badge-corner";
+        cornerBadge.dataset.chip = "corner";
+        cornerBadge.textContent = tr.neutralCornerBadge;
+        chipsWrap.appendChild(cornerBadge);
+      }
 
       // Hits are split into "before any situation conversion" (the original opening) and "during
       // one" (edge-guard/ledge-trap), per the user (2026-09-11): a single combined "3 hits" badge
@@ -4597,6 +4696,78 @@ export class MatchViewController {
         if (isLoss && !this.neutralShowLoss) return false;
         return true;
       });
+    }
+
+    // Move breakdown filter bar: lets the player isolate every opening landed by
+    // a single move (e.g. "Bair ×4") to review one habit/threat at a time.
+    const moveCounts = new Map<
+      NeutralMoveId,
+      { count: number; labels: Set<string> }
+    >();
+    for (const e of eventsToRender) {
+      if (!e.attackerMove) continue;
+      const label =
+        this.formatNeutralAttackerMove(e, replay) ??
+        formatNeutralMove(e.attackerMove);
+      const entry = moveCounts.get(e.attackerMove);
+      if (entry) {
+        entry.count++;
+        entry.labels.add(label);
+      } else {
+        moveCounts.set(e.attackerMove, { count: 1, labels: new Set([label]) });
+      }
+    }
+
+    if (
+      this.neutralMoveFilter !== null &&
+      (moveCounts.size < 2 || !moveCounts.has(this.neutralMoveFilter))
+    ) {
+      this.neutralMoveFilter = null;
+    }
+
+    if (moveCounts.size >= 2) {
+      const moveBar = document.createElement("div");
+      moveBar.className = "neutral-move-filters";
+
+      const makeMoveChip = (
+        move: NeutralMoveId | null,
+        label: string,
+      ): HTMLButtonElement => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        const active = this.neutralMoveFilter === move;
+        btn.className = `neutral-move-chip${active ? " active" : ""}`;
+        btn.textContent = label;
+        btn.setAttribute("aria-pressed", String(active));
+        btn.addEventListener("click", () => {
+          this.neutralMoveFilter =
+            this.neutralMoveFilter === move ? null : move;
+          this.renderNeutralHitsPanel(replay);
+        });
+        return btn;
+      };
+
+      moveBar.appendChild(
+        makeMoveChip(null, tr.neutralMoveFilterAll(eventsToRender.length)),
+      );
+      const sortedMoves = [...moveCounts.entries()].sort(
+        (a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]),
+      );
+      for (const [move, info] of sortedMoves) {
+        const chipLabel =
+          info.labels.size === 1
+            ? [...info.labels][0]!
+            : formatNeutralMove(move);
+        moveBar.appendChild(makeMoveChip(move, `${chipLabel} ×${info.count}`));
+      }
+      this.neutralHitsList.appendChild(moveBar);
+    }
+
+    if (this.neutralMoveFilter !== null) {
+      const targetMove = this.neutralMoveFilter;
+      eventsToRender = eventsToRender.filter(
+        (e) => e.attackerMove === targetMove,
+      );
     }
 
     type NeutralRenderItem =
@@ -5823,7 +5994,7 @@ export class MatchViewController {
       return;
     }
 
-    badge.hidden = true;
+    if (!badge.hidden) badge.hidden = true;
   }
 
   private onFrameChange(
@@ -5841,18 +6012,23 @@ export class MatchViewController {
       this.checkPlaylistClipBoundary(index);
     }
     this.scrubberBar.setValue(index);
-    this.playPauseBtn.textContent = isPlaying ? "⏸" : "▶";
+    if (this.playPauseBtn.getAttribute("aria-pressed") !== String(isPlaying)) {
+      this.playPauseBtn.setAttribute("aria-label", "Play / pause");
+      this.playPauseBtn.setAttribute("aria-pressed", String(isPlaying));
+      this.playPauseBtn.textContent = isPlaying ? "⏸" : "▶";
+    }
 
     this.frameLabel.textContent = this.currentReplay
       ? formatPlaybackFrameLabel(this.currentReplay, index)
       : "Frame 0 / 0 (0:00.00)";
     this.updatePlaybackStatusBadge(index, isPlaying);
     this.updateEventLogHighlight(index);
-    this.updateDILiveMonitor(index);
-    this.updateNeutralHitsHighlight(index);
+    if (!this.rightSidebarCollapsed) this.updateDILiveMonitor(index);
+    if (!this.neutralSidebar?.hidden) this.updateNeutralHitsHighlight(index);
     if (reason !== "fast-forward") {
       this.youtubeSync.onReplayFrameChange(index, isPlaying, reason);
     }
+    if (reason === "tick" && isPlaying) this.onReviewTick?.(index);
   }
 
   /**
@@ -5950,6 +6126,24 @@ export class MatchViewController {
     }
   }
 
+  public get transport() {
+    return this.playback;
+  }
+  public get activeReplay() {
+    return this.currentReplay;
+  }
+  public get activeGameId() {
+    return this.currentReplayId;
+  }
+  public onReviewTick?: (index: number) => void;
+  public onPlaylistChange?: () => void;
+  public toggleInspector() {
+    this.setRightSidebarCollapsed(!this.rightSidebarCollapsed);
+  }
+  public toggleNeutral() {
+    this.setLeftSidebarCollapsed(!this.leftSidebarCollapsed);
+  }
+
   public loadMatch(
     loaded: LoadedReplay,
     initialPerspectivePort: PortIndex | null = null,
@@ -5969,6 +6163,7 @@ export class MatchViewController {
     const angelEvents = computeAngelInvincibilityEvents(replay);
     const neutralEvents = computeNeutralHitEvents(replay);
     this.neutralHitEvents = neutralEvents;
+    this.neutralMoveFilter = null;
     this.matchNotes = loadMatchNotes(this.currentReplayId ?? "");
     this.pendingAnchoredNoteFrameIndex = null;
     this.pendingFreeformNoteFrameIndex = null;
@@ -6172,21 +6367,9 @@ export class MatchViewController {
       }
     }
     if (this.replayInfoRegionRow) {
-      const gameplaySettingsForRegion = matchSettings?.gameplaySettings;
-      this.replayInfoRegionIsJapanese = gameplaySettingsForRegion
-        ? isJapaneseVersionGameplaySettings(
-            gameplaySettingsForRegion,
-            matchSettings?.stageSettings,
-            matchSettings?.stageId,
-          )
-        : null;
-      this.replayInfoRegionRow.hidden =
-        this.replayInfoRegionIsJapanese === null;
-      if (this.replayInfoRegionIsJapanese !== null && this.replayInfoRegion) {
-        this.replayInfoRegion.textContent = this.replayInfoRegionIsJapanese
-          ? tr.replayInfoRegionJapanese
-          : tr.replayInfoRegionStandard;
-      }
+      this.replayInfoRegionRow.hidden = !loaded;
+      if (loaded && this.replayInfoRegion)
+        this.replayInfoRegion.textContent = replayFormat(loaded.replay);
     }
     if (this.replayInfoRemixSettingsDetails) {
       const gameplaySettings = matchSettings?.gameplaySettings;
@@ -6286,6 +6469,7 @@ export class MatchViewController {
     this.playlistPrevBtn.disabled = this.playlistIndex === 0;
     this.playlistNextBtn.disabled =
       this.playlistIndex === this.playlistClips!.length - 1;
+    this.onPlaylistChange?.();
     this.playback?.seek(clip.startFrameIndex);
     this.playback?.play();
   }

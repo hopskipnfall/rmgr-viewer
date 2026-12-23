@@ -16,7 +16,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"**/.claude/worktrees/**\"",
     "generate:demo-summaries": "tsx scripts/generateDemoSummaries.ts",
     "generate:character-svgs": "tsx scripts/generateCharacterSvgs.ts",
     "inspect:replay": "tsx scripts/inspectReplay.ts",

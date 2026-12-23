@@ -1,0 +1,322 @@
+/* Keep the game title and controls stable as a review changes game or moment. */
+#watchBar.rm {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  padding: 10px 18px 0;
+  gap: 14px;
+}
+.watch-context,
+.watch-games,
+.watch-tools {
+  display: flex;
+  align-items: center;
+}
+.watch-context {
+  min-width: 0;
+  gap: 16px;
+}
+.watch-title {
+  min-width: 0;
+}
+.watch-title b,
+.watch-title small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.watch-title b {
+  font-size: 16px;
+  font-weight: 650;
+}
+.watch-title small {
+  font-size: 12px;
+}
+.watch-games {
+  font: 600 12px var(--rm-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  border-radius: 7px;
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  background: var(--panel);
+}
+#watchBar .watch-games button {
+  line-height: 1;
+  font-size: 20px;
+  padding: 6px 10px;
+}
+.watch-tools {
+  gap: 5px;
+}
+#watchBar .watch-tools button {
+  white-space: nowrap;
+  font-size: 13px;
+}
+#watchBar .watch-tools button[aria-expanded="true"],
+#reviewList button[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  color: var(--accent);
+}
+#watchBar button:disabled,
+#reviewList button:disabled {
+  opacity: 0.38;
+  cursor: default;
+  background: transparent;
+  color: inherit;
+}
+#matchView #sessionNavWidget {
+  display: none;
+}
+#matchView #reviewList {
+  width: clamp(285px, 23vw, 350px);
+  flex-shrink: 0;
+  border-radius: 10px;
+  padding: 0;
+  overflow: auto;
+}
+#reviewList .rm-controls {
+  gap: 8px;
+  padding: 13px;
+  border-bottom: 1px solid var(--panel-border);
+}
+#reviewList .rm-controls :is(button, select) {
+  font-size: 13px;
+  border-radius: 6px;
+  padding: 7px 8px;
+}
+#reviewList .rm-controls select {
+  width: 100%;
+  background: var(--bg);
+}
+#reviewList #question {
+  font-weight: 650;
+}
+#reviewList label {
+  margin: 0;
+}
+#reviewList .rm-controls .link {
+  padding: 0;
+  justify-self: start;
+}
+.moment-nav,
+#momentActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-content: space-between;
+}
+#reviewList #momentActions button {
+  font-size: 12px;
+  flex-grow: 1;
+  padding: 6px 3px;
+  border-color: var(--panel-border);
+}
+#momentCount {
+  font-size: 12px;
+  font-family: var(--rm-mono, monospace);
+  color: var(--text-dim);
+}
+#reviewPractice:empty {
+  display: none;
+}
+#reviewPractice {
+  display: grid;
+  gap: 6px;
+}
+#reviewList .rm-events {
+  overflow: auto;
+  min-height: 90px;
+  padding: 6px;
+  scrollbar-width: thin;
+}
+#reviewList .rm-events p {
+  padding: 0 9px;
+}
+#reviewList .rm-group {
+  color: var(--text);
+  padding: 8px 12px;
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: 5px;
+  margin: 6px 0;
+}
+#reviewList .rm-group small {
+  margin-bottom: 2px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+#reviewList .event {
+  border-radius: 5px;
+  text-transform: none;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  padding: 10px;
+}
+#reviewList .event time {
+  flex-shrink: 0;
+  font: 500 12px var(--rm-mono, monospace);
+  color: var(--text-dim);
+}
+#reviewList .event.active {
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
+  background: var(--accent-subtle);
+}
+#reviewList .event.active time {
+  color: var(--accent);
+}
+#reviewList .event span::first-letter {
+  text-transform: uppercase;
+}
+#reviewList .event.active::after {
+  margin-left: auto;
+  content: "";
+  border-left: 7px solid var(--accent);
+  border-block: 5px solid transparent;
+}
+/* Use geometric transport marks so controls work even without emoji fonts. */
+#matchFooter {
+  --control-size: 34px;
+  gap: 8px;
+  padding: 10px 14px;
+  font-family: var(--rm-font, system-ui, sans-serif);
+}
+#matchFooter :is(#playPause, #stepForward, #stepBack, #addNoteBtn),
+#matchView :is(#stageExpandBtn, #playlistPrevBtn, #playlistNextBtn) {
+  display: grid;
+  place-items: center;
+  width: var(--control-size, 32px);
+  height: var(--control-size, 32px);
+  padding: 0;
+  font-size: 0;
+}
+#matchFooter :is(#stepBack, #stepForward, #playPause, #addNoteBtn)::before,
+#matchView :is(#playlistPrevBtn, #playlistNextBtn, #stageExpandBtn)::before {
+  content: "";
+  display: block;
+  width: 13px;
+  height: 14px;
+  background: currentColor;
+  clip-path: polygon(
+    0 0,
+    75% 50%,
+    0 100%,
+    0 0,
+    84% 0,
+    84% 100%,
+    100% 100%,
+    100% 0
+  );
+}
+#stepBack::before,
+#playlistPrevBtn::before {
+  transform: scaleX(-1);
+}
+#matchFooter #playPause {
+  background: var(--accent);
+  color: var(--btn-primary-text, #fff);
+}
+#matchFooter #playPause::before {
+  clip-path: polygon(10% 0, 100% 50%, 10% 100%);
+}
+#matchFooter #playPause[aria-pressed="true"]::before {
+  clip-path: polygon(
+    8% 0,
+    38% 0,
+    38% 100%,
+    8% 100%,
+    8% 0,
+    62% 0,
+    62% 100%,
+    92% 100%,
+    92% 0
+  );
+}
+#matchFooter #addNoteBtn span {
+  display: none;
+}
+#matchFooter #addNoteBtn::before {
+  clip-path: polygon(0 0, 100% 0, 100% 76%, 45% 76%, 16% 100%, 16% 76%, 0 76%);
+}
+#matchFooter #speedToggleBtn {
+  height: var(--control-size);
+  font-size: 13px;
+}
+#matchFooter #frameLabel {
+  font-family: var(--rm-mono, monospace);
+  min-width: 0;
+  width: 28ch;
+  text-align: right;
+  color: var(--text);
+}
+#matchFooter #scrubberContainer {
+  padding-inline: 8px;
+}
+#matchView #stageExpandBtn::before {
+  clip-path: polygon(
+    0 0,
+    38% 0,
+    38% 14%,
+    14% 14%,
+    14% 86%,
+    38% 86%,
+    38% 100%,
+    0 100%,
+    0 0,
+    62% 0,
+    62% 14%,
+    86% 14%,
+    86% 86%,
+    62% 86%,
+    62% 100%,
+    100% 100%,
+    100% 0
+  );
+}
+#matchView #stageBgBtn {
+  font-size: 0;
+}
+#stageBgBtn::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  border-radius: 100%;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+#matchView :is(#sidebar, #neutralSidebar) {
+  font-family: var(--rm-font, system-ui, sans-serif);
+}
+@media (max-width: 1080px) {
+  #watchBar.rm {
+    padding-inline: 12px;
+  }
+  #watchBar .watch-tools button {
+    padding-inline: 9px;
+  }
+  .watch-context {
+    gap: 10px;
+  }
+  #matchFooter {
+    gap: 5px;
+  }
+}
+@media (max-width: 860px) {
+  #watchBar.rm {
+    flex-wrap: wrap;
+  }
+  #matchView #reviewList {
+    width: auto;
+    min-height: 0;
+    max-height: none;
+  }
+  #matchFooter {
+    flex-wrap: wrap;
+  }
+}

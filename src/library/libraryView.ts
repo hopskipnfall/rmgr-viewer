@@ -310,6 +310,7 @@ export class LibraryViewController {
   }
 
   public render(): void {
+    if (this.container.hidden) return;
     const tr = t();
     // 0. Disclaimer banner
     const disclaimerBanner = this.container.querySelector(

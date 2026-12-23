@@ -1,0 +1,206 @@
+body {
+  --input-bg: var(--bg);
+  --input-border: var(--panel-border);
+  --dropdown-bg: var(--panel);
+  --dropdown-search-bg: var(--bg);
+  --btn-secondary-bg: var(--rm-tint);
+  --btn-secondary-hover: var(--accent-subtle);
+  --card-bg: var(--panel);
+  --card-header-bg: var(--rm-tint);
+  --card-header-hover: var(--accent-subtle);
+  --table-hover: var(--rm-tint);
+  --kbd-bg: var(--rm-tint);
+  --badge-bg: var(--accent-subtle);
+  --accent-hover: var(--rm-cta-hover);
+}
+
+/* Appearance chooser */
+body > header:has(#appearance[open]) {
+  z-index: 60;
+}
+#appearance summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 9px;
+  gap: 7px;
+  font: 650 12px var(--rm-font);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--text);
+}
+#appearance summary::-webkit-details-marker {
+  display: none;
+}
+#appearance summary:hover,
+#appearance[open] summary {
+  background: var(--rm-tint);
+}
+#appearance summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid var(--text-dim);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+#appearance summary i {
+  display: block;
+  width: 20px;
+  height: 13px;
+  border-radius: 3px;
+  background: linear-gradient(
+    110deg,
+    var(--rm-warm) 34%,
+    var(--accent) 35% 65%,
+    var(--text) 66%
+  );
+}
+.appearance-menu {
+  position: absolute;
+  right: max(3vw, calc((100vw - 1320px) / 2));
+  top: calc(100% + 6px);
+  width: min(324px, 94vw);
+  max-height: calc(100dvh - 130px);
+  overflow: auto;
+  background: var(--panel);
+  border-radius: 12px;
+  border: 1px solid var(--panel-border);
+  padding: 14px;
+  box-shadow: var(--shadow-menu);
+}
+
+.appearance-menu label {
+  position: relative;
+  cursor: pointer;
+  display: block;
+}
+.appearance-menu input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+}
+.appearance-menu label:hover {
+  box-shadow: 0 0 0 1px var(--text-dim);
+  border-radius: 7px;
+}
+.appearance-modes {
+  display: grid;
+  background: var(--bg);
+  grid-template-columns: repeat(3, 1fr);
+  border-radius: 8px;
+
+  padding: 4px;
+  gap: 4px;
+}
+.appearance-modes span {
+  display: block;
+  font-size: 13px;
+  color: var(--text-dim);
+  border-radius: 6px;
+  text-align: center;
+  padding: 6px;
+  font-weight: 600;
+}
+.appearance-modes input:checked + span {
+  background: var(--accent-subtle);
+  color: var(--accent);
+}
+.appearance-menu input:focus-visible + span {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+@media (max-width: 680px) {
+  #appearance summary span {
+    display: none;
+  }
+  #appearance summary {
+    padding: 0 6px;
+  }
+}
+
+@media (max-width: 850px) {
+  #study:not(.session-detail) .session.active:not(:hover) {
+    background: none;
+    color: inherit;
+    box-shadow: none;
+    border-bottom-color: var(--panel-border);
+  }
+}
+/* Span the play and matchup controls, leaving expanded details clear. */
+.rm .gameRow {
+  position: relative;
+  isolation: isolate;
+}
+.gameArt {
+  position: absolute;
+  grid-area: 1 / 1 / 2 / -1;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  display: none;
+  background:
+    radial-gradient(#ffffff0e 1px, transparent 1px) center / 6px 6px,
+    linear-gradient(
+      112deg,
+      #ff386414,
+      #f5378054 49.8%,
+      #866bff55 50%,
+      #446bff18
+    );
+}
+.gameRow:has(> :is(.game, .matchupToggle):is(:hover, :focus-visible))
+  > .gameArt {
+  display: grid;
+  place-items: center;
+}
+.rm .gameRow:has(> .gameArt) > .game:hover {
+  background: transparent;
+  color: var(--text);
+}
+.gameArt .rm-icon {
+  position: absolute;
+  left: 36%;
+  top: 47%;
+  height: 222%;
+  width: 28%;
+  object-fit: contain;
+  opacity: 0.36;
+  transform: translate(-50%, -50%) rotate(7deg);
+  filter: drop-shadow(2px 1px 0 white) drop-shadow(-2px -1px 0 white);
+}
+.gameArt .rm-icon:last-child {
+  left: 64%;
+  transform: translate(-50%, -50%) scaleX(-1) rotate(7deg);
+}
+.gameArt span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: url("/themes/versus-burst.svg") center / auto 160% no-repeat;
+  font: italic 700 25px/1 var(--rm-title);
+  text-transform: uppercase;
+  color: #231735;
+  opacity: 0.55;
+}
+.rm
+  .gameRow:has(> .gameArt):has(
+    > :is(.game, .matchupToggle):is(:hover, :focus-visible)
+  ) {
+  --text-dim: var(--text);
+  text-shadow:
+    0 1px 2px var(--panel),
+    0 0 4px var(--panel);
+}
+html[data-theme="light"] .gameArt {
+  opacity: 0.74;
+}

@@ -96,7 +96,12 @@ export function setProjectNotice(notice: ProjectNotice | null): void {
 
 /** Disables Rescan and Change… while a scan/import is running. */
 export function setScanning(scanning: boolean): void {
-  for (const id of ["rescanBtn", "changeFolderBtn", "libFolderBannerBtn"]) {
+  for (const id of [
+    "rescanBtn",
+    "changeFolderBtn",
+    "libFolderBannerBtn",
+    "libStaleBannerBtn",
+  ]) {
     const btn = el<HTMLButtonElement>(id);
     if (btn) btn.disabled = scanning;
   }

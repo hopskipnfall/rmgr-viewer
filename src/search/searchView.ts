@@ -1,3 +1,6 @@
+import { icon, time, char, esc as escapeHtml } from "../review/shared";
+import { resolvePerspectivePort } from "../data/identity";
+import "./search.css";
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import { t } from "../i18n.js";
 import { characterName } from "../lookups.js";
@@ -30,15 +33,8 @@ function formatDate(date: Date): string {
   return `${month} ${day} ${hours}:${mins}`;
 }
 
-function escapeHtml(str: string): string {
-  const div = document.createElement("div");
-  div.textContent = str;
-  return div.innerHTML;
-}
-
 /**
- * A cross-session clip search. Currently only supports one search type
- * ("edge guards"), with every filter tracked in SearchRouteCriteria (and
+ * A cross-session clip search with every filter tracked in SearchRouteCriteria (and
  * therefore the URL) - changing any of them navigates to a new #/search
  * URL rather than mutating local state, so a search is always exactly
  * what its URL says (shareable, and never "remembers" a filter from a
@@ -97,6 +93,11 @@ export class SearchViewController {
   public setData(summaries: GameSummary[], identity: Identity): void {
     this.summaries = summaries;
     this.identity = identity;
+  }
+
+  public cancelSearch() {
+    this.searchToken++;
+    this.searching = false;
   }
 
   public setCriteria(criteria: SearchRouteCriteria): void {
@@ -160,29 +161,16 @@ export class SearchViewController {
     const minAttacks = this.criteria.minAttacks ?? DEFAULT_MIN_ATTACKS;
 
     this.container.innerHTML = `
-      <div class="search-view">
-        <h2 class="search-title">${escapeHtml(tr.searchTitle)}</h2>
-        <div class="search-filters">
-          <label class="search-filter">
-            <span>${escapeHtml(tr.searchTypeLabel)}</span>
-            <select id="searchTypeSelect">
-              <option value="edgeGuards" ${!isCombos ? "selected" : ""}>${escapeHtml(tr.searchTypeEdgeGuards)}</option>
-              <option value="combos" ${isCombos ? "selected" : ""}>${escapeHtml(tr.searchTypeCombos)}</option>
-            </select>
-          </label>
-          ${
-            isCombos
-              ? ""
-              : `<label class="search-filter">
-            <span>${escapeHtml(tr.searchResultLabel)}</span>
-            <select id="searchResultSelect">
-              <option value="" ${!this.criteria.result ? "selected" : ""}>${escapeHtml(tr.searchResultAny)}</option>
-              <option value="failure" ${this.criteria.result === "failure" ? "selected" : ""}>${escapeHtml(tr.searchResultFailure)}</option>
-              <option value="success" ${this.criteria.result === "success" ? "selected" : ""}>${escapeHtml(tr.searchResultSuccess)}</option>
-            </select>
-          </label>`
-          }
-          <label class="search-filter">
+      <div class="rm rm-wrap search-view">
+        <div class="rm-row search-heading"><h1>${escapeHtml(tr.searchTitle)}</h1>
+          <div class="search-modes" role="group" aria-label="${escapeHtml(tr.searchTypeLabel)}">
+            <button data-mode="combos" aria-pressed="${isCombos}">${escapeHtml(tr.searchTypeCombos)}</button>
+            <button data-mode="edgeGuards" aria-pressed="${!isCombos}">${escapeHtml(tr.searchTypeEdgeGuards)}</button>
+          </div>
+        </div>
+        <div class="search-layout">
+        <aside class="sheet search-filters">
+          <label class="search-filter wide">
             <span>${escapeHtml(tr.searchSessionLabel)}</span>
             <select id="searchSessionSelect">
               <option value="" ${!this.criteria.sessionId ? "selected" : ""}>${escapeHtml(tr.searchAnySession)}</option>
@@ -194,7 +182,7 @@ export class SearchViewController {
                 .join("")}
             </select>
           </label>
-          <label class="search-filter">
+          <label class="search-filter ${isCombos ? "" : "wide"}">
             <span>${escapeHtml(isCombos ? tr.searchComboByLabel : tr.searchPlayerLabel)}</span>
             <select id="searchPlayerSelect">
               <option value="" ${!this.criteria.playerName ? "selected" : ""}>${escapeHtml(tr.searchAnyPlayer)}</option>
@@ -226,6 +214,19 @@ export class SearchViewController {
               ${characterOptions(this.criteria.opponentCharacterId)}
             </select>
           </label>
+          <div class="search-divider wide"></div>
+          ${
+            isCombos
+              ? ""
+              : `<label class="search-filter">
+            <span>${escapeHtml(tr.searchResultLabel)}</span>
+            <select id="searchResultSelect">
+              <option value="" ${!this.criteria.result ? "selected" : ""}>${escapeHtml(tr.searchResultAny)}</option>
+              <option value="failure" ${this.criteria.result === "failure" ? "selected" : ""}>${escapeHtml(tr.searchResultFailure)}</option>
+              <option value="success" ${this.criteria.result === "success" ? "selected" : ""}>${escapeHtml(tr.searchResultSuccess)}</option>
+            </select>
+          </label>`
+          }
           ${
             isCombos
               ? `<label class="search-filter">
@@ -245,7 +246,7 @@ export class SearchViewController {
               <option value="0" ${this.criteria.killed === false ? "selected" : ""}>${escapeHtml(tr.searchKoNo)}</option>
             </select>
           </label>
-          <label class="search-filter">
+          <label class="search-filter wide">
             <span>${escapeHtml(tr.searchGapsLabel)}</span>
             <select id="searchGapsSelect">
               <option value="0" ${!this.criteria.allowGaps ? "selected" : ""}>${escapeHtml(tr.searchGapsTrueOnly)}</option>
@@ -262,18 +263,41 @@ export class SearchViewController {
               ).join("")}
             </select>
           </label>
-          <label class="search-filter">
+          <label class="search-filter wide">
             <span>${escapeHtml(tr.searchStartingAreaLabel)}</span>
-            <button type="button" id="searchStartingAreaBtn" class="btn-secondary">
+            <button type="button" id="searchStartingAreaBtn" class="outline">
               ${this.criteria.startingAreaBox ? escapeHtml(tr.startingAreaSet) : escapeHtml(tr.startingAreaFilterBtn)}
             </button>
           </label>`
           }
+        </aside>
+        <section class="sheet search-results">
+          <div id="searchStatus" role="status" class="rm-row search-status"></div>
+          <div id="searchResultsList"></div>
+        </section>
         </div>
-        <div id="searchStatus" class="search-status"></div>
-        <div id="searchResultsList" class="search-results-list"></div>
       </div>
     `;
+    this.container
+      .querySelectorAll<HTMLButtonElement>("[data-mode]")
+      .forEach((button) => {
+        button.onclick = () => {
+          const type =
+            button.dataset.mode === "combos" ? "combos" : "edgeGuards";
+          if (type === this.criteria.type) return;
+          navigateToSearch({
+            ...this.criteria,
+            type,
+            result: null,
+            startingAreaBox: null,
+            jumpCount: null,
+            minAttacks: null,
+            killed: null,
+            allowGaps: false,
+            victimName: null,
+          });
+        };
+      });
 
     // Only the current search type's filters are rendered; a missing one reads as "any".
     const value = (id: string): string =>
@@ -288,7 +312,7 @@ export class SearchViewController {
       const result = value("searchResultSelect");
       const ko = value("searchKoSelect");
       navigateToSearch({
-        type: value("searchTypeSelect") === "combos" ? "combos" : "edgeGuards",
+        type: this.criteria.type,
         result: result === "success" || result === "failure" ? result : null,
         sessionId: value("searchSessionSelect") || null,
         playerName: value("searchPlayerSelect") || null,
@@ -343,10 +367,13 @@ export class SearchViewController {
           : "";
       return;
     }
-    statusEl.textContent =
-      this.results.length > 0
+    statusEl.textContent = !this.summaries.length
+      ? "Open a replay folder in Library to search for clips."
+      : this.results.length > 0
         ? tr.searchResultsCount(this.results.length)
-        : tr.searchNoResults;
+        : this.unloadedCount
+          ? "Reconnect recordings"
+          : tr.searchNoResults;
     // Scoped to one session with a video: offer an ffmpeg command that cuts
     // these clips out of a local copy of that video and joins them.
     const session = this.criteria.sessionId
@@ -361,7 +388,7 @@ export class SearchViewController {
       if (ranges.length > 0) {
         const videoId = session.videoId;
         const createBtn = document.createElement("button");
-        createBtn.className = "btn-secondary";
+        createBtn.className = "outline push";
         createBtn.textContent = tr.searchCopyFfmpeg;
         createBtn.addEventListener("click", () =>
           openFfmpegModal(this.modalContainer, { ranges, skipped, videoId }),
@@ -374,22 +401,30 @@ export class SearchViewController {
       note.className = "search-unloaded-note";
       note.textContent = tr.searchUnloadedGames(this.unloadedCount);
       const reimportBtn = document.createElement("button");
-      reimportBtn.className = "btn-secondary";
+      reimportBtn.className = "primary";
       reimportBtn.textContent = tr.reimportFolder;
       reimportBtn.addEventListener("click", () => this.onReimportFolder());
       statusEl.append(" ", note, " ", reimportBtn);
     }
 
+    const games = new Map(this.summaries.map((g) => [g.id, g]));
     listEl.innerHTML = this.results
       .map((clip, i) => {
-        const summary = this.summaries.find((s) => s.id === clip.gameId);
-        const dateStr = summary ? formatDate(summary.recordedAt) : "";
-        return `
-          <div class="search-result-row" data-index="${i}">
-            <span class="search-result-label">${escapeHtml(clip.label)}</span>
-            <span class="search-result-date">${escapeHtml(dateStr)}</span>
-          </div>
-        `;
+        const game = games.get(clip.gameId);
+        let heading = "";
+        if (game && this.results[i - 1]?.gameId !== game.id) {
+          const me =
+            this.identity && resolvePerspectivePort(game, this.identity);
+          const players = [...game.ports].sort(
+            (a, b) => Number(b.port === me) - Number(a.port === me),
+          );
+          heading = `<div class="rm-row search-game">${players.map((p) => `<span class="rm-fighter">${icon(p.characterId)}${escapeHtml(char(p.characterId))}${p.port === me ? '<span class="rm-you">You</span>' : ""}</span>`).join("<small>vs.</small>")}<small class="push">${escapeHtml(formatDate(game.recordedAt))}</small></div>`;
+        }
+        return `${heading}<button class="search-result-row" data-index="${i}">
+            <time>${time(clip.startFrameIndex)}</time>
+            <span>${escapeHtml(clip.label)}</span>
+            <span aria-hidden="true">▶</span>
+          </button>`;
       })
       .join("");
 
@@ -445,11 +480,14 @@ export class SearchViewController {
     this.progress = { done: 0, total: games.length };
     this.renderResultsList();
     for (const summary of games) {
+      if (token !== this.searchToken) return;
       const portOf = (name: string | null): PortIndex | null =>
         name === null
           ? null
           : (summary.ports.find((p) => p.playerName === name)?.port ?? null);
       const port = portOf(this.criteria.playerName);
+      const player = (n: PortIndex) =>
+        summary.ports.find((p) => p.port === n)?.playerName || "P" + (n + 1);
       try {
         const loaded = await this.loadReplay(summary);
         if (token !== this.searchToken) return; // a newer search superseded this one
@@ -468,6 +506,8 @@ export class SearchViewController {
                   allowGaps: this.criteria.allowGaps,
                 },
                 (c, attacks) =>
+                  player(c.attackerPort) +
+                  " · " +
                   tr.comboClipLabel(
                     attacks,
                     c.startDamage,
@@ -478,7 +518,12 @@ export class SearchViewController {
             : computeEdgeGuardClips(
                 loaded.replay,
                 summary.id,
-                formatDate(summary.recordedAt),
+                (event) =>
+                  player(event.edgeGuardingPort) +
+                  " · " +
+                  (event.kind === "recovery-failure"
+                    ? "Recovery stopped"
+                    : "Opponent recovered"),
                 {
                   result: this.criteria.result,
                   port,

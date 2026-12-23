@@ -1,12 +1,9 @@
 # rmgr-viewer
 
-A browser-based playback viewer for `.rmgr` replay files — per-match recordings of
-controller inputs and in-memory game state for _Super Smash Bros. (N64) — Smash Remix_,
-produced by [RMG-K](https://github.com/hopskipnfall/RMG-K).
-
-**[Live demo](https://hopskipnfall.github.io/rmgr-viewer/)** (loads a sample replay by
-default; use the file picker to load your own `.rmgr` file — nothing is uploaded, it's
-read entirely in your browser).
+A desktop replay library and match viewer for _Super Smash Bros. (N64)_ and _Smash Remix_.
+Open a folder of `.rmgr` recordings from [RMG-K](https://github.com/hopskipnfall/RMG-K)
+to browse play sessions, watch individual games and review specific exchanges.
+Replay analysis runs locally. Sample sessions are optional.
 
 > **Alpha software.** Everything here — the UI, the viewer's own code, and the `.rmgr`
 > format it reads — is under active early development and subject to change without
@@ -25,7 +22,11 @@ read entirely in your browser).
 - **Multi-Replay Library**: Cross-game aggregate statistics, historical matchup baselines ($\Delta\%$), and session identity resolution.
 - **Documentation**: See [Analysis Engine Specifications](docs/ANALYSIS_SPECIFICATIONS.md) for full mathematical definitions, state taxonomies, and coordinate systems.
 
+See the [desktop UX audit and playback checks](docs/desktop-review-audit.md) for review workflows, cache upgrades and the scheduling of new recordings.
+
 ## Local development
+
+Use the browser build for development. Run the desktop build to exercise folder watching, automatic project backups and opening files from the operating system.
 
 ```bash
 npm install
@@ -36,6 +37,7 @@ npm run dev
 npm run build      # tsc -b && vite build, output in dist/
 npm run typecheck  # tsc --noEmit
 npm run lint
+npm test
 npm run format:check
 ```
 
@@ -48,7 +50,7 @@ A Tauri desktop build (macOS, Windows, Linux) points at a library folder and kee
 - **macOS (Gatekeeper):** right-click the app and choose Open, then Open again. Or run `xattr -dr com.apple.quarantine "/Applications/RMGR Viewer.app"`.
 - **Windows (SmartScreen):** click More info, then Run anyway.
 
-**Library folder.** Defaults to `~/Documents/Replays` (created on first launch). Use Change… in the sidebar to pick another folder; Rescan re-reads it. The folder is scanned on launch and watched while the app runs. Replays are read-only; renaming one outside the app keeps its notes.
+**Library folder.** Defaults to `~/Documents/Replays` (created on first launch). Use **Choose folder** in Library to pick another folder. **Rescan** checks it again. The folder is scanned on launch and watched while the app runs. The app reads recordings without editing them. Background analysis pauses when you enter the player and resumes when you leave.
 
 **Opening `.rmgr` files.** The installer associates `.rmgr` files with RMGR Viewer on macOS, Windows, and Linux (`.deb`/`.rpm`). Opening a `.rmgr` file from Finder, File Explorer, or your file manager launches RMGR Viewer (or focuses the running window) and loads that game directly. Files outside your library folder open for playback without being added to your library stats.
 
@@ -60,10 +62,7 @@ A Tauri desktop build (macOS, Windows, Linux) points at a library folder and kee
 
 ## Deployment
 
-Pushes to `master` build and deploy automatically to GitHub Pages (see
-`.github/workflows/`). The production build serves under the `/rmgr-viewer/` path
-(`vite.config.ts` sets `base` accordingly whenever `CI` is set); local dev and
-`npm run preview` serve from `/`.
+The browser build uses the root path `/` in development and deployment. See [the Pages workflow](.github/workflows/deploy.yml) for deployment triggers.
 
 ## License
 
