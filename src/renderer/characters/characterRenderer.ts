@@ -118,6 +118,7 @@ import {
 } from "./skeleton.js";
 import {
   getCharacterSkeleton,
+  getArtPose,
   getSkeletonModePose,
   type CharacterSkeleton,
 } from "./skeletonPose.js";
@@ -504,7 +505,7 @@ export function drawPlayer(
     !skeletonModeEnabled &&
     !isEggEncasedState(post.actionStateId) &&
     supportsArtAttackPose(post.characterId)
-      ? getSkeletonModePose(post, goodName, holdAttackPoseUntilEnd)
+      ? getArtPose(post, goodName, holdAttackPoseUntilEnd)
       : null;
   const isArtPose = Boolean(artPose && artPose.joints !== standingSkeleton);
   const artPoseJoints = isArtPose ? artPose!.joints : idleSkeleton;
