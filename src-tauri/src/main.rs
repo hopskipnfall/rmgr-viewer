@@ -310,6 +310,18 @@ fn handle_opened_paths(app: &tauri::AppHandle, paths: Vec<OpenedPath>) {
 }
 
 #[tauri::command]
+async fn lookup_library(app: tauri::AppHandle, root: String) -> Result<Option<String>, String> {
+    let parent = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("libraries");
+    tauri::async_runtime::spawn_blocking(move || rmgr_catalog::lookup(&parent, root))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn library_request(
     app: tauri::AppHandle,
     library: uuid::Uuid,
@@ -391,6 +403,7 @@ fn main() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_persisted_scope::init())
         .invoke_handler(tauri::generate_handler![
+            lookup_library,
             library_request,
             take_opened_files,
             read_opened_file,

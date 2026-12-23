@@ -62,10 +62,11 @@ function summaryFromEntry(
 
 export async function loadPersistedLibrary(
   store: LibraryStore,
+  loaded?: StoredGame[],
 ): Promise<LoadedLibrary> {
   const summaries: GameSummary[] = [];
   const staleEntries: StoredGame[] = [];
-  for (const entry of await store.getAll()) {
+  for (const entry of loaded ?? (await store.getAll())) {
     if (isStale(entry)) staleEntries.push(entry);
     if (!isKnownBadEncoding(entry))
       summaries.push(summaryFromEntry(entry, null));

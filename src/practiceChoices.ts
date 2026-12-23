@@ -1,3 +1,4 @@
+import { libraryStorage } from "./data/libraryStorage";
 import type { PortIndex } from "@hopskipnfall/rmgr";
 
 const STORAGE_KEY_PREFIX = "rmgr-viewer-platform-v1-";
@@ -18,10 +19,10 @@ export function migratePracticeChoices(fromId: string, toId: string): void {
     for (const port of PORTS) {
       const from = practiceChoicesKey(fromId, port);
       const to = practiceChoicesKey(toId, port);
-      const choices = localStorage.getItem(from);
-      if (choices === null || localStorage.getItem(to) !== null) continue;
-      localStorage.setItem(to, choices);
-      localStorage.removeItem(from);
+      const choices = libraryStorage().getItem(from);
+      if (choices === null || libraryStorage().getItem(to) !== null) continue;
+      libraryStorage().setItem(to, choices);
+      libraryStorage().removeItem(from);
     }
   } catch {
     // Ignore localStorage access errors

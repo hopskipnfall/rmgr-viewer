@@ -1,3 +1,4 @@
+import { libraryStorage } from "../data/libraryStorage";
 import { format, type Entry } from "./model";
 import type { GameSummary } from "../data/gameSummary";
 import type { Identity } from "../data/identity";
@@ -13,6 +14,7 @@ export interface Library {
   read(game: GameSummary): Promise<Replay>;
   sample(): Promise<void>;
   desktop: boolean;
+  standalone?: boolean;
   folder(): void;
   files(): void;
   player: MatchViewController;
@@ -81,7 +83,7 @@ export const choices = ["Moved inward", "Up tilt", "Other", "Unclear"];
 const habitKey = (e: Entry) => practiceChoicesKey(e.game.id, e.me.port);
 export function marks(e: Entry): Record<string, number> {
   try {
-    return JSON.parse(localStorage.getItem(habitKey(e)) || "{}");
+    return JSON.parse(libraryStorage().getItem(habitKey(e)) || "{}");
   } catch {
     return {};
   }
@@ -91,7 +93,7 @@ export function markChoice(e: Entry, at: number, choice: number) {
   if (m[at] === choice) delete m[at];
   else m[at] = choice;
   try {
-    localStorage.setItem(habitKey(e), JSON.stringify(m));
+    libraryStorage().setItem(habitKey(e), JSON.stringify(m));
   } catch {
     alert("Could not save your choice.");
   }

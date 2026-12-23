@@ -1,3 +1,4 @@
+import type { LibraryStorage } from "./libraryStorage";
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { MatchNote } from "../notes.js";
 import type { VideoLinkData } from "../video/youtubeSync.js";
@@ -21,7 +22,7 @@ const IDENTITY_KEY = "rmgr-viewer-identity";
 
 const PREFIXES = [NOTES_PREFIX, SESSION_PREFIX, MATCHUP_PREFIX, VIDEO_PREFIX];
 
-function keysOf(storage: Storage): string[] {
+function keysOf(storage: LibraryStorage): string[] {
   const keys: string[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
@@ -41,7 +42,7 @@ function parseJson(raw: string | null): unknown {
 
 /** Everything in scope, as a ProjectFile (no cached games; perspective overrides are passed in). */
 export function collectUserData(
-  storage: Storage,
+  storage: LibraryStorage,
   perspectiveOverrides: Readonly<Record<string, PortIndex>> = {},
 ): ProjectFile {
   const notes: Record<string, MatchNote[]> = {};

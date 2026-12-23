@@ -187,3 +187,24 @@ fn round_trip_bundled_serialized_game_summaries() {
         assert_eq!(lib.run(json!({"op":"get","id":row["id"]})), json!([row]));
     }
 }
+
+#[test]
+fn only_verified_copies_become_active_and_cannot_be_replaced() {
+    let lib = Library::new();
+    let lookup = || rmgr_catalog::lookup(&lib.0, "/recordings".into()).unwrap();
+    let publish = |games| json!({"op":"publish","root":"/recordings","games":games,"annotations":0,"recovery":"{}"});
+    lib.put(game("a"));
+    assert!(lib.call(publish(0)).is_err());
+    assert_eq!(lookup(), None);
+    lib.run(publish(1));
+    assert_eq!(lib.run(json!({"op":"readRecovery"})), "{}");
+    assert_eq!(lookup(), Some(lib.1.to_string()));
+    let other = Uuid::new_v4();
+    execute(&lib.0, other, Request::Create).unwrap();
+    assert!(execute(&lib.0, other, serde_json::from_value(publish(0)).unwrap()).is_err());
+    assert_eq!(lookup(), Some(lib.1.to_string()));
+    assert_eq!(
+        rmgr_catalog::lookup(&lib.0, "/different".into()).unwrap(),
+        None
+    );
+}

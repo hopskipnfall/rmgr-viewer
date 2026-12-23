@@ -53,6 +53,9 @@ export interface ProjectFile {
    * Version 2 exists so an older app, which would silently ignore id keys, refuses the file.
    */
   readonly perspectiveOverrides: Readonly<Record<string, PortIndex>>;
+  /** Optional extra fields carried by desktop SQLite exports. */
+  readonly pins?: readonly string[];
+  readonly practice?: Readonly<Record<string, Record<string, number>>>;
 }
 
 /**
@@ -179,6 +182,8 @@ export function serializeProjectFile(file: ProjectFile): Blob {
     `  "matchupComments": {`,
     matchupComments,
     `  },`,
+    ...(file.pins ? [`  "pins": ${j(file.pins)},`] : []),
+    ...(file.practice ? [`  "practice": ${j(file.practice)},`] : []),
     `  "perspectiveOverrides": {`,
     perspectiveOverrides,
     `  }`,
@@ -231,6 +236,12 @@ export function parseProjectFile(text: string): ProjectFile {
     sessionComments: file.sessionComments ?? {},
     matchupComments: file.matchupComments ?? {},
     perspectiveOverrides: file.perspectiveOverrides ?? {},
+    ...(Array.isArray(file.pins)
+      ? { pins: file.pins.filter((key) => typeof key === "string") }
+      : {}),
+    ...(file.practice && typeof file.practice === "object"
+      ? { practice: file.practice }
+      : {}),
   };
 }
 

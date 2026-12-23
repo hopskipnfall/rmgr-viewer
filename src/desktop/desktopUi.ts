@@ -101,6 +101,8 @@ export function setScanning(scanning: boolean): void {
     "changeFolderBtn",
     "libFolderBannerBtn",
     "libStaleBannerBtn",
+    "upgradeLibrary",
+    "clearLocalDataBtn",
   ]) {
     const btn = el<HTMLButtonElement>(id);
     if (btn) btn.disabled = scanning;

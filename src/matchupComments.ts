@@ -1,3 +1,4 @@
+import { libraryStorage } from "./data/libraryStorage";
 /**
  * A single free-text comment per character matchup, persisted the same way session comments are
  * (src/sessionComments.ts) - but a matchup has no existing stable id the way a session
@@ -20,7 +21,7 @@ function storageKey(myChar: number, oppChar: number): string {
 /** Returns "" if no comment is saved for this matchup. Never throws. */
 export function loadMatchupComment(myChar: number, oppChar: number): string {
   try {
-    return localStorage.getItem(storageKey(myChar, oppChar)) ?? "";
+    return libraryStorage().getItem(storageKey(myChar, oppChar)) ?? "";
   } catch {
     return "";
   }
@@ -37,9 +38,9 @@ export function saveMatchupComment(
     const trimmed = text.trim();
     const key = storageKey(myChar, oppChar);
     if (trimmed.length === 0) {
-      localStorage.removeItem(key);
+      libraryStorage().removeItem(key);
     } else {
-      localStorage.setItem(key, trimmed);
+      libraryStorage().setItem(key, trimmed);
     }
     notifyUserDataChanged();
   } catch {
@@ -55,10 +56,10 @@ export function saveMatchupComment(
 export function getAllMatchupComments(): Record<string, string> {
   const result: Record<string, string> = {};
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
+    for (let i = 0; i < libraryStorage().length; i++) {
+      const key = libraryStorage().key(i);
       if (!key || !key.startsWith(STORAGE_KEY_PREFIX)) continue;
-      const value = localStorage.getItem(key);
+      const value = libraryStorage().getItem(key);
       if (value) result[key.slice(STORAGE_KEY_PREFIX.length)] = value;
     }
   } catch {
@@ -75,9 +76,9 @@ export function saveMatchupCommentByKey(key: string, text: string): void {
     const trimmed = text.trim();
     const fullKey = STORAGE_KEY_PREFIX + key;
     if (trimmed.length === 0) {
-      localStorage.removeItem(fullKey);
+      libraryStorage().removeItem(fullKey);
     } else {
-      localStorage.setItem(fullKey, trimmed);
+      libraryStorage().setItem(fullKey, trimmed);
     }
     notifyUserDataChanged();
   } catch {
