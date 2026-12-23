@@ -57,7 +57,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-26-intel
+          - platform: macos-latest
             args: --target universal-apple-darwin
             artifact: macos-universal
           - platform: windows-latest
@@ -75,7 +75,7 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.artifact == 'macos-universal' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
