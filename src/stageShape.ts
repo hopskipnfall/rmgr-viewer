@@ -3,7 +3,9 @@
  * surfaces fighters stand on, the solid bodies under them, and the remaining
  * walls and ceilings.
  */
-import { STAGE_DATA, type StageData, type StageLine } from "./stageData.js";
+import { type StageLine, type StageData } from "./stageData.js";
+
+export { stageData } from "./stageData.js";
 
 /** Vertex flag (mp/mpdef.h): a floor that can be dropped through. */
 const PASS_FLAG = 0x4000;
@@ -30,14 +32,36 @@ export interface StageShape {
 interface Chain {
   points: ShapePoint[];
   hasSides: boolean;
-}
-
-export function stageData(stageId: number | undefined): StageData | undefined {
-  return stageId !== undefined ? STAGE_DATA[stageId] : undefined;
+  /** The widest floor segment in the chain. */
+  floor?: readonly [ShapePoint, ShapePoint] | undefined;
 }
 
 const same = (a: ShapePoint, b: ShapePoint): boolean =>
   a.x === b.x && a.y === b.y;
+
+type Segment = readonly [ShapePoint, ShapePoint] | undefined;
+
+const wider = (a: Segment, b: Segment): Segment =>
+  !a || (b && Math.abs(b[1].x - b[0].x) > Math.abs(a[1].x - a[0].x)) ? b : a;
+
+/** Even-odd rule. */
+function contains(polygon: readonly ShapePoint[], { x, y }: ShapePoint) {
+  let inside = false;
+  polygon.forEach((a, i) => {
+    const b = polygon[(i + 1) % polygon.length]!;
+    if (a.y > y !== b.y > y) {
+      if (x < a.x + ((b.x - a.x) * (y - a.y)) / (b.y - a.y)) inside = !inside;
+    }
+  });
+  return inside;
+}
+
+/** A closed chain lying above its own floor is a room: hollow, not a body. */
+function isRoom({ points, floor }: Chain): boolean {
+  if (!floor || !same(points[0]!, points[points.length - 1]!)) return false;
+  const [a, b] = floor;
+  return !contains(points, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 1 });
+}
 
 /** A floor line split wherever it changes between solid and pass-through. */
 function floorSurfaces(line: StageLine): StageSurface[] {
@@ -80,6 +104,7 @@ function chain(parts: Chain[]): Chain[] {
       } else continue;
       current.points = points;
       current.hasSides ||= next.hasSides;
+      current.floor = wider(current.floor, next.floor);
       rest.splice(i, 1);
       i = -1;
     }
@@ -112,12 +137,20 @@ export function buildStageShape(lines: readonly StageLine[]): StageShape {
   const solid = [
     ...surfaces
       .filter((surface) => surface.kind === "ground")
-      .map((s) => ({ points: [...s.points], hasSides: false })),
+      .map((s) => ({
+        points: [...s.points],
+        hasSides: false,
+        floor: s.points
+          .slice(1)
+          .map((p, i): Segment => [s.points[i]!, p])
+          .reduce(wider, undefined),
+      })),
     ...edges.map((points) => ({ points: [...points], hasSides: true })),
   ];
   // A floor with no wall or ceiling attached encloses nothing.
   const bodies = chain(solid)
     .filter((c) => c.hasSides)
+    .filter((c) => !isRoom(c))
     .map(body);
   return { surfaces, bodies, edges };
 }

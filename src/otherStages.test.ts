@@ -6,11 +6,12 @@ import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
 import { Camera } from "./camera.js";
 import { aggregateFilteredGames } from "./data/aggregate.js";
 import { summarizeReplay, type GameSummary } from "./data/gameSummary.js";
+import { stageName } from "./lookups.js";
 import { classifyMatchFrames } from "./matchTimeline.js";
 import { computeNeutralHitsStats } from "./neutralHits.js";
 import { STAGE_CAMERA_VALUES } from "./originalCameraData.js";
 import { drawStage } from "./renderer/stage/stageGeometry.js";
-import { STAGE_DATA } from "./stageData.js";
+import { STAGE_IDS, stageData } from "./stageData.js";
 import {
   DREAM_LAND_BLAST_ZONE,
   DREAM_LAND_LEFT_SLOPE,
@@ -22,19 +23,57 @@ import {
 } from "./stageGeometry.js";
 import { buildStageShape, stageShape } from "./stageShape.js";
 
-/** Every stage with data except Dream Land. */
-const OTHERS = Object.keys(STAGE_DATA)
-  .map(Number)
-  .filter((id) => id !== DREAM_LAND_STAGE_ID);
+/** World 1-1, Game Boy Land, Rainbow Road, Toad's Turnpike, Poke Floats. */
+const ALL_MOVING = [0x61, 0x88, 0xa3, 0xa6, 0xc6];
+
+/** Every stage with fixed geometry except Dream Land. */
+const OTHERS = STAGE_IDS.filter(
+  (id) => id !== DREAM_LAND_STAGE_ID && !ALL_MOVING.includes(id),
+);
+
+/** Time Twister's stage select preview, which has no data. */
+const UNKNOWN_STAGE_ID = 0xd3;
 
 describe("extracted stage data", () => {
-  const dreamLand = STAGE_DATA[DREAM_LAND_STAGE_ID]!;
+  const dreamLand = stageData(DREAM_LAND_STAGE_ID)!;
 
-  it("covers every versus stage", () => {
+  it("covers every battle stage, once", () => {
+    expect(new Set(STAGE_IDS).size).toBe(STAGE_IDS.length);
     // 0x0f is Race to the Finish, a bonus stage.
-    expect(Object.keys(STAGE_DATA).map(Number)).toEqual(
+    expect(STAGE_IDS.filter((id) => id < 0x29)).toEqual(
       [...Array(17).keys()].filter((id) => id !== 0x0f),
     );
+    // Remix's own, 0x29 to 0xd7, without the bonus stages.
+    const remix = STAGE_IDS.filter((id) => id >= 0x29);
+    expect(remix).toHaveLength(129);
+    expect([remix[0], remix.at(-1)]).toEqual([0x29, 0xd7]);
+    for (const id of STAGE_IDS) expect(stageData(id), `${id}`).toBeDefined();
+  });
+
+  it("gives every stage a sane blast zone around its camera bounds", () => {
+    for (const id of STAGE_IDS) {
+      const [top, bottom, right, left] = stageData(id)!.blastZone;
+      const camera = stageData(id)!.cameraBounds;
+      // Sector Z Remix's left edge is right of the origin, so no sign test there.
+      expect(bottom < 0 && top > 0 && left < right, `${id}`).toBe(true);
+      expect(top, `${id}`).toBeGreaterThan(camera[0]);
+      expect(bottom, `${id}`).toBeLessThan(camera[1]);
+      expect(right, `${id}`).toBeGreaterThan(camera[2]);
+      expect(left, `${id}`).toBeLessThan(camera[3]);
+    }
+  });
+
+  it("names every stage", () => {
+    for (const id of STAGE_IDS) {
+      expect(stageName(id, "en"), `${id}`).not.toMatch(/^Stage 0x/);
+    }
+    expect(stageName(0x29, "en")).toBe("Deku Tree");
+    expect(stageName(UNKNOWN_STAGE_ID, "en")).toBe("Stage 0xd3");
+  });
+
+  it("draws nothing that only ever moves", () => {
+    const empty = STAGE_IDS.filter((id) => !stageData(id)!.lines.length);
+    expect(empty).toEqual(ALL_MOVING);
   });
 
   it("matches Dream Land's measured surfaces and slopes", () => {
@@ -59,6 +98,11 @@ describe("extracted stage data", () => {
     }
   });
 
+  it("leaves a walled room hollow", () => {
+    // Allstar Rest Area is a floor inside two walls and a ceiling.
+    expect(stageShape(stageData(0x8b)!).bodies).toEqual([]);
+  });
+
   it("flags Dream Land's ledges", () => {
     const flagged = dreamLand.lines
       .filter((line) => line.kind === "floor")
@@ -79,14 +123,20 @@ describe("extracted stage data", () => {
       rightX: 14000,
       leftX: -14000,
     });
-    expect(stageBlastZone(0x29)).toBeUndefined();
+    expect(stageBlastZone(0x29)).toEqual({
+      topY: 8100,
+      bottomY: -5000,
+      rightX: 10000,
+      leftX: -11000,
+    });
+    expect(stageBlastZone(UNKNOWN_STAGE_ID)).toBeUndefined();
     expect(stageBlastZone(undefined)).toBeUndefined();
   });
 
   it("agrees with the camera's bounds", () => {
-    for (const [id, data] of Object.entries(STAGE_DATA)) {
-      expect(STAGE_CAMERA_VALUES[Number(id)]!.slice(0, 4)).toEqual(
-        data!.cameraBounds,
+    for (const id of STAGE_IDS) {
+      expect(STAGE_CAMERA_VALUES[id]!.slice(0, 4), `${id}`).toEqual(
+        stageData(id)!.cameraBounds,
       );
     }
   });
@@ -94,14 +144,18 @@ describe("extracted stage data", () => {
   it("gives every stage surfaces that reach into its blast zone", () => {
     for (const id of OTHERS) {
       const { leftX, rightX, topY, bottomY } = stageBlastZone(id)!;
-      const { surfaces } = stageShape(STAGE_DATA[id]!);
-      expect(surfaces.length).toBeGreaterThan(0);
-      // Mushroom Kingdom's side floors run on past the zone.
+      const { surfaces } = stageShape(stageData(id)!);
+      expect(surfaces.length, `stage ${id}`).toBeGreaterThan(0);
+      // Some floors run on past the zone, to its edge or beyond.
       for (const { points } of surfaces) {
+        const xs = points.map((p) => p.x);
+        const ys = points.map((p) => p.y);
         expect(
-          points.some(
-            (p) => p.x > leftX && p.x < rightX && p.y > bottomY && p.y < topY,
-          ),
+          Math.min(...xs) < rightX &&
+            Math.max(...xs) > leftX &&
+            Math.max(...ys) > bottomY &&
+            Math.min(...ys) < topY,
+          `stage ${id}`,
         ).toBe(true);
       }
     }
@@ -127,7 +181,7 @@ describe("drawing a stage", () => {
 
   it("draws bodies and three lines per surface, and no scenery", () => {
     for (const id of OTHERS) {
-      const shape = stageShape(STAGE_DATA[id]!);
+      const shape = stageShape(stageData(id)!);
       expect(draw(id), `stage ${id}`).toEqual({
         fills: shape.bodies.length,
         strokes: shape.edges.length + 3 * shape.surfaces.length,
@@ -135,8 +189,9 @@ describe("drawing a stage", () => {
     }
   });
 
-  it("still draws something on a stage with no data", () => {
-    expect(draw(0x29).strokes).toBeGreaterThan(0);
+  it("still draws something with no data or nothing fixed", () => {
+    for (const id of ALL_MOVING) expect(draw(id).strokes).toBeGreaterThan(0);
+    expect(draw(UNKNOWN_STAGE_ID).strokes).toBeGreaterThan(0);
     expect(draw(undefined).strokes).toBeGreaterThan(0);
   });
 });

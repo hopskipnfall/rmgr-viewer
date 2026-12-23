@@ -21,7 +21,7 @@
  * stageShape.ts); only their blast zones come through here.
  */
 import { StageId } from "@hopskipnfall/rmgr";
-import { STAGE_DATA } from "./stageData.js";
+import { stageData } from "./stageData.js";
 
 export interface PlatformSpec {
   leftX: number;
@@ -140,7 +140,7 @@ export function stageBlastZone(
   if (stageId === undefined) return undefined;
   const measured = STAGE_BLAST_ZONES[stageId];
   if (measured) return measured;
-  const data = STAGE_DATA[stageId];
+  const data = stageData(stageId);
   if (!data) return undefined;
   const [topY, bottomY, rightX, leftX] = data.blastZone;
   return { leftX, rightX, bottomY, topY };
