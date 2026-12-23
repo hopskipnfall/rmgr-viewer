@@ -2,7 +2,7 @@
 
 Historical design proposal for the shared desktop and web app, based on the working tree on `pr-110`, December 14, 2026. The reproducible examples below use bundled replays. For longitudinal design checks, use nue’s own local recordings with nue as the player. Keep private recordings out of the sample library. Screen labels describe proposed behavior.
 
-For the implemented scope, see the [desktop UX audit](desktop-review-audit.md). Saved clips and Library filters were deferred.
+Saved clips and Library filters were deferred.
 
 ## Product structure
 

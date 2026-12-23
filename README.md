@@ -22,8 +22,6 @@ Replay analysis runs locally. Sample sessions are optional.
 - **Multi-Replay Library**: Cross-game aggregate statistics, historical matchup baselines ($\Delta\%$), and session identity resolution.
 - **Documentation**: See [Analysis Engine Specifications](docs/ANALYSIS_SPECIFICATIONS.md) for full mathematical definitions, state taxonomies, and coordinate systems.
 
-See the [desktop UX audit and playback checks](docs/desktop-review-audit.md) for review workflows, cache upgrades and the scheduling of new recordings.
-
 ## Local development
 
 Use the browser build for development. Run the desktop build to exercise folder watching, automatic project backups and opening files from the operating system.
