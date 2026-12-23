@@ -120,6 +120,7 @@ import {
 } from "./skeleton.js";
 import {
   getCharacterSkeleton,
+  getSkeletonModePose,
   getSkeletonPose,
   type CharacterSkeleton,
 } from "./skeletonPose.js";
@@ -389,7 +390,7 @@ export function drawPlayer(
 
   const skeletonPose =
     skeletonModeEnabled && !isEggEncasedState(post.actionStateId)
-      ? getSkeletonPose(post, replay?.header?.goodName)
+      ? getSkeletonModePose(post, replay?.header?.goodName)
       : null;
   const skeleton = skeletonPose?.joints ?? null;
   const heldGun = skeletonPose?.heldGun;
