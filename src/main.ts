@@ -1,12 +1,7 @@
+import { AnalysisLane } from "./data/analysisLane";
+import { review } from "./review/main.js";
 import { initLanguage, setLanguage, t, type Language } from "./i18n.js";
-import {
-  initTheme,
-  setThemePreference,
-  getEffectiveTheme,
-  getStoredThemePreference,
-  type Theme,
-  type ThemePreference,
-} from "./theme.js";
+import { initAppearance, renderAppearance } from "./appearance";
 import {
   navigateToLibrary,
   navigateToMatch,
@@ -14,6 +9,7 @@ import {
   navigateToSearch,
   navigateToSession,
   onRoute,
+  parseRoute,
   type Route,
   type SearchRouteCriteria,
 } from "./router.js";
@@ -75,7 +71,6 @@ import { computeOverallBaseline, type DerivedRates } from "./data/aggregate.js";
 import { groupGamesIntoSessions, type SessionGroup } from "./data/session.js";
 import type { PlaylistClip } from "./playlist.js";
 import { SearchViewController } from "./search/searchView.js";
-import { SessionViewController } from "./session/sessionView.js";
 import {
   hasVideoLink,
   loadVideoLink,
@@ -105,7 +100,6 @@ const homeSidebarEl = document.getElementById(
 const previewViewEl = document.getElementById("previewView") as HTMLDivElement;
 const matchViewEl = document.getElementById("matchView") as HTMLDivElement;
 const searchViewEl = document.getElementById("searchView") as HTMLDivElement;
-const sessionViewEl = document.getElementById("sessionView") as HTMLDivElement;
 const matchupViewEl = document.getElementById("matchupView") as HTMLDivElement;
 const edgeGuardWorkshopViewEl = document.getElementById(
   "edgeGuardWorkshopView",
@@ -129,8 +123,8 @@ const sessionPrevGameBtn = document.getElementById(
 const sessionNextGameBtn = document.getElementById(
   "sessionNextGameBtn",
 ) as HTMLButtonElement | null;
-const aboutClearDataBtn = document.getElementById(
-  "aboutClearDataBtn",
+const clearLocalDataBtn = document.getElementById(
+  "clearLocalDataBtn",
 ) as HTMLButtonElement;
 const exportProjectBtn = document.getElementById(
   "exportProjectBtn",
@@ -157,15 +151,6 @@ const appLoadingProgressBar = document.getElementById(
 const appLoadingText = document.getElementById(
   "appLoadingText",
 ) as HTMLDivElement;
-const themeSelectWrap = document.getElementById(
-  "themeSelectWrap",
-) as HTMLDivElement | null;
-const themeSelectIcon = document.getElementById(
-  "themeSelectIcon",
-) as HTMLSpanElement | null;
-const themeSelect = document.getElementById(
-  "themeSelect",
-) as HTMLSelectElement | null;
 const langSelect = document.getElementById("langSelect") as HTMLSelectElement;
 const appTitleBtn = document.getElementById("appTitleBtn") as HTMLButtonElement;
 const aboutModal = document.getElementById("aboutModal") as HTMLDivElement;
@@ -253,7 +238,6 @@ let libraryController: LibraryViewController;
 let homeSidebarController: HomeSidebarController;
 let previewController: CharacterPreviewController;
 let searchController: SearchViewController;
-let sessionController: SessionViewController;
 let matchupController: MatchupViewController;
 let edgeGuardWorkshopController: EdgeGuardWorkshopViewController;
 
@@ -278,7 +262,7 @@ function updateHeaderTranslations(): void {
   if (navLibraryLink) navLibraryLink.textContent = tr.navLibrary;
   if (navSearchLink) navSearchLink.textContent = tr.navSearch;
   renderStaleBanner();
-  aboutClearDataBtn.textContent = tr.clearLocalData;
+  clearLocalDataBtn.textContent = tr.clearLocalData;
   if (exportProjectBtn) exportProjectBtn.textContent = tr.exportProject;
   if (importProjectBtn) importProjectBtn.textContent = tr.importProject;
   // About modal labels
@@ -304,42 +288,7 @@ function updateHeaderTranslations(): void {
   shortcutsClose.textContent = tr.shortcutsClose;
   shortcutsModalFooterCloseBtn.textContent = tr.close;
 
-  // Update theme select options and accessibility label
-  if (themeSelect) {
-    themeSelect.setAttribute("aria-label", tr.themeSelectLabel);
-    const systemOpt = themeSelect.querySelector<HTMLOptionElement>(
-      'option[value="system"]',
-    );
-    if (systemOpt) systemOpt.textContent = `💻 ${tr.themeSystem}`;
-    const lightOpt = themeSelect.querySelector<HTMLOptionElement>(
-      'option[value="light"]',
-    );
-    if (lightOpt) lightOpt.textContent = `☀️ ${tr.themeLight}`;
-    const darkOpt = themeSelect.querySelector<HTMLOptionElement>(
-      'option[value="dark"]',
-    );
-    if (darkOpt) darkOpt.textContent = `🌙 ${tr.themeDark}`;
-  }
-  updateThemeSelectUI(getEffectiveTheme(), getStoredThemePreference());
-}
-
-function updateThemeSelectUI(theme: Theme, pref: ThemePreference): void {
-  if (themeSelectIcon) {
-    themeSelectIcon.textContent = theme === "dark" ? "🌙" : "☀️";
-  }
-  if (themeSelect && themeSelect.value !== pref) {
-    themeSelect.value = pref;
-  }
-  if (themeSelectWrap) {
-    const tr = t();
-    const prefLabel =
-      pref === "system"
-        ? `${tr.themeSystem} (${theme === "dark" ? tr.themeDark : tr.themeLight})`
-        : pref === "dark"
-          ? tr.themeDark
-          : tr.themeLight;
-    themeSelectWrap.title = `${tr.themeSelectLabel}: ${prefLabel}`;
-  }
+  renderAppearance();
 }
 
 function applyLanguage(lang: Language): void {
@@ -366,6 +315,7 @@ function rerenderMatchupIfActive(): void {
 
 /** IndexedDB-backed cache of every imported game's summary. Null when IndexedDB is unavailable. */
 let libraryStore: LibraryStore | null = null;
+const analysis = new AnalysisLane();
 /** Cached games from an older ANALYSIS_VERSION - kept out of the library until re-imported. */
 let staleEntries: StoredGame[] = [];
 /**
@@ -397,7 +347,10 @@ function renderStaleBanner(): void {
     bannerText.textContent = staleMissingFromImport
       ? tr.staleBannerNotInFolder(count)
       : tr.staleBanner(count);
-  if (bannerBtn) bannerBtn.textContent = tr.reimportFolder;
+  if (isTauri() && bannerText)
+    bannerText.textContent = `${count} ${count === 1 ? "game needs" : "games need"} updated stats. ${staleMissingFromImport ? "Check that the original files are in your replay folder." : "You can watch while updates are pending."}`;
+  if (bannerBtn)
+    bannerBtn.textContent = isTauri() ? tr.rescan : tr.reimportFolder;
 }
 
 /**
@@ -407,8 +360,11 @@ function renderStaleBanner(): void {
  */
 function attachImportedSummaries(imported: GameSummary[]): void {
   const added: GameSummary[] = [];
+  const indexed = new Map(
+    libraryController.getSummaries().map((g) => [g.id, g]),
+  );
   for (const summary of imported) {
-    const existing = libraryController.getSummaryById(summary.id);
+    const existing = indexed.get(summary.id);
     if (existing && !existing.isBundledSample) {
       Object.assign(existing, summary);
     } else {
@@ -468,7 +424,7 @@ async function importMissingFileTarget(
     for (const listener of [...importFinishedListeners]) listener();
     return;
   }
-  await handleImport(candidates);
+  await handleImport(candidates, true);
 }
 
 function handlePickedFiles(files: ReplayFileSource[]): void {
@@ -481,7 +437,10 @@ function handlePickedFiles(files: ReplayFileSource[]): void {
 }
 
 /** Returns failure count (1 if the whole import threw), attached summaries, and per-file errors. */
-async function handleImport(files: ReplayFileSource[]): Promise<{
+async function handleImport(
+  files: ReplayFileSource[],
+  foreground = false,
+): Promise<{
   failures: number;
   summaries: GameSummary[];
   errors: import("./data/importer.js").ImportError[];
@@ -489,6 +448,8 @@ async function handleImport(files: ReplayFileSource[]): Promise<{
   if (!files || files.length === 0) {
     return { failures: 0, summaries: [], errors: [] };
   }
+  const background = !foreground && typeof Worker !== "undefined";
+  if (background) await analysis.ready();
   let failures: number;
   let summaries: GameSummary[] = [];
   let errors: import("./data/importer.js").ImportError[];
@@ -518,6 +479,7 @@ async function handleImport(files: ReplayFileSource[]): Promise<{
       progress.total > 0
         ? Math.round((progress.loaded / progress.total) * 100)
         : 0;
+    review.importProgress(progress.loaded, progress.total);
     if (libProgressBar)
       libProgressBar.style.setProperty("--progress-pct", `${pct}%`);
     if (libProgressText)
@@ -547,8 +509,26 @@ async function handleImport(files: ReplayFileSource[]): Promise<{
             for (const listener of [...importFinishedListeners]) listener();
           }
         },
+        background
+          ? {
+              work: analysis,
+              publish: (batch, added) => {
+                migrateUserDataIds(added);
+                attachImportedSummaries(batch);
+                review.updated();
+                for (const listener of [...importFinishedListeners]) listener();
+              },
+            }
+          : undefined,
       );
       migrateUserDataIds(result.newIds);
+      const replaced = new Set(
+        result.newIds.flatMap((e) => (e.previousId ? [e.previousId] : [])),
+      );
+      if (replaced.size)
+        libraryController.setSummaries(
+          libraryController.getSummaries().filter((g) => !replaced.has(g.id)),
+        );
       staleEntries = result.staleEntries;
       staleMissingFromImport = staleEntries.length > 0;
       summaries = result.summaries;
@@ -557,12 +537,17 @@ async function handleImport(files: ReplayFileSource[]): Promise<{
       duplicateCount = result.duplicateCount;
     } else {
       // No IndexedDB (e.g. a locked-down private window): session-only, as before.
-      const result = await importReplayFiles(files, onProgress);
+      const result = await importReplayFiles(
+        files,
+        onProgress,
+        background ? analysis : undefined,
+      );
       summaries = result.games.map((g) => g.summary);
       errors = result.errors;
       errorCount = result.errors.length;
     }
 
+    if (background) await analysis.ready();
     attachImportedSummaries(summaries);
     renderStaleBanner();
     failures = errorCount;
@@ -587,6 +572,7 @@ async function handleImport(files: ReplayFileSource[]): Promise<{
       libStatusEl.textContent = `Import failed: ${(err as Error).message}`;
   } finally {
     for (const listener of [...importFinishedListeners]) listener();
+    review.imported(libStatusEl?.textContent ?? "");
     // A search only covers games loaded this session - refresh it so the
     // newly imported games are included.
     if (!searchViewEl.hidden) {
@@ -676,6 +662,10 @@ async function loadReplayForSummary(
   // On a refresh of #/match/<id> this runs inside the first route, while the
   // app loading screen is still up - drop it, or it would cover the prompt.
   appLoadingScreen.hidden = true;
+  // No playback is possible until the scan can reattach this file. Restore
+  // the gate only if the user is still in the same player after the prompt.
+  const generation = routeGeneration;
+  if (playerRoute) analysis.setPlayback(false);
   const loaded = await promptForMissingFile({
     modalContainer: modalContainerEl,
     summary,
@@ -697,6 +687,9 @@ async function loadReplayForSummary(
         if (missingFileTarget === summary) missingFileTarget = null;
       };
     },
+  }).finally(() => {
+    if (generation === routeGeneration && playerRoute)
+      analysis.setPlayback(true);
   });
   if (!loaded || !summary.source) throw new MissingFileCancelledError();
   return loadReplayFromSource(summary.source);
@@ -762,6 +755,7 @@ function handleShowFailedEdgeGuards(session: SessionGroup): void {
  * would flash its own clip on screen before the real one takes over.
  */
 let routeGeneration = 0;
+let playerRoute = false;
 
 /** Highlights the header nav entry matching the route being shown. */
 function setCurrentNavLink(id: string, isCurrent: boolean): void {
@@ -800,9 +794,31 @@ function defaultSearchCriteria(): SearchRouteCriteria {
 
 async function handleRouteChange(route: Route): Promise<void> {
   const myRouteGeneration = ++routeGeneration;
-  setCurrentNavLink("navLibraryLink", route.view === "library");
+  // Suspend imports for the entire player visit, including pauses, seeks and
+  // playlist transitions. A missing file still needs a chance to reconnect.
+  if (route.view !== "search") searchController.cancelSearch();
+  if (route.view !== "edgeGuardWorkshop")
+    edgeGuardWorkshopController.deactivate();
+  playerRoute =
+    route.view === "match" ||
+    route.view === "edgeGuardWorkshop" ||
+    route.view === "preview";
+  analysis.setPlayback(playerRoute);
+  const inLibrary = route.view === "library" || route.view === "session";
+  const reviewing = inLibrary && location.hash !== "#/settings";
+  review.visible(reviewing, route.view === "session" ? route.id : undefined);
+  document.body.classList.toggle(
+    "rm-settings",
+    route.view === "library" && !reviewing,
+  );
+  setCurrentNavLink("navProgressLink", location.hash === "#/progress");
+  setCurrentNavLink("navSettingsLink", location.hash === "#/settings");
+  setCurrentNavLink(
+    "navLibraryLink",
+    reviewing && location.hash !== "#/progress",
+  );
   setCurrentNavLink("navSearchLink", route.view === "search");
-  if (route.view === "library") {
+  if (inLibrary) {
     currentMatchSummary = null;
     currentMatchupRoute = null;
     // Show Library View
@@ -812,13 +828,12 @@ async function handleRouteChange(route: Route): Promise<void> {
     matchFooterEl.hidden = true;
     previewViewEl.hidden = true;
     searchViewEl.hidden = true;
-    sessionViewEl.hidden = true;
     matchupViewEl.hidden = true;
     edgeGuardWorkshopViewEl.hidden = true;
     backToLibraryBtn.hidden = true;
 
-    homeShellEl.hidden = false;
-    libraryViewEl.hidden = false;
+    homeShellEl.hidden = reviewing;
+    libraryViewEl.hidden = true;
     homeSidebarController.setSelectedSessionId(null);
     libraryController.render();
   } else if (route.view === "preview") {
@@ -830,7 +845,6 @@ async function handleRouteChange(route: Route): Promise<void> {
     matchFooterEl.hidden = true;
     libraryViewEl.hidden = true;
     searchViewEl.hidden = true;
-    sessionViewEl.hidden = true;
     matchupViewEl.hidden = true;
     edgeGuardWorkshopViewEl.hidden = true;
     // The header nav's Library link covers this; keeping both showed two
@@ -857,7 +871,6 @@ async function handleRouteChange(route: Route): Promise<void> {
     homeShellEl.hidden = true;
 
     searchViewEl.hidden = false;
-    sessionViewEl.hidden = true;
     searchController.setData(
       libraryController.getSummaries(),
       libraryController.getIdentity(),
@@ -876,31 +889,6 @@ async function handleRouteChange(route: Route): Promise<void> {
       jumpCount: route.jumpCount,
       startingAreaBox: route.startingAreaBox,
     });
-  } else if (route.view === "session") {
-    currentMatchSummary = null;
-    currentMatchupRoute = null;
-    // Show Session View
-    matchController.deactivate();
-    previewController?.deactivate();
-    matchViewEl.hidden = true;
-    matchFooterEl.hidden = true;
-    previewViewEl.hidden = true;
-    libraryViewEl.hidden = true;
-    searchViewEl.hidden = true;
-    matchupViewEl.hidden = true;
-    edgeGuardWorkshopViewEl.hidden = true;
-    // The header nav's Library link covers this; keeping both showed two
-    // Library buttons side by side.
-    backToLibraryBtn.hidden = true;
-
-    homeShellEl.hidden = false;
-    sessionViewEl.hidden = false;
-    homeSidebarController.setSelectedSessionId(route.id);
-    sessionController.setData(
-      libraryController.getSummaries(),
-      libraryController.getIdentity(),
-    );
-    sessionController.setSessionId(route.id);
   } else if (route.view === "match") {
     // Show Match View
     currentMatchupRoute = null;
@@ -917,7 +905,6 @@ async function handleRouteChange(route: Route): Promise<void> {
     previewViewEl.hidden = true;
     libraryViewEl.hidden = true;
     searchViewEl.hidden = true;
-    sessionViewEl.hidden = true;
     matchupViewEl.hidden = true;
     edgeGuardWorkshopViewEl.hidden = true;
     matchViewEl.hidden = false;
@@ -931,6 +918,7 @@ async function handleRouteChange(route: Route): Promise<void> {
       const loaded = await loadReplayForSummary(summary);
       if (myRouteGeneration !== routeGeneration) return; // a newer navigation superseded this one
 
+      analysis.setPlayback(true);
       const identity = libraryController.getIdentity();
       const perspectivePort =
         summary.manualPerspectivePort ??
@@ -975,6 +963,11 @@ async function handleRouteChange(route: Route): Promise<void> {
       // unrelated game). Immediately re-armed below if this navigation is
       // actually itself a playlist's starting clip.
       matchController.exitPlaylist();
+      review.watch(
+        summary,
+        pendingPlaylistClips?.[pendingPlaylistStartIndex]?.gameId ===
+          summary.id,
+      );
 
       // Pick up a playlist queued by playPlaylistClips() once its starting
       // clip's game finishes loading here - only if this navigation is
@@ -1000,6 +993,7 @@ async function handleRouteChange(route: Route): Promise<void> {
         return;
       }
       console.error("Failed to load match:", err);
+      navigateToLibrary();
     }
   } else if (route.view === "matchup") {
     currentMatchSummary = null;
@@ -1012,7 +1006,6 @@ async function handleRouteChange(route: Route): Promise<void> {
     previewViewEl.hidden = true;
     libraryViewEl.hidden = true;
     searchViewEl.hidden = true;
-    sessionViewEl.hidden = true;
     // The header nav's Library link covers this; keeping both showed two
     // Library buttons side by side.
     backToLibraryBtn.hidden = true;
@@ -1037,7 +1030,6 @@ async function handleRouteChange(route: Route): Promise<void> {
     previewViewEl.hidden = true;
     libraryViewEl.hidden = true;
     searchViewEl.hidden = true;
-    sessionViewEl.hidden = true;
     matchupViewEl.hidden = true;
     backToLibraryBtn.hidden = true;
     homeShellEl.hidden = true;
@@ -1105,6 +1097,7 @@ async function startDesktopLibrary(): Promise<void> {
     stopWatcher = null;
     const state = await folder.resolveRoot(fs);
     ui.setLibraryFolderPath(state.root);
+    document.getElementById("studyRoot")!.textContent = state.root;
     ui.setFolderMissingBanner(state.kind === "missing");
     if (state.kind === "missing") {
       currentLibraryRoot = null;
@@ -1124,26 +1117,91 @@ async function startDesktopLibrary(): Promise<void> {
   };
 
   const scanAndWatchRoot = async (root: string): Promise<void> => {
-    await handleImport(await folder.scanLibrary(fs, root));
-    await applyPerspectives();
-    refreshCurrentMatchSessionSummaries();
-    stopWatcher = await folder.startWatcher(fs, root, {
-      onSource: async (source) => {
-        if ((await handleImport([source])).failures > 0) {
-          throw new Error(`could not import ${source.name}`);
+    // Subscribe before enumeration so files arriving during a long rebuild
+    // cannot fall between the scan and watcher. Serialize imports and coalesce
+    // bursts so there is never a fan-out of full IndexedDB scans.
+    const backlog = new Map<
+      string,
+      {
+        source: ReplayFileSource;
+        resolve: () => void;
+        reject: (error: unknown) => void;
+      }
+    >();
+    let busy = true;
+    let stopped = false;
+    async function drain() {
+      if (busy || stopped) return;
+      busy = true;
+      try {
+        while (backlog.size && !stopped) {
+          await analysis.ready();
+          if (stopped) break;
+          const batch = [...backlog.values()];
+          backlog.clear();
+          try {
+            const { errors } = await handleImport(
+              batch.map((item) => item.source),
+            );
+            await analysis.ready();
+            await applyPerspectives();
+            review.updated();
+            refreshCurrentMatchSessionSummaries();
+            for (const item of batch) {
+              const error = errors.find((e) => e.fileName === item.source.name);
+              if (error) item.reject(new Error(error.error));
+              else item.resolve();
+            }
+          } catch (error) {
+            for (const item of batch) item.reject(error);
+          }
         }
-        await applyPerspectives();
-        refreshCurrentMatchSessionSummaries();
-      },
-      onRemove: (sourcePath) => {
-        for (const s of libraryController.getSummaries()) {
-          if (s.source?.meta.sourcePath === sourcePath) s.source = null;
-        }
-        libraryController.render();
-      },
-      onError: (sourcePath, err) =>
-        console.warn(`Could not import ${sourcePath}:`, err),
-    });
+      } finally {
+        busy = false;
+      }
+    }
+    const unwatch = await folder
+      .startWatcher(
+        fs,
+        root,
+        {
+          onSource: (source) =>
+            new Promise<void>((resolve, reject) => {
+              backlog.set(source.meta.sourcePath, { source, resolve, reject });
+              void drain();
+            }),
+          onRemove: (path) => {
+            backlog.get(path)?.resolve();
+            backlog.delete(path);
+            for (const s of libraryController.getSummaries())
+              if (s.source?.meta.sourcePath === path) s.source = null;
+          },
+          onError: (path, error) =>
+            console.warn("Could not import", path, error),
+        },
+        { ready: () => analysis.ready() },
+      )
+      .catch((error) => {
+        console.warn("Folder watcher unavailable", error);
+        return () => {};
+      });
+    stopWatcher = () => {
+      stopped = true;
+      unwatch();
+      for (const item of backlog.values()) item.resolve();
+      backlog.clear();
+    };
+    try {
+      const files = await folder.scanLibrary(fs, root, () => analysis.ready());
+      await handleImport(files);
+      await analysis.ready();
+      await applyPerspectives();
+      review.updated();
+      refreshCurrentMatchSessionSummaries();
+    } finally {
+      busy = false;
+      void drain();
+    }
   };
 
   let scanning = false;
@@ -1157,6 +1215,7 @@ async function startDesktopLibrary(): Promise<void> {
       if (scanning) return activeScan;
       scanning = true;
       ui.setScanning(true);
+      review.scanning(true);
     }
     const task = (async () => {
       try {
@@ -1164,6 +1223,7 @@ async function startDesktopLibrary(): Promise<void> {
       } finally {
         scanning = false;
         ui.setScanning(false);
+        review.scanning(false);
       }
     })();
     activeScan = task.catch(() => {});
@@ -1210,7 +1270,7 @@ async function startDesktopLibrary(): Promise<void> {
             adapter: opened.tauriOpenedFiles,
             getLibraryRoot: () => currentLibraryRoot,
             importLibrarySources: async (sources) => {
-              const res = await handleImport(sources);
+              const res = await handleImport(sources, true);
               return { summaries: res.summaries, errors: res.errors };
             },
             getLibrarySummaryById: (id) => libraryController.getSummaryById(id),
@@ -1261,6 +1321,7 @@ async function startDesktopLibrary(): Promise<void> {
   // Rescan / Change… cannot race with startup root resolution.
   scanning = true;
   ui.setScanning(true);
+  review.scanning(true);
 
   let initialFiles: import("./desktop/openedFiles.js").OpenedFileInfo[] = [];
   try {
@@ -1408,40 +1469,6 @@ async function init(): Promise<void> {
     },
     () => folderPicker.click(),
   );
-  sessionController = new SessionViewController(
-    sessionViewEl,
-    (summary) => {
-      navigateToMatch(summary.id);
-    },
-    (summary, port) => {
-      libraryController.selectPlayerPerspective(summary, port);
-      homeSidebarController.setData(
-        libraryController.getSummaries(),
-        libraryController.getIdentity(),
-      );
-      sessionController.setData(
-        libraryController.getSummaries(),
-        libraryController.getIdentity(),
-      );
-      sessionController.render();
-    },
-    (id) => {
-      libraryController.removeSummary(id);
-      homeSidebarController.setData(
-        libraryController.getSummaries(),
-        libraryController.getIdentity(),
-      );
-      sessionController.setData(
-        libraryController.getSummaries(),
-        libraryController.getIdentity(),
-      );
-      sessionController.render();
-    },
-    (session) => {
-      handleShowFailedEdgeGuards(session);
-    },
-  );
-
   // 2. Wire Header controls
   backToLibraryBtn.addEventListener("click", () => {
     navigateToLibrary();
@@ -1461,7 +1488,10 @@ async function init(): Promise<void> {
   // "failed edge guards across every game", which re-reads the whole library.
   document.getElementById("navSearchLink")?.addEventListener("click", (e) => {
     e.preventDefault();
-    navigateToSearch(defaultSearchCriteria());
+    navigateToSearch({
+      ...defaultSearchCriteria(),
+      sessionId: review.sessionId() ?? defaultSearchCriteria().sessionId,
+    });
   });
 
   sessionPrevGameBtn?.addEventListener("click", () => {
@@ -1473,6 +1503,13 @@ async function init(): Promise<void> {
     const id = sessionNextGameBtn.dataset.gameId;
     if (id) navigateToMatch(id);
   });
+
+  document
+    .getElementById("libStaleBannerBtn")
+    ?.addEventListener("click", () => {
+      if (desktopLibrary) void desktopLibrary.rescan();
+      else folderPicker.click();
+    });
 
   // Import button controls (delegated on homeSidebarEl — elements live inside
   // the persistent #librarySidebar shell, a sibling of libraryViewEl inside
@@ -1493,8 +1530,6 @@ async function init(): Promise<void> {
       filePicker.click();
     } else if (target.id === "importFolderBtn") {
       if (importDropdownMenu) importDropdownMenu.hidden = true;
-      folderPicker.click();
-    } else if (target.id === "libStaleBannerBtn") {
       folderPicker.click();
     } else {
       // Clicks outside the dropdown close it
@@ -1623,7 +1658,7 @@ async function init(): Promise<void> {
     })();
   });
 
-  aboutClearDataBtn.addEventListener("click", () => {
+  clearLocalDataBtn.addEventListener("click", () => {
     if (!window.confirm(t().clearLocalDataConfirm)) return;
     void clearLocalData(libraryStore).finally(() => {
       window.location.hash = "";
@@ -1650,17 +1685,6 @@ async function init(): Promise<void> {
       applyLanguage(lang);
     }
   });
-
-  // Theme select dropdown
-  if (themeSelect) {
-    themeSelect.addEventListener("change", () => {
-      const pref = themeSelect.value as ThemePreference;
-      if (pref === "system" || pref === "light" || pref === "dark") {
-        setThemePreference(pref);
-        updateThemeSelectUI(getEffectiveTheme(), pref);
-      }
-    });
-  }
 
   // About modal
   const openAboutModal = (): void => {
@@ -1713,30 +1737,16 @@ async function init(): Promise<void> {
   // 3. Initialize Theme & Language (before the demo-seeding progress text below,
   // and before the router's initial route can render anything, so both
   // are localized and styled from the very first frame)
-  initTheme((theme, pref) => {
-    updateThemeSelectUI(theme, pref);
-  });
+  initAppearance();
   const initialLang = initLanguage();
   applyLanguage(initialLang);
 
-  // 4. Seed Demo Replays: fetch the precomputed summaries JSON (one small
-  // request) rather than downloading and parsing every demo .rmgr file
-  // up front. Each summary's `url` is set from DEMO_REPLAY_FILENAMES so
-  // the full Replay is only fetched+parsed later, on demand, when the
-  // user actually opens that game (see the "match" branch of
-  // handleRouteChange, which already loads lazily from `summary.url`).
-  //
-  // 4a. ...unless this browser already has a saved library (IndexedDB),
-  // in which case that loads instead - no files needed until the user
-  // opens a game (see loadReplayForSummary).
-  let hasPersistedLibrary = false;
   try {
     libraryStore = await openLibraryStore();
     const persisted = await loadPersistedLibrary(libraryStore);
     staleEntries = persisted.staleEntries;
     staleMissingFromImport = false;
     if (persisted.summaries.length > 0 || persisted.staleEntries.length > 0) {
-      hasPersistedLibrary = true;
       libraryController.addSummaries(persisted.summaries);
       homeSidebarController.setData(
         libraryController.getSummaries(),
@@ -1752,10 +1762,69 @@ async function init(): Promise<void> {
   }
   renderStaleBanner();
 
+  review.connect({
+    games: () => libraryController.getSummaries(),
+    identity: () => libraryController.getIdentity(),
+    setPlayer(name) {
+      const current = libraryController.getIdentity();
+      const identity = matchesAlias(name, current)
+        ? current
+        : createDefaultIdentity(name);
+      if (!libraryController.getIsDemoMode()) saveIdentity(identity);
+      libraryController.setIdentity(identity);
+      homeSidebarController.setData(libraryController.getSummaries(), identity);
+    },
+    read: async (summary) => (await loadReplayForSummary(summary)).replay,
+    sample: loadSamples,
+    desktop: isTauri(),
+    folder: () =>
+      (isTauri()
+        ? document.getElementById("changeFolderBtn")
+        : folderPicker
+      )?.click(),
+    files: () => filePicker.click(),
+    player: matchController,
+    search: (sessionId) =>
+      navigateToSearch({ ...defaultSearchCriteria(), sessionId }),
+  });
+  if (isTauri()) {
+    await startDesktopLibrary().catch((err) =>
+      console.warn("Desktop library folder unavailable:", err),
+    );
+  }
+
+  // A copied sample URL (or a refresh while watching one) can restore the examples in an empty web
+  // library. Never mix sample games into an actual replay library.
+  const initialRoute = parseRoute(location.hash);
+  if (
+    !isTauri() &&
+    (initialRoute.view === "session" || initialRoute.view === "match") &&
+    !libraryController.getSummaries().length
+  )
+    await loadSamples(initialRoute.id);
+
+  // 5. Connect Router. onRoute() fires its callback once synchronously
+  // during registration for the current URL (covering a direct
+  // #/match/<id> load, not just #/) - keep the loading screen up through
+  // that first resolution, whichever branch it takes, then hide it.
+  let isFirstRoute = true;
+  onRoute((route) => {
+    const routePromise = handleRouteChange(route);
+    if (isFirstRoute) {
+      isFirstRoute = false;
+      void routePromise.finally(() => {
+        appLoadingScreen.hidden = true;
+      });
+    }
+  });
+}
+
+/** With a session or game id, loads the samples only if one of them has it. */
+async function loadSamples(requestedId?: string) {
   const demoSummaries: GameSummary[] = [];
   appLoadingProgressBar.style.setProperty("--progress-pct", "50%");
   appLoadingText.textContent = t().loadingDemoReplays;
-  if (!hasPersistedLibrary) {
+  if (!libraryController.getSummaries().length) {
     try {
       const response = await fetch(DEMO_SUMMARIES_URL);
       if (!response.ok) {
@@ -1786,6 +1855,13 @@ async function init(): Promise<void> {
     }
   }
 
+  if (
+    requestedId &&
+    !demoSummaries.some(
+      (g) => g.id === requestedId || `session_${g.id}` === requestedId,
+    )
+  )
+    return;
   if (demoSummaries.length > 0) {
     libraryController.setDemoMode(true);
     homeSidebarController.setDemoMode(true);
@@ -1866,32 +1942,5 @@ async function init(): Promise<void> {
       viewMode: existing?.viewMode ?? "canvas-muted",
     });
   }
-
-  if (isTauri()) {
-    // After demo setup so a real scan replaces demo mode, not the reverse.
-    // Awaits only initial OS-opened file handling (if any); normal launches
-    // return immediately while the library folder scan runs in the background.
-    try {
-      await startDesktopLibrary();
-    } catch (err) {
-      console.warn("Desktop library folder unavailable:", err);
-    }
-  }
-
-  // 5. Connect Router. onRoute() fires its callback once synchronously
-  // during registration for the current URL (covering a direct
-  // #/match/<id> load, not just #/) - keep the loading screen up through
-  // that first resolution, whichever branch it takes, then hide it.
-  let isFirstRoute = true;
-  onRoute((route) => {
-    const routePromise = handleRouteChange(route);
-    if (isFirstRoute) {
-      isFirstRoute = false;
-      void routePromise.finally(() => {
-        appLoadingScreen.hidden = true;
-      });
-    }
-  });
 }
-
 void init();

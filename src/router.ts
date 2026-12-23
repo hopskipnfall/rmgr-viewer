@@ -33,6 +33,7 @@ export interface EgwFilters {
   readonly since?: string;
   readonly opponent?: string;
   readonly session?: string;
+  readonly rules?: string;
 }
 
 export type Route =
@@ -98,6 +99,7 @@ function parseEgwFilters(queryStr: string): EgwFilters {
     ...(recency !== undefined && { recency }),
     ...(params.has("since") && { since: params.get("since")! }),
     ...(params.has("opponent") && { opponent: params.get("opponent")! }),
+    ...(params.has("rules") && { rules: params.get("rules")! }),
     ...(params.has("session") && { session: params.get("session")! }),
   };
 }
@@ -112,8 +114,12 @@ export function parseRoute(hash: string): Route {
     return { view: "preview" };
   }
   if (clean.startsWith("session/")) {
-    const id = decodeURIComponent(clean.slice("session/".length));
-    if (id) return { view: "session", id };
+    try {
+      const id = decodeURIComponent(clean.slice("session/".length));
+      if (id) return { view: "session", id };
+    } catch {
+      return { view: "library" };
+    }
   }
   if (clean.startsWith("matchup/")) {
     const parts = clean.slice("matchup/".length).split("/");
@@ -177,8 +183,12 @@ export function navigateToPreview(): void {
   window.location.hash = "#/preview";
 }
 
+export function sessionHash(id: string): string {
+  return `#/session/${encodeURIComponent(id)}`;
+}
+
 export function navigateToSession(id: string): void {
-  window.location.hash = `#/session/${encodeURIComponent(id)}`;
+  window.location.hash = sessionHash(id);
 }
 
 export function navigateToMatchup(myChar: number, oppChar: number): void {
@@ -216,6 +226,7 @@ export function recoveriesHash(
   if (filters?.opponent && filters.opponent !== "all") {
     params.set("opponent", filters.opponent);
   }
+  if (filters?.rules) params.set("rules", filters.rules);
   if (filters?.session && filters.session !== "all") {
     params.set("session", filters.session);
   }

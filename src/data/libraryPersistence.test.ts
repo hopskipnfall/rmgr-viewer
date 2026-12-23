@@ -322,3 +322,44 @@ describe("v7 files identified by fileId", () => {
     expect((await store.getAll())[0]!.sourcePath).toBe("edited.rmgr");
   });
 });
+
+it("attaches stale recordings immediately and checkpoints new games ahead of refreshes", async () => {
+  const store = await freshStore();
+  const [old, fresh] = demoFiles();
+  await importIntoLibrary(store, [old!]);
+  await store.putMany(
+    (await store.getAll()).map((row) => ({
+      ...row,
+      analysisVersion: ANALYSIS_VERSION - 1,
+    })),
+  );
+  const order: string[] = [];
+  let attached = false;
+  const chunks: string[][] = [];
+  await importIntoLibrary(
+    store,
+    [old!, fresh!],
+    undefined,
+    (matches) => {
+      expect(matches[0]?.source).toBe(old);
+      attached = true;
+    },
+    {
+      work: {
+        ready: async () => {},
+        async analyze(file) {
+          expect(attached).toBe(true);
+          if (file === old) expect((await store.getAll()).length).toBe(2);
+          order.push(file.name);
+          return importer.analyzeBytes(await file.read(), file.name, file.meta);
+        },
+      },
+      publish(batch) {
+        chunks.push(batch.map((g) => g.sourceName));
+      },
+    },
+  );
+  expect(order).toEqual([fresh!.name, old!.name]);
+  expect(chunks).toEqual([[fresh!.name], [old!.name]]);
+  expect((await loadPersistedLibrary(store)).staleEntries).toHaveLength(0);
+}, 30000);

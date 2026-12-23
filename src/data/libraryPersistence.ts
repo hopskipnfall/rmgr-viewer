@@ -1,3 +1,4 @@
+import type { AnalysisWork } from "./analysisLane";
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import {
   ANALYSIS_VERSION,
@@ -134,8 +135,17 @@ export async function importIntoLibrary(
    * early, redundant preview of the subset that didn't need parsing.
    */
   onFastPathMatched?: (summaries: readonly GameSummary[]) => void,
+  background?: {
+    work: AnalysisWork;
+    publish: (
+      summaries: GameSummary[],
+      newIds: PersistImportResult["newIds"],
+    ) => void;
+  },
 ): Promise<PersistImportResult> {
+  await background?.work.ready();
   const existing = await store.getAll();
+  await background?.work.ready();
   const byPath = new Map(existing.map((e) => [e.sourcePath, e]));
   const byId = new Map(existing.map((e) => [e.id, e]));
 
@@ -143,6 +153,8 @@ export async function importIntoLibrary(
   const attachedIds = new Set<string>();
   const toParse: ReplayFileSource[] = [];
 
+  const refresh: ReplayFileSource[] = [];
+  const playable: GameSummary[] = [];
   // 1. Fast path: unchanged files attach straight from the cache, unread.
   for (const file of files) {
     if (!file.name.toLowerCase().endsWith(".rmgr")) continue;
@@ -151,21 +163,95 @@ export async function importIntoLibrary(
       summaries.push(summaryFromEntry(match, file));
       attachedIds.add(match.id);
     } else if (!match) {
-      toParse.push(file);
+      const old = byPath.get(file.meta.sourcePath);
+      if (
+        background &&
+        old &&
+        old.size === file.meta.size &&
+        old.lastModified === file.meta.lastModified &&
+        !isKnownBadEncoding(old)
+      ) {
+        // The file is still playable while its derived counters are stale.
+        playable.push(summaryFromEntry(old, file));
+        refresh.push(file);
+      } else toParse.push(file);
     }
   }
-  onFastPathMatched?.(summaries);
+  onFastPathMatched?.([...summaries, ...playable]);
 
-  // 2. Parse the rest, collapsing copies of the same game.
-  const { games, errors } = await importReplayFiles(toParse, onProgress);
-  const preferred = new Map<string, ImportedGame>();
-  let duplicateCount = 0;
-  for (const game of games) {
-    const id = game.summary.id;
-    const seen = preferred.get(id);
-    if (seen) duplicateCount++;
-    preferred.set(id, seen ? pickPreferred(seen, game) : game);
+  // 2. New/changed recordings first, then refresh old stats, newest first.
+  // Preserve the original duplicate policy across batches. Delay potential
+  // v6→v7 replacements until we know whether both copies are present.
+  if (background) {
+    const newest = (a: ReplayFileSource, b: ReplayFileSource) =>
+      b.meta.lastModified - a.meta.lastModified;
+    toParse.sort(newest);
+    toParse.push(...refresh.sort(newest));
   }
+  const preferred = new Map<string, ImportedGame>();
+  const errors: ImportError[] = [];
+  const saved = new Set<string>();
+  const earlyIds: PersistImportResult["newIds"] = [];
+  let duplicateCount = 0;
+  for (let offset = 0; offset < toParse.length;) {
+    const end = background
+      ? Math.min(offset + (offset === 0 ? 1 : 12), toParse.length)
+      : toParse.length;
+    const part = await importReplayFiles(
+      toParse.slice(offset, end),
+      (p) =>
+        onProgress?.({
+          ...p,
+          loaded: offset + p.loaded,
+          total: toParse.length,
+        }),
+      background?.work,
+    );
+    await background?.work.ready();
+    errors.push(...part.errors);
+    const changed = new Map<string, ImportedGame>();
+    for (const game of part.games) {
+      const id = game.summary.id;
+      const seen = preferred.get(id);
+      if (seen) duplicateCount++;
+      if (seen && pickPreferred(seen, game) === seen) continue;
+      preferred.set(id, game);
+      if (!background || attachedIds.has(id)) continue;
+      if (
+        !byId.has(id) &&
+        id.startsWith("f_") &&
+        byId.has(
+          gameIdFor(game.summary.recordedAt.getTime(), game.summary.frameCount),
+        )
+      )
+        continue;
+      changed.set(id, game);
+    }
+    if (background && changed.size) {
+      const batch: StoredGame[] = [];
+      const additions: PersistImportResult["newIds"] = [];
+      for (const [id, game] of changed) {
+        const old = byId.get(id);
+        if (old?.manualPerspectivePort != null)
+          game.summary.manualPerspectivePort = old.manualPerspectivePort;
+        batch.push(entryFromImport(game, old?.manualPerspectivePort ?? null));
+        if (!old && !saved.has(id))
+          additions.push({ id, legacyId: legacyIdFor(game) });
+        saved.add(id);
+      }
+      await store.putMany(batch);
+      await background.work.ready();
+      earlyIds.push(...additions);
+      searchCache.clear();
+      background.publish(
+        [...changed.values()].map((g) => g.summary),
+        additions,
+      );
+    }
+    offset = end;
+  }
+  if (!toParse.length)
+    onProgress?.({ loaded: 0, total: 0, currentFileName: "" });
 
   // 3. Decide and write each parsed game.
   const writes: StoredGame[] = [];
@@ -174,6 +260,10 @@ export async function importIntoLibrary(
   for (const [id, game] of preferred) {
     if (attachedIds.has(id)) {
       duplicateCount++; // same game already attached via the fast path
+      continue;
+    }
+    if (saved.has(id)) {
+      summaries.push(game.summary);
       continue;
     }
     const current = byId.get(id);
@@ -211,7 +301,8 @@ export async function importIntoLibrary(
   await store.putMany(writes);
   for (const oldId of supersededIds) await store.delete(oldId);
 
-  const writtenIds = new Set(writes.map((w) => w.id));
+  await background?.work.ready();
+  const writtenIds = new Set([...saved, ...writes.map((w) => w.id)]);
   const staleEntries = existing.filter(
     (e) => isStale(e) && !writtenIds.has(e.id) && !supersededIds.includes(e.id),
   );
@@ -219,7 +310,13 @@ export async function importIntoLibrary(
   // The game set a cached search ran over just changed.
   searchCache.clear();
 
-  return { summaries, staleEntries, errors, duplicateCount, newIds };
+  return {
+    summaries,
+    staleEntries,
+    errors,
+    duplicateCount,
+    newIds: [...earlyIds, ...newIds],
+  };
 }
 
 export async function setManualPerspective(

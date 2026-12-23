@@ -1,3 +1,4 @@
+import type { AnalysisWork } from "./analysisLane";
 import { parseReplay } from "@hopskipnfall/rmgr";
 import { summarizeReplay, type GameSummary } from "./gameSummary.js";
 import type { FileMeta, ReplayFileSource } from "./replayFileSource.js";
@@ -73,6 +74,7 @@ function yieldToIdle(): Promise<void> {
 export async function importReplayFiles(
   files: readonly ReplayFileSource[],
   onProgress?: (progress: ImportProgress) => void,
+  work?: AnalysisWork,
 ): Promise<ImportResult> {
   const rmgrFiles = files.filter((f) => f.name.toLowerCase().endsWith(".rmgr"));
 
@@ -83,6 +85,7 @@ export async function importReplayFiles(
 
   for (let i = 0; i < total; i++) {
     const file = rmgrFiles[i]!;
+    await work?.ready();
     onProgress?.({
       loaded: i,
       total,
@@ -91,25 +94,14 @@ export async function importReplayFiles(
 
     // Yield so the UI remains responsive and progress renders (§3.5) -
     // see yieldToIdle()'s own comment for why this isn't a plain setTimeout.
-    await yieldToIdle();
+    if (!work) await yieldToIdle();
 
     try {
-      const bytes = await file.read();
-      const replay = await parseReplay(bytes);
-      const loaded: LoadedReplay = {
-        replay,
-        sourceName: file.name,
-        recordedAt: new Date(replay.header.recordedAtEpochMillis),
-      };
-
-      games.push({
-        summary: summarizeReplay(loaded, file),
-        contentHash: await sha256Hex(bytes),
-        formatVersion: replay.header.version,
-        recorderSchemaVersion:
-          replay.header.recorderSchemaVersion ?? replay.header.familyVersion,
-        meta: file.meta,
-      });
+      const game = work
+        ? await work.analyze(file)
+        : await analyzeBytes(await file.read(), file.name, file.meta);
+      game.summary.source = file;
+      games.push(game);
     } catch (err) {
       errors.push({
         fileName: file.name,
@@ -125,4 +117,25 @@ export async function importReplayFiles(
   });
 
   return { games, errors };
+}
+
+export async function analyzeBytes(
+  bytes: Uint8Array,
+  sourceName: string,
+  meta: FileMeta,
+): Promise<ImportedGame> {
+  const replay = await parseReplay(bytes);
+  const loaded: LoadedReplay = {
+    replay,
+    sourceName,
+    recordedAt: new Date(replay.header.recordedAtEpochMillis),
+  };
+  return {
+    summary: summarizeReplay(loaded, null),
+    contentHash: await sha256Hex(bytes),
+    formatVersion: replay.header.version,
+    recorderSchemaVersion:
+      replay.header.recorderSchemaVersion ?? replay.header.familyVersion,
+    meta,
+  };
 }

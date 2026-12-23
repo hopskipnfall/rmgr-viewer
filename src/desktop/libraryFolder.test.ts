@@ -108,6 +108,30 @@ describe("resolveRoot", () => {
 });
 
 describe("scanLibrary", () => {
+  it("leaves the disk alone while playback blocks scanning", async () => {
+    const fs = fakeFs({ "/r/a.rmgr": file(1) });
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const scan = scanLibrary(fs, "/r", () => gate);
+    await Promise.resolve();
+    expect(fs.readDir).not.toHaveBeenCalled();
+    resume();
+    expect(await scan).toHaveLength(1);
+  });
+
+  it("keeps scanning if a recording vanishes after enumeration", async () => {
+    const fs = fakeFs({ "/r/a.rmgr": file(1), "/r/b.rmgr": file(2) });
+    fs.stat.mockImplementationOnce(async () => {
+      delete fs.files["/r/a.rmgr"];
+      throw new Error("ENOENT");
+    });
+    expect((await scanLibrary(fs, "/r")).map((s) => s.name)).toEqual([
+      "b.rmgr",
+    ]);
+  });
+
   it("recurses, keeps only .rmgr (case-insensitive) and reads no bytes", async () => {
     const fs = fakeFs({
       "/r/a.rmgr": file(1),
@@ -144,6 +168,45 @@ describe("startWatcher", () => {
     );
     return { fs, onSource, onRemove, onError };
   };
+
+  it("parks incoming files until playback ends and ignores stopped watchers", async () => {
+    const fs = fakeFs({ "/r/a.rmgr": file(10) });
+    let resume!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const onSource = vi.fn(async () => {});
+    const stop = await startWatcher(
+      fs,
+      "/r",
+      { onSource, onRemove: vi.fn(), onError: vi.fn() },
+      { ready: () => gate },
+    );
+    fs.emit({ kind: "create", paths: ["/r/a.rmgr"] });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(fs.stat).not.toHaveBeenCalled();
+    resume();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(onSource).toHaveBeenCalledOnce();
+    fs.emit({ kind: "modify", paths: ["/r/a.rmgr"] });
+    await vi.advanceTimersByTimeAsync(10);
+    stop();
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(onSource).toHaveBeenCalledOnce();
+  });
+
+  it("rechecks a recording changed while it was being imported", async () => {
+    const { fs, onSource } = await setup({ "/r/a.rmgr": file(10) });
+    onSource.mockImplementationOnce(async () => {
+      fs.files["/r/a.rmgr"] = file(11);
+      fs.emit({ kind: "modify", paths: ["/r/a.rmgr"] });
+    });
+    fs.emit({ kind: "create", paths: ["/r/a.rmgr"] });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(onSource.mock.calls.map(([source]) => source.meta.size)).toEqual([
+      10, 11,
+    ]);
+  });
 
   it("waits for the size to settle before importing", async () => {
     const { fs, onSource } = await setup({ "/r/a.rmgr": file(10) });

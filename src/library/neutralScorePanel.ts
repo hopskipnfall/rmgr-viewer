@@ -10,16 +10,34 @@ import {
 function reasonLabel(reason: NeutralOpeningReason): string {
   const tr = t();
   switch (reason) {
+    case "missed-z-cancel":
+      return tr.neutralReasonMissedZCancel;
     case "shield-pressure":
       return tr.neutralReasonShieldPressure;
+    case "shield-punish":
+      return tr.neutralReasonShieldPunish;
+    case "roll-punish":
+      return tr.neutralReasonRollPunish;
     case "landing-lag":
       return tr.neutralReasonLandingLag;
+    case "ledge-punish":
+      return tr.neutralReasonLedgePunish;
+    case "tech-chase":
+      return tr.neutralReasonTechChase;
     case "whiff-punish":
       return tr.neutralReasonWhiffPunish;
+    case "stuffed-startup":
+      return tr.neutralReasonStuffedStartup;
+    case "unsafe-hit":
+      return tr.neutralReasonUnsafeHit;
     case "jump-punish":
       return tr.neutralReasonJumpPunish;
+    case "air-hit":
+      return tr.neutralReasonAirHit;
     case "standing-hit":
       return tr.neutralReasonStandingHit;
+    case "trade":
+      return tr.neutralReasonTrade;
     case "reversal":
       return tr.neutralReasonReversal;
     case "unknown":
@@ -133,6 +151,25 @@ export class NeutralScorePanel {
       })
       .join("");
 
+    const hasReversals =
+      rates.openingsWonByReversal + rates.openingsLostByReversal > 0;
+    const reversalDiff =
+      rates.reversalWonPct !== null && rates.reversalLostPct !== null
+        ? rates.reversalWonPct - rates.reversalLostPct
+        : null;
+    const reversalFooter = hasReversals
+      ? `
+        <tfoot>
+          <tr class="neutral-fingerprint-reversal-row">
+            <td>${escapeHtml(tr.neutralReasonReversal)}</td>
+            <td>${rates.reversalWonPct !== null ? `${Math.round(rates.reversalWonPct)}%` : "—"}</td>
+            <td>${rates.reversalLostPct !== null ? `${Math.round(rates.reversalLostPct)}%` : "—"}</td>
+            <td class="${deltaClass(reversalDiff)}">${reversalDiff !== null ? `${reversalDiff > 0 ? "+" : ""}${Math.round(reversalDiff)}` : "—"}</td>
+          </tr>
+        </tfoot>
+      `
+      : "";
+
     this.container.innerHTML = `
       <div class="neutral-score-panel">
         <div class="neutral-score-headline">
@@ -206,6 +243,7 @@ export class NeutralScorePanel {
               </tr>
             </thead>
             <tbody>${fingerprintRows}</tbody>
+            ${reversalFooter}
           </table>
         </div>
         `

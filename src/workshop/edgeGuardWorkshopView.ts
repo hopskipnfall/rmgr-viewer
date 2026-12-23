@@ -33,6 +33,7 @@ export class EdgeGuardWorkshopViewController {
   private loadReplay: (summary: GameSummary) => Promise<LoadedReplay>;
   private onJumpToMatch: (clip: PlaylistClip) => void;
 
+  private rules?: string;
   private myChar: number = 0;
   private oppChar: number = 0;
   private summaries: GameSummary[] = [];
@@ -88,6 +89,7 @@ export class EdgeGuardWorkshopViewController {
     identity: Identity,
     initialFilters?: EgwFilters,
   ): Promise<void> {
+    this.rules = initialFilters?.rules;
     this.myChar = myChar;
     this.oppChar = oppChar;
     this.summaries = summaries;
@@ -118,7 +120,10 @@ export class EdgeGuardWorkshopViewController {
     const matchupGames = filterGameSummaries(summaries, identity, {
       yourCharacterId: myChar,
       oppCharacterId: oppChar,
-    });
+    }).filter(
+      ({ summary }) =>
+        !this.rules || (summary.rules ?? "Unknown") === this.rules,
+    );
 
     const sessions = groupGamesIntoSessions(summaries, identity);
     const gameSessionMap = new Map<string, string>();
@@ -250,7 +255,8 @@ export class EdgeGuardWorkshopViewController {
         <div class="egw-toolbar">
           <!-- Row 1: identity, live outcome summary, export -->
           <div class="egw-toolbar-row">
-            <a href="#/matchup/${this.myChar}/${this.oppChar}" class="egw-back-btn" title="${escapeHtml(tr.edgeGuardWorkshopBackToMatchup)}">
+            ${this.rules ? "<small>" + escapeHtml(this.rules) + " rules</small>" : ""}
+ <a href="#/progress" class="egw-back-btn" title="Progress">
               &larr;
             </a>
 
@@ -425,6 +431,7 @@ export class EdgeGuardWorkshopViewController {
   private updateFiltersInUrl(): void {
     if (typeof history === "undefined") return;
     const hash = recoveriesHash(this.myChar, this.oppChar, {
+      rules: this.rules,
       jumps: this.filters.jumps,
       outcome: this.filters.outcome,
       recency: this.filters.recency,
@@ -983,6 +990,13 @@ export class EdgeGuardWorkshopViewController {
       this.animFrameId = null;
     }
     this.updatePlayBtnUI();
+  }
+
+  public deactivate() {
+    this.loadToken++;
+    this.pausePlayback();
+    this.themeObserver?.disconnect();
+    document.removeEventListener("keydown", this.handleKeyDown);
   }
 
   private stopPlayback(): void {

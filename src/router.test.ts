@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { parseRoute, searchHash, type SearchRouteCriteria } from "./router.js";
+import {
+  parseRoute,
+  searchHash,
+  sessionHash,
+  type SearchRouteCriteria,
+} from "./router.js";
 
 const base: SearchRouteCriteria = {
   type: "edgeGuards",
@@ -51,5 +56,16 @@ describe("search route", () => {
       result: "failure",
       playerName: "nue",
     });
+  });
+});
+
+describe("session links", () => {
+  it("round-trips the session ID including reserved characters", () => {
+    const id = "session_g_abc/3 #1";
+    expect(parseRoute(sessionHash(id))).toEqual({ view: "session", id });
+  });
+  it("falls back to the library for empty or broken links", () => {
+    for (const hash of ["#/session/", "#/session/%xx"])
+      expect(parseRoute(hash)).toEqual({ view: "library" });
   });
 });

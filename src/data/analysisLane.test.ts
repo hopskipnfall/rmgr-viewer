@@ -1,0 +1,65 @@
+import { expect, it, vi } from "vitest";
+import { AnalysisLane } from "./analysisLane";
+
+function fixture() {
+  const workers: {
+    terminate: ReturnType<typeof vi.fn>;
+    postMessage: ReturnType<typeof vi.fn>;
+    onmessage: ((e: { data: unknown }) => void) | null;
+  }[] = [];
+  const lane = new AnalysisLane(() => {
+    const worker = {
+      terminate: vi.fn(),
+      postMessage: vi.fn(),
+      onmessage: null,
+    };
+    workers.push(worker);
+    return worker as unknown as Worker;
+  });
+  const file = {
+    name: "match.rmgr",
+    meta: { sourcePath: "match.rmgr", size: 1, lastModified: 10 },
+    read: vi.fn(async () => new Uint8Array([1])),
+  };
+  const finish = (n: number) =>
+    workers[n]?.onmessage?.({ data: { game: { summary: { id: "match" } } } });
+  return { lane, workers, file, finish };
+}
+it("interrupts an active analysis, parks queued reads, then retries in order", async () => {
+  const { lane, workers, file, finish } = fixture();
+  const first = lane.analyze(file);
+  const second = lane.analyze(file);
+  await vi.waitFor(() =>
+    expect(workers[0]?.postMessage).toHaveBeenCalledOnce(),
+  );
+  lane.setPlayback(true);
+  await new Promise((r) => setTimeout(r, 5));
+  expect(workers[0]?.terminate).toHaveBeenCalledOnce();
+  expect(file.read).toHaveBeenCalledOnce();
+  lane.setPlayback(false);
+  await vi.waitFor(() =>
+    expect(workers[1]?.postMessage).toHaveBeenCalledOnce(),
+  );
+  finish(1);
+  expect((await first).summary.source).toBe(file);
+  await vi.waitFor(() =>
+    expect(workers[1]?.postMessage).toHaveBeenCalledTimes(2),
+  );
+  finish(1);
+  await second;
+  expect(file.read).toHaveBeenCalledTimes(3);
+});
+it("does not start a worker when playback begins during disk I/O", async () => {
+  const { lane, workers, file, finish } = fixture();
+  file.read.mockImplementationOnce(async () => {
+    lane.setPlayback(true);
+    return new Uint8Array([1]);
+  });
+  const result = lane.analyze(file);
+  await vi.waitFor(() => expect(file.read).toHaveBeenCalledOnce());
+  expect(workers).toHaveLength(0);
+  lane.setPlayback(false);
+  await vi.waitFor(() => expect(workers).toHaveLength(1));
+  finish(0);
+  await result;
+});
