@@ -310,6 +310,22 @@ fn handle_opened_paths(app: &tauri::AppHandle, paths: Vec<OpenedPath>) {
 }
 
 #[tauri::command]
+async fn library_request(
+    app: tauri::AppHandle,
+    library: uuid::Uuid,
+    request: rmgr_catalog::Request,
+) -> Result<serde_json::Value, String> {
+    let parent = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("libraries");
+    tauri::async_runtime::spawn_blocking(move || rmgr_catalog::execute(&parent, library, request))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 fn take_opened_files(state: tauri::State<'_, OpenedFiles>) -> Vec<OpenedFileInfo> {
     state.take_pending()
 }
@@ -375,6 +391,7 @@ fn main() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_persisted_scope::init())
         .invoke_handler(tauri::generate_handler![
+            library_request,
             take_opened_files,
             read_opened_file,
             classify_opened_file
