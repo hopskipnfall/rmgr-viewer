@@ -41,6 +41,7 @@ function drawKirbyAttackPose(
   skeleton: CharacterSkeleton,
   u: number,
   dir: number,
+  actionStateId: number,
   pal: KirbyPalette,
 ): void {
   const facingRight = dir >= 0;
@@ -78,6 +79,66 @@ function drawKirbyAttackPose(
 
   // JP Kirby scales cleanly (~1.033x) via body -> head_top distance!
   const s = Math.max(0.85, lenPt(subPt(headTop, body)) / (u * KIRBY_HEAD_DIST));
+
+  // Forward throw landing (0xe6): Kirby squashes pancake-flat on the ground with feet peeking up!
+  if (actionStateId === 0xe6) {
+    const flatBody = { x: body.x, y: oy - 34 * u * s };
+    drawOrientedEllipse(
+      ctx,
+      { x: flatBody.x, y: flatBody.y - 42 * u * s },
+      56 * u * s,
+      36 * u * s,
+      worldFwd,
+      pal.foot,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawOrientedEllipse(
+      ctx,
+      { x: flatBody.x - headFwd.x * 135 * u * s, y: flatBody.y + 8 * u * s },
+      44 * u * s,
+      18 * u * s,
+      worldFwd,
+      pal.pink,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawOrientedEllipse(
+      ctx,
+      { x: flatBody.x + headFwd.x * 135 * u * s, y: flatBody.y + 8 * u * s },
+      44 * u * s,
+      18 * u * s,
+      worldFwd,
+      pal.pink,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawOrientedEllipse(
+      ctx,
+      flatBody,
+      152 * u * s,
+      38 * u * s,
+      worldFwd,
+      pal.pink,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    return;
+  }
+
+  const isInhale =
+    actionStateId === 0x10e ||
+    actionStateId === 0x110 ||
+    actionStateId === 0x117 ||
+    actionStateId === 0x119;
+  const isMouthful =
+    actionStateId === 0x111 ||
+    actionStateId === 0x113 ||
+    actionStateId === 0x114 ||
+    actionStateId === 0x11a ||
+    actionStateId === 0x11c ||
+    actionStateId === 0x11d;
+  const isSpit = actionStateId === 0x112 || actionStateId === 0x11b;
 
   const drawFoot = (foot: JointPoint, toe: JointPoint) => {
     const vec = subPt(toe, foot);
@@ -198,29 +259,88 @@ function drawKirbyAttackPose(
     drawEye(frontShift - 14 * u * s, 13 * u * s, 30 * u * s);
     drawEye(frontShift + 20 * u * s, 11 * u * s, 27 * u * s);
 
-    // Open smile / mouth oriented with head
-    const mouthC = basisPt(
-      body,
-      headFwd,
-      headUp,
-      frontShift + 4 * u * s,
-      -14 * u * s,
-    );
-    const angle = Math.atan2(headFwd.y, headFwd.x);
-    ctx.save();
-    ctx.translate(mouthC.x, mouthC.y);
-    ctx.rotate(angle);
-    if (dotPt(headUp, perpPt(headFwd)) > 0) {
-      ctx.scale(1, -1);
+    // Mouth expression: wide-open oval for inhale, pursed line for mouthful, small "O" for spit, smile otherwise.
+    if (isInhale) {
+      const mC = basisPt(
+        body,
+        headFwd,
+        headUp,
+        frontShift + 26 * u * s,
+        -12 * u * s,
+      );
+      drawOrientedEllipse(
+        ctx,
+        mC,
+        36 * u * s,
+        46 * u * s,
+        headFwd,
+        pal.mouth,
+        pal.outline,
+        Math.max(0.9, 0.85 * pal.outlineWidth),
+      );
+    } else if (isMouthful) {
+      const m0 = basisPt(
+        body,
+        headFwd,
+        headUp,
+        frontShift - 8 * u * s,
+        -16 * u * s,
+      );
+      const m1 = basisPt(
+        body,
+        headFwd,
+        headUp,
+        frontShift + 20 * u * s,
+        -14 * u * s,
+      );
+      ctx.beginPath();
+      ctx.moveTo(m0.x, m0.y);
+      ctx.lineTo(m1.x, m1.y);
+      ctx.strokeStyle = pal.outline;
+      ctx.lineWidth = Math.max(1.2, 6 * u * s);
+      ctx.stroke();
+    } else if (isSpit) {
+      const mC = basisPt(
+        body,
+        headFwd,
+        headUp,
+        frontShift + 16 * u * s,
+        -12 * u * s,
+      );
+      drawOrientedEllipse(
+        ctx,
+        mC,
+        15 * u * s,
+        20 * u * s,
+        headFwd,
+        pal.mouth,
+        pal.outline,
+        0.9,
+      );
+    } else {
+      const mouthC = basisPt(
+        body,
+        headFwd,
+        headUp,
+        frontShift + 4 * u * s,
+        -14 * u * s,
+      );
+      const angle = Math.atan2(headFwd.y, headFwd.x);
+      ctx.save();
+      ctx.translate(mouthC.x, mouthC.y);
+      ctx.rotate(angle);
+      if (dotPt(headUp, perpPt(headFwd)) > 0) {
+        ctx.scale(1, -1);
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(0.1, 13 * u * s), 0, Math.PI);
+      ctx.fillStyle = pal.mouth;
+      ctx.fill();
+      ctx.strokeStyle = pal.outline;
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.restore();
     }
-    ctx.beginPath();
-    ctx.arc(0, 0, Math.max(0.1, 13 * u * s), 0, Math.PI);
-    ctx.fillStyle = pal.mouth;
-    ctx.fill();
-    ctx.strokeStyle = pal.outline;
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-    ctx.restore();
   };
 
   const leftIsNear = !facingRight;
@@ -349,17 +469,26 @@ export function drawKirbyPolygons(
   );
 
   if (attackActionStateId !== undefined && idleSkeleton) {
-    drawKirbyAttackPose(ctx, posX, y, idleSkeleton, rig.unit, effectiveDir, {
-      pink: pinkColor,
-      foot: redFootColor,
-      cheek: cheekColor,
-      eyeBlue,
-      mouth: mouthColor,
-      dark: resolveColor("#18181b", isOpponent),
-      white: resolveColor("#ffffff", isOpponent),
-      outline: outlineColor,
-      outlineWidth,
-    });
+    drawKirbyAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      attackActionStateId,
+      {
+        pink: pinkColor,
+        foot: redFootColor,
+        cheek: cheekColor,
+        eyeBlue,
+        mouth: mouthColor,
+        dark: resolveColor("#18181b", isOpponent),
+        white: resolveColor("#ffffff", isOpponent),
+        outline: outlineColor,
+        outlineWidth,
+      },
+    );
     drawCharacterStateAuras(
       ctx,
       posX,

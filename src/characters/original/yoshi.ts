@@ -283,8 +283,9 @@ function drawYoshiAttackPose(
       pal.outlineWidth,
     );
 
-    const snoutRx = 128 * u * headScale;
-    const snoutRy = 92 * u * headScale;
+    const isHolding = actionStateId === 0xa7 || actionStateId === 0xa8;
+    const snoutRx = (isHolding ? 150 : 128) * u * headScale;
+    const snoutRy = (isHolding ? 104 : 92) * u * headScale;
     const snoutCenter = addPt(
       neck,
       addPt(
@@ -351,8 +352,6 @@ function drawYoshiAttackPose(
     if (pal.superArmor) ctx.shadowBlur = 5;
   };
 
-  void worldFwd;
-
   const leftIsNear = !facingRight;
   const farLeg = leftIsNear
     ? { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe }
@@ -362,6 +361,42 @@ function drawYoshiAttackPose(
     : { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe };
 
   // Clean idle-matching depth order (NO skinny stick arms!)
+  // Exception: on ledge hang (0x54, 0x55), draw Yoshi's chunky reaching arm gripping the corner.
+  if (actionStateId === 0x54 || actionStateId === 0x55) {
+    const lSh = j(5);
+    const lElb = j(6);
+    const lHand = j(7);
+    const lTip = j(8);
+    const seg1 = boneBasis(lSh, lHand, worldFwd);
+    const seg2 = boneBasis(lHand, lTip, seg1.dir);
+    const handN = seg2.normal;
+    drawPoly(
+      ctx,
+      [
+        addPt(lSh, mulPt(seg1.normal, -30 * u)),
+        addPt(lElb, mulPt(seg1.normal, -26 * u)),
+        addPt(lHand, mulPt(seg1.normal, -22 * u)),
+        addPt(lTip, mulPt(handN, -20 * u)),
+        addPt(lTip, mulPt(handN, 22 * u)),
+        addPt(lHand, mulPt(seg1.normal, 26 * u)),
+        addPt(lElb, mulPt(seg1.normal, 28 * u)),
+        addPt(lSh, mulPt(seg1.normal, 32 * u)),
+      ],
+      pal.green,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawOrientedEllipse(
+      ctx,
+      lHand,
+      26 * u,
+      22 * u,
+      seg2.dir,
+      pal.green,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  }
   drawLeg(farLeg.hip, farLeg.knee, farLeg.foot, farLeg.toe);
   drawTailAndShell();
   drawBodyAndHead();

@@ -134,7 +134,10 @@ function drawDkAttackPose(
     const fore = boneBasis(elb, hand, upper.dir);
 
     let fistExt = 34 * u;
-    if (!badHandTip) {
+    if (actionStateId === 0xe9) {
+      // Hand Slap: keep the slapping forearm compact & grounded above the floor line (y = oy)
+      fistExt = 18 * u;
+    } else if (!badHandTip) {
       const tipLen = lenPt(subPt(tip, hand));
       if (tipLen > 16 * u) {
         fistExt = Math.min(tipLen * 0.65, 72 * u);
@@ -145,7 +148,11 @@ function drawDkAttackPose(
       fistExt = 24 * u;
     }
 
-    const endPt = addPt(hand, mulPt(fore.dir, fistExt));
+    const rawEndPt = addPt(hand, mulPt(fore.dir, fistExt));
+    const endPt =
+      actionStateId === 0xe9 && rawEndPt.y > oy - 48 * u
+        ? { x: rawEndPt.x, y: oy - 48 * u }
+        : rawEndPt;
     const startPt = addPt(sh, mulPt(upper.dir, -16 * u));
     const totalVec = subPt(endPt, startPt);
     const totalLen = lenPt(totalVec);

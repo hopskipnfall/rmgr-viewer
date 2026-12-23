@@ -254,6 +254,39 @@ function drawJigglypuffAttackPose(
     if (actionStateId === 0x4f) return;
 
     const frontShift = isFrontView ? 0 : 62 * u;
+    const isSing = actionStateId === 0xe8 || actionStateId === 0xe9;
+    const isRest = actionStateId === 0xea || actionStateId === 0xeb;
+
+    const drawClosedEye = (along: number, rx: number, arcUp: boolean) => {
+      const e = basisPt(body, earFwd, earUp, along, 10 * u);
+      const angle = Math.atan2(earFwd.y, earFwd.x);
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(angle);
+      if (dotPt(earUp, perpPt(earFwd)) > 0) {
+        ctx.scale(1, -1);
+      }
+      ctx.beginPath();
+      if (arcUp) {
+        // Gentle downward-curving closed eyelash arc (serene singing eyes)
+        ctx.arc(
+          0,
+          -rx * 0.15,
+          Math.max(0.1, rx * 0.78),
+          0.18 * Math.PI,
+          0.82 * Math.PI,
+        );
+      } else {
+        // Peaceful sleeping eyelid arc
+        ctx.moveTo(-rx * 0.72, 0);
+        ctx.quadraticCurveTo(0, rx * 0.42, rx * 0.72, 0);
+      }
+      ctx.strokeStyle = pal.outline;
+      ctx.lineWidth = Math.max(1.5, 9 * u);
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.restore();
+    };
 
     const drawEye = (along: number, r: number) => {
       const e = basisPt(body, earFwd, earUp, along, 10 * u);
@@ -264,7 +297,10 @@ function drawJigglypuffAttackPose(
       drawOrientedEllipse(ctx, hi2, r * 0.16, r * 0.16, earFwd, pal.white);
     };
 
-    if (isFrontView) {
+    if (isSing || isRest) {
+      drawClosedEye(frontShift - 18 * u, 30 * u, isSing);
+      drawClosedEye(frontShift + 42 * u, 25 * u, isSing);
+    } else if (isFrontView) {
       drawEye(-50 * u, 32 * u);
       drawEye(50 * u, 32 * u);
     } else {
@@ -272,7 +308,7 @@ function drawJigglypuffAttackPose(
       drawEye(frontShift + 42 * u, 26 * u);
     }
 
-    // Cute smile arc oriented with head
+    // Mouth: tiny open "O" for Sing, calm tiny dot for Rest, smile otherwise
     const mouthC = basisPt(
       body,
       earFwd,
@@ -280,6 +316,23 @@ function drawJigglypuffAttackPose(
       isFrontView ? 0 : frontShift + 14 * u,
       -28 * u,
     );
+    if (isSing) {
+      drawOrientedEllipse(
+        ctx,
+        mouthC,
+        13 * u,
+        17 * u,
+        earFwd,
+        pal.mouth,
+        pal.outline,
+        0.9,
+      );
+      return;
+    }
+    if (isRest) {
+      drawOrientedEllipse(ctx, mouthC, 8 * u, 6 * u, earFwd, pal.mouth);
+      return;
+    }
     const angle = Math.atan2(earFwd.y, earFwd.x);
     ctx.save();
     ctx.translate(mouthC.x, mouthC.y);

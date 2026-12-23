@@ -6,6 +6,20 @@ import {
   isYoshiCharacter,
 } from "../common/index.js";
 
+export interface AttackPoseBounds {
+  /** Center of the fighter's active pose in screen coordinates. */
+  readonly centerX: number;
+  readonly centerY: number;
+  /** Half-extent covering the fighter's active pose body in screen pixels. */
+  readonly bodyRadius: number;
+  /** Screen position of the forward-most limb tip of the active pose. */
+  readonly frontTipX: number;
+  readonly frontTipY: number;
+  /** Screen position of the forward-most upper-body joint (for grab hands). */
+  readonly grabTipX: number;
+  readonly grabTipY: number;
+}
+
 export function drawAttackArc(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -19,6 +33,7 @@ export function drawAttackArc(
   canAngle?: boolean,
   actionFrameCounter?: number,
   characterId?: number,
+  poseBounds?: AttackPoseBounds | null,
 ): void {
   const frame = actionFrameCounter !== undefined ? actionFrameCounter : 7;
   const baseRadius = Math.max(halfWidth, heightPx * 0.5);
@@ -27,11 +42,16 @@ export function drawAttackArc(
     // Nair: 360-degree rotating 4-vane aerodynamic cyclone / turbine vortex with concentric trailing echo ripple
     // Outward expansion in frames 0-6 (7 frames of travel), then sustained at peak reach with energized shimmer
     //
-    // Sized off halfWidth rather than baseRadius (which is dominated by heightPx * 0.5 for most
-    // characters): a ring scaled to half the character's full height reads as detached from the
-    // body, and the effect is worst on the tallest models (e.g. Captain Falcon, Samus) since a
-    // taller heightPx pushes baseRadius - and the ring - proportionally larger.
-    const nairBaseRadius = halfWidth;
+    // When an active skeleton/art pose is present, center on the pose body and size to wrap it
+    // cleanly (handling fighters whose nair pose rises above standing centerY like Pikachu, or
+    // whose standing width is narrow relative to height like Ness).
+    const nairX = poseBounds ? poseBounds.centerX : x;
+    const nairY = poseBounds ? poseBounds.centerY : centerY;
+    const nairBaseRadius = Math.max(
+      poseBounds ? poseBounds.bodyRadius : 0,
+      halfWidth,
+      heightPx * 0.42,
+    );
     const isEndlag = frame >= 9;
     const activeAlpha = isEndlag
       ? Math.max(0.4, 1.0 - (frame - 8) * 0.045)
@@ -48,7 +68,7 @@ export function drawAttackArc(
     // Concentric trailing ripple ring (expanding behind the main wave)
     const echoRadius = Math.max(nairBaseRadius * 0.7, radius * 0.82);
     ctx.beginPath();
-    ctx.arc(x, centerY, echoRadius, 0, Math.PI * 2);
+    ctx.arc(nairX, nairY, echoRadius, 0, Math.PI * 2);
     ctx.strokeStyle = hexToRgba(color, 0.45 * activeAlpha);
     ctx.lineWidth = 2.4;
     ctx.stroke();
@@ -56,7 +76,7 @@ export function drawAttackArc(
     // Primary aerodynamic ring in port color with energetic glow
     ctx.save();
     ctx.beginPath();
-    ctx.arc(x, centerY, radius, 0, Math.PI * 2);
+    ctx.arc(nairX, nairY, radius, 0, Math.PI * 2);
     ctx.strokeStyle = hexToRgba(color, 0.95 * activeAlpha);
     ctx.lineWidth = 4.2;
     ctx.shadowColor = color;
@@ -68,15 +88,16 @@ export function drawAttackArc(
     const spinAngle = frame * 0.22;
     for (let i = 0; i < 4; i++) {
       const vaneAngle = spinAngle + (i * Math.PI) / 2;
-      const innerX = x + Math.cos(vaneAngle - 0.32) * echoRadius;
-      const innerY = centerY + Math.sin(vaneAngle - 0.32) * echoRadius;
-      const outerX = x + Math.cos(vaneAngle) * (radius + (isEndlag ? 0 : 2));
+      const innerX = nairX + Math.cos(vaneAngle - 0.32) * echoRadius;
+      const innerY = nairY + Math.sin(vaneAngle - 0.32) * echoRadius;
+      const outerX =
+        nairX + Math.cos(vaneAngle) * (radius + (isEndlag ? 0 : 2));
       const outerY =
-        centerY + Math.sin(vaneAngle) * (radius + (isEndlag ? 0 : 2));
+        nairY + Math.sin(vaneAngle) * (radius + (isEndlag ? 0 : 2));
       const ctrlX =
-        x + Math.cos(vaneAngle - 0.12) * ((echoRadius + radius) / 2);
+        nairX + Math.cos(vaneAngle - 0.12) * ((echoRadius + radius) / 2);
       const ctrlY =
-        centerY + Math.sin(vaneAngle - 0.12) * ((echoRadius + radius) / 2);
+        nairY + Math.sin(vaneAngle - 0.12) * ((echoRadius + radius) / 2);
 
       ctx.beginPath();
       ctx.moveTo(innerX, innerY);
@@ -97,10 +118,10 @@ export function drawAttackArc(
 
         // Tangential kinetic spark streak at perimeter tip
         const sparkAngle = vaneAngle + 0.08;
-        const sx = x + Math.cos(sparkAngle) * (radius + 1.5);
-        const sy = centerY + Math.sin(sparkAngle) * (radius + 1.5);
-        const ex = x + Math.cos(sparkAngle + 0.05) * (radius + 2.5);
-        const ey = centerY + Math.sin(sparkAngle + 0.05) * (radius + 2.5);
+        const sx = nairX + Math.cos(sparkAngle) * (radius + 1.5);
+        const sy = nairY + Math.sin(sparkAngle) * (radius + 1.5);
+        const ex = nairX + Math.cos(sparkAngle + 0.05) * (radius + 2.5);
+        const ey = nairY + Math.sin(sparkAngle + 0.05) * (radius + 2.5);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(ex, ey);
@@ -113,7 +134,7 @@ export function drawAttackArc(
     // 4. White-hot outer rim core (dissolves during endlag)
     if (!isEndlag) {
       ctx.beginPath();
-      ctx.arc(x, centerY, radius, 0, Math.PI * 2);
+      ctx.arc(nairX, nairY, radius, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
       ctx.lineWidth = 2.0;
       ctx.stroke();
@@ -402,10 +423,20 @@ export function drawAttackArc(
     ctx.save();
     const dir = facingRight ? 1 : -1;
     const noseX = x + dir * halfWidth;
-    const gloveW = Math.max(8, halfWidth * 0.52);
+    const gloveW = Math.max(8, Math.max(halfWidth, heightPx * 0.35) * 0.52);
     const gloveH = Math.max(8, heightPx * 0.24);
-    const gloveX = noseX + dir * Math.max(3, halfWidth * 0.18);
-    const gloveY = centerY - heightPx * 0.05;
+    // When a posed skeleton lunges forward past standing halfWidth (e.g. Fox jab1),
+    // place the boxing glove ahead of the outstretched strike tip instead of over the face.
+    const usePoseTip =
+      poseBounds !== null &&
+      poseBounds !== undefined &&
+      dir * (poseBounds.frontTipX - x) > halfWidth;
+    const gloveX = usePoseTip
+      ? poseBounds.frontTipX + dir * Math.max(3, gloveW * 0.35)
+      : noseX + dir * Math.max(3, halfWidth * 0.18);
+    const gloveY = usePoseTip
+      ? poseBounds.frontTipY
+      : centerY - heightPx * 0.05;
 
     // 1. Motion thrust speed lines behind the glove
     ctx.beginPath();
@@ -527,9 +558,21 @@ export function drawAttackArc(
     // Comically large Mickey Mouse-style cartoon gloved grabbing hand
     const dir = facingRight ? 1 : -1;
     const noseX = x + dir * halfWidth;
-    const handCenterX = noseX + dir * (halfWidth * 0.45);
-    const handCenterY = centerY - heightPx * 0.02;
     const handScale = Math.max(16, heightPx * 0.36);
+    const defaultHandX = noseX + dir * (halfWidth * 0.45);
+    const poseHandX = poseBounds
+      ? poseBounds.grabTipX + dir * (handScale * 0.45)
+      : defaultHandX;
+    // Place the grab glove ahead of the reaching hand whenever the active pose
+    // reaches past the default grab position (e.g. Jigglypuff, Kirby, DK, Mario, Ness).
+    const usePoseGrab =
+      poseBounds !== null &&
+      poseBounds !== undefined &&
+      dir * (poseHandX - x) > dir * (defaultHandX - x);
+    const handCenterX = usePoseGrab ? poseHandX : defaultHandX;
+    const handCenterY = usePoseGrab
+      ? poseBounds.grabTipY
+      : centerY - heightPx * 0.02;
 
     ctx.save();
     ctx.translate(handCenterX, handCenterY);
