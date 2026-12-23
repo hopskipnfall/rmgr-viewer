@@ -45,7 +45,8 @@ export function drawStage(
   const platforms = stageGeometry(stageId);
   if (!platforms) {
     const data = stageData(stageId);
-    if (data) {
+    // A stage whose collision all moves gets the reference line too.
+    if (data?.lines.length) {
       drawStageShape(ctx, camera, stageShape(data), theme, isLight);
       return;
     }

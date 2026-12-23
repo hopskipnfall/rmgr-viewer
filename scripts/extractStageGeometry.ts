@@ -3,10 +3,11 @@
  * game ROM and writes src/stageData.ts. Layouts follow ssb-decomp-re
  * (mp/mptypes.h, mp/mpcollision.c, lb/lbreloc.c).
  *
- *   npx tsx scripts/extractStageGeometry.ts <us.z64> [<j> <remix> ...]
+ *   npx tsx scripts/extractStageGeometry.ts <us.z64> <remix 2.0.1.z64> [<j> ...]
  *
- * The first ROM is the one written out; the others are compared against it and
- * their differences printed. --json dumps every ROM's stages instead.
+ * The vanilla stages come from the first ROM and Remix's own battle stages from
+ * the Remix ROM. Every other ROM's vanilla stages are compared against the
+ * first ROM's and their differences printed. --json dumps them all instead.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
@@ -31,14 +32,29 @@ const SKIPPED = new Set([0x0f]);
 /**
  * Collision groups (yakumono ids) that stage code moves or switches on and off
  * (mpCollisionSetYakumonoOnID/OffID/PosID in gr/grcommon), on top of the ones
- * the stage file animates.
+ * the stage file animates. A Remix stage runs the code of the vanilla stage
+ * named in Remix's function_table (Stages.asm); Remix's own hazard code
+ * (Hazards.asm) creates objects and items but moves no collision group.
  */
 const CODE_MOVED: Partial<Record<number, readonly number[]>> = {
   0x01: [1], // Sector Z: Arwing
   0x05: [1, 2, 3], // Yoshi's Island: clouds
   0x07: [3], // Saffron City: gate
   0x08: [1, 2], // Mushroom Kingdom: scales
+  0x46: [1], // Corneria: runs Sector Z's code, Arwing
+  0x71: [1], // Sector Z DL: Arwing
+  0x73: [1, 2, 3], // Yoshi's Island DL: clouds
+  0x75: [1], // Sector Z Omega: Arwing
+  0x77: [1, 2, 3], // Yoshi's Island Omega: clouds
+  0x7e: [1], // Venom: runs Sector Z's code, Arwing
+  0x98: [1], // Sector Z Remix: Arwing
+  0x9b: [1, 2], // Mushroom Kingdom Remix: scales
 };
+
+/** Remix's stage_file_table: (file id, header offset) pairs by stage id. */
+const REMIX_STAGES = 0xd8;
+/** class_table follows it, one byte per stage id; 0 is a battle stage. */
+const BATTLE = 0;
 
 const LINE_KINDS = ["floor", "ceil", "rwall", "lwall"] as const;
 
@@ -170,6 +186,59 @@ export class Rom {
     return this.file(file).pointers.get(offset);
   }
 
+  /**
+   * Remix's own battle stages: where each one's MPGroundData is, and its name.
+   * Undefined for a ROM without Remix's stage table.
+   */
+  remixStages(): (Pointer & { id: number; name: string })[] | undefined {
+    const ids = FILE_IDS[this.region];
+    const word = (at: number) => this.rom.readUInt32BE(at);
+    // The vanilla pairs, then Deku Tree (stage 0x29) in file 0x874.
+    let table = 0;
+    for (; table + 9 * REMIX_STAGES < this.rom.length; table += 4) {
+      if (
+        word(table) === ids[0] &&
+        word(table + 8 * 0x29) === 0x874 &&
+        ids.every((id, i) => word(table + 8 * i) === id)
+      ) {
+        break;
+      }
+    }
+    if (table + 9 * REMIX_STAGES >= this.rom.length) return undefined;
+
+    // string_table: name pointers by stage id. The names are stored in id
+    // order, 4-byte aligned, so the gaps between the first eight find it.
+    const first = this.rom.indexOf("Deku Tree\0", 0, "latin1");
+    const gaps = [0];
+    for (let at = first; gaps.length < 8;) {
+      at = (this.rom.indexOf(0, at) + 4) & ~3;
+      gaps.push(at - first);
+    }
+    let strings = 0;
+    while (!gaps.every((g, i) => word(strings + 4 * i) - word(strings) === g)) {
+      strings += 4;
+    }
+    const name = (id: number): string => {
+      const at = first + word(strings + 4 * (id - 0x29)) - word(strings);
+      // 0x7f is the game font's omega.
+      const raw = this.rom.toString("latin1", at, this.rom.indexOf(0, at));
+      return raw.replace("\x7f", "Omega");
+    };
+
+    const classes = table + 8 * REMIX_STAGES;
+    const stages = [];
+    for (let id = 0x29; id < REMIX_STAGES; id++) {
+      if (this.rom[classes + id] !== BATTLE) continue;
+      stages.push({
+        id,
+        name: name(id),
+        file: word(table + 8 * id),
+        offset: word(table + 8 * id + 4),
+      });
+    }
+    return stages;
+  }
+
   /** The offset of MPGroundData in a stage's file: (file id, offset) pairs in ovl2. */
   headerOffset(stageId: number): number {
     const ids = FILE_IDS[this.region];
@@ -192,15 +261,20 @@ export interface ExtractedLine {
 
 export interface ExtractedStage {
   id: number;
+  name: string;
   /** top, bottom, right, left. */
   blastZone: [number, number, number, number];
   cameraBounds: [number, number, number, number];
   lines: ExtractedLine[];
 }
 
-export function extractStage(rom: Rom, id: number): ExtractedStage {
-  const file = FILE_IDS[rom.region][id]!;
-  const header = rom.headerOffset(id);
+/** Reads one stage, given where its MPGroundData is. */
+export function extractStage(
+  rom: Rom,
+  id: number,
+  name: string,
+  { file, offset: header }: Pointer,
+): ExtractedStage {
   const { data } = rom.file(file);
   const at = (offset: number): Pointer => ({ file, offset: header + offset });
   const shorts = (offset: number): [number, number, number, number] => [
@@ -264,15 +338,28 @@ export function extractStage(rom: Rom, id: number): ExtractedStage {
     });
   }
   // map_bound_*: the blast zone.
-  return { id, blastZone: shorts(0x74), cameraBounds: shorts(0x6c), lines };
+  const blastZone = shorts(0x74);
+  return { id, name, blastZone, cameraBounds: shorts(0x6c), lines };
 }
 
-export function extractAll(path: string): ExtractedStage[] {
-  const rom = new Rom(path);
-  return FILE_IDS[rom.region]
-    .map((_, id) => id)
-    .filter((id) => !SKIPPED.has(id))
-    .map((id) => extractStage(rom, id));
+/** The vanilla versus and single player stages. */
+export function extractVanilla(rom: Rom): ExtractedStage[] {
+  return FILE_IDS[rom.region].flatMap((file, id) =>
+    SKIPPED.has(id)
+      ? []
+      : [
+          extractStage(rom, id, NAMES[id]!, {
+            file,
+            offset: rom.headerOffset(id),
+          }),
+        ],
+  );
+}
+
+export function extractRemix(rom: Rom): ExtractedStage[] | undefined {
+  return rom
+    .remixStages()
+    ?.map((stage) => extractStage(rom, stage.id, stage.name, stage));
 }
 
 const NAMES = [
@@ -295,18 +382,35 @@ const NAMES = [
   "Final Destination",
 ];
 
+const hex = (id: number): string => `0x${id.toString(16).padStart(2, "0")}`;
+
+/** One line as "f x,y x,y,flags": kind letter, then the vertices. */
+function encodeLine({ kind, points }: ExtractedLine): string {
+  const letter = { floor: "f", ceil: "c", rwall: "r", lwall: "l" }[kind];
+  const vertex = ([x, y, flags]: [number, number, number]) =>
+    flags ? `${x},${y},${flags}` : `${x},${y}`;
+  return letter + points.map(vertex).join(" ");
+}
+
+const fixedGeometry = (stage: ExtractedStage): string =>
+  stage.lines
+    .filter((line) => !line.moving)
+    .map(encodeLine)
+    .join(";");
+
 /** src/stageData.ts, with only the lines that stay put for the whole match. */
 function stageDataSource(stages: ExtractedStage[]): string {
-  const entries = stages.map(({ id, blastZone, cameraBounds, lines }) => {
-    const fixed = lines
-      .filter((line) => !line.moving)
-      .map(({ kind, points }) => JSON.stringify({ kind, points }));
-    return `// ${NAMES[id]}
-${id}: {
-  blastZone: ${JSON.stringify(blastZone)},
-  cameraBounds: ${JSON.stringify(cameraBounds)},
-  lines: [${fixed.join(",")}],
-},`;
+  // Variants often share geometry; each distinct one is written once.
+  const geometries = new Map<string, number>();
+  const rows = stages.map((stage) => {
+    const geometry = fixedGeometry(stage);
+    let index = geometries.get(geometry);
+    if (index === undefined) {
+      index = geometries.size;
+      geometries.set(geometry, index);
+    }
+    const row = [...stage.blastZone, ...stage.cameraBounds, index];
+    return `[${hex(stage.id)}, [${row.join(", ")}, ${JSON.stringify(stage.name)}]],`;
   });
   return `// Generated by scripts/extractStageGeometry.ts. Do not edit.
 
@@ -326,49 +430,124 @@ export interface StageData {
   readonly lines: readonly StageLine[];
 }
 
-export const STAGE_DATA: Partial<Record<number, StageData>> = {
-${entries.join("\n")}
+/** Lines separated by ";", each a kind letter then "x,y[,flags]" vertices. */
+const GEOMETRY: readonly string[] = [
+${[...geometries.keys()].map((g) => JSON.stringify(g)).join(",\n")},
+];
+
+/** Blast zone, camera bounds, an index into GEOMETRY, then the English name. */
+type Row = readonly [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  string,
+];
+
+const ROWS = new Map<number, Row>([
+${rows.join("\n")}
+]);
+
+const KINDS: Record<string, StageLineKind> = {
+  f: "floor",
+  c: "ceil",
+  r: "rwall",
+  l: "lwall",
 };
+
+function decodeLine(line: string): StageLine {
+  return {
+    kind: KINDS[line[0]!]!,
+    points: line
+      .slice(1)
+      .split(" ")
+      .map((vertex) => {
+        const [x, y, flags = 0] = vertex.split(",").map(Number);
+        return [x!, y!, flags];
+      }),
+  };
+}
+
+export const STAGE_IDS: readonly number[] = [...ROWS.keys()];
+
+/** The game's own English name, or undefined for a stage without data. */
+export function stageDataName(stageId: number): string | undefined {
+  return ROWS.get(stageId)?.[9];
+}
+
+const decoded = new Map<number, StageData>();
+
+export function stageData(stageId: number | undefined): StageData | undefined {
+  if (stageId === undefined) return undefined;
+  const cached = decoded.get(stageId);
+  if (cached) return cached;
+  const row = ROWS.get(stageId);
+  if (!row) return undefined;
+  const [top, bottom, right, left, camTop, camBottom, camRight, camLeft] = row;
+  const geometry = GEOMETRY[row[8]]!;
+  const data: StageData = {
+    blastZone: [top, bottom, right, left],
+    cameraBounds: [camTop, camBottom, camRight, camLeft],
+    lines: geometry ? geometry.split(";").map(decodeLine) : [],
+  };
+  decoded.set(stageId, data);
+  return data;
+}
 `;
 }
 
 function main(args: string[]): void {
   const json = args.includes("--json");
   const paths = args.filter((arg) => arg !== "--json");
-  if (paths.length === 0) {
-    console.error("usage: extractStageGeometry.ts [--json] <us.z64> [...]");
+  const roms = paths.map((path) => ({
+    name: basename(path),
+    rom: new Rom(path),
+  }));
+  const extracted = roms.map(({ name, rom }) => ({
+    name,
+    stages: extractVanilla(rom),
+    remix: extractRemix(rom),
+  }));
+  const [first, ...others] = extracted;
+  const remix = others.find((other) => other.remix)?.remix;
+  if (!first || !remix) {
+    console.error(
+      "usage: extractStageGeometry.ts [--json] <us.z64> <remix.z64> [...]",
+    );
     process.exitCode = 1;
     return;
   }
-  const extracted = paths.map((path) => ({
-    name: basename(path),
-    stages: extractAll(path),
-  }));
   if (json) {
     console.log(JSON.stringify(extracted));
     return;
   }
-  const [first, ...others] = extracted;
   for (const other of others) {
-    const differing = first!.stages.filter(
+    const differing = first.stages.filter(
       (stage, i) => JSON.stringify(stage) !== JSON.stringify(other.stages[i]),
     );
     console.log(
       `${other.name}: ${differing.length ? `differs on stages ${differing.map((s) => s.id).join(", ")}` : "identical"}`,
     );
   }
-  for (const { id, lines } of first!.stages) {
+  const stages = [...first.stages, ...remix];
+  for (const { id, name, lines } of stages) {
     const moving = lines.filter((line) => line.moving);
     if (moving.length) {
       const groups = [...new Set(moving.map((line) => line.group))];
+      const rest = lines.length - moving.length;
       console.log(
-        `${NAMES[id]}: left out ${moving.length} moving lines (groups ${groups.join(", ")})`,
+        `${hex(id)} ${name}: left out ${moving.length} moving lines (groups ${groups.join(", ")}), kept ${rest}`,
       );
     }
   }
   writeFileSync(
     new URL("../src/stageData.ts", import.meta.url),
-    stageDataSource(first!.stages),
+    stageDataSource(stages),
   );
 }
 
