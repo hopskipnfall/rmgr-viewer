@@ -77,6 +77,7 @@ export function drawBlastZone(
   canvas: HTMLCanvasElement,
   camera: Camera,
   stageId: number | undefined,
+  bold = false,
 ): void {
   const blastZone = stageBlastZone(stageId);
   if (!blastZone) return;
@@ -87,6 +88,27 @@ export function drawBlastZone(
   const rectY = tl.y;
   const rectW = br.x - tl.x;
   const rectH = br.y - tl.y;
+  // In a magnifying glass, the line has to read at a few dozen pixels across
+  // and over any scenery: solid, white-edged and strongly tinted outside.
+  if (bold) {
+    const width = Math.max(3, canvas.width * 0.045);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, canvas.width, canvas.height);
+    ctx.rect(rectX, rectY, rectW, rectH);
+    ctx.fillStyle = "rgba(190, 0, 10, 0.5)";
+    ctx.fill("evenodd");
+    ctx.beginPath();
+    ctx.rect(rectX, rectY, rectW, rectH);
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = width + Math.max(3, width * 0.6);
+    ctx.stroke();
+    ctx.strokeStyle = "#f5101c";
+    ctx.lineWidth = width;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
   // 1. Subtle dark danger shade outside the blast zone rectangle
   ctx.save();
   ctx.beginPath();

@@ -1,61 +1,22 @@
 import type { Camera } from "../../../camera.js";
+import type { BackgroundBufferState } from "./backgroundRenderer.js";
+import { drawBlurredScenery } from "./blurredScenery.js";
 
 export function drawAutumnBackground(
   ctx: CanvasRenderingContext2D,
   canvas: HTMLCanvasElement,
   isLight: boolean,
-  bufferState: {
-    canvas?: HTMLCanvasElement;
-    dirty: boolean;
-    isLight?: boolean;
-  },
+  bufferState: BackgroundBufferState,
   camera?: Camera,
 ): void {
-  const w = canvas.width;
-  const h = canvas.height;
-  // Generous buffer margin to prevent edge-transparency bleed during gaussian blurring
-  const margin = 32;
-  const bufW = w + margin * 2;
-  const bufH = h + margin * 2;
-
-  // Cache the pristine unblurred background into an offscreen canvas to guarantee maximum 60fps performance
-  if (
-    !bufferState.canvas ||
-    bufferState.canvas.width !== bufW ||
-    bufferState.canvas.height !== bufH ||
-    bufferState.dirty ||
-    bufferState.isLight !== isLight
-  ) {
-    if (!bufferState.canvas && typeof document !== "undefined") {
-      bufferState.canvas = document.createElement("canvas");
-    }
-    if (bufferState.canvas) {
-      bufferState.canvas.width = bufW;
-      bufferState.canvas.height = bufH;
-      const bCtx = bufferState.canvas.getContext("2d");
-      if (bCtx) {
-        renderAutumnScenery(bCtx, bufW, bufH, isLight);
-      }
-    }
-    bufferState.isLight = isLight;
-    bufferState.dirty = false;
-  }
-  // Dynamic depth-of-field lens blur based on camera distance:
-  const pxPerUnit = camera ? camera.worldLengthToScreen(1) : 0.3;
-  const closeness = Math.max(0, Math.min(1, (pxPerUnit - 0.12) / 0.33));
-  const blurPx = 0.5 + closeness * 5.0;
-  if (bufferState.canvas) {
-    ctx.save();
-    try {
-      ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
-    } catch {
-      // ignore if unsupported in current environment
-    }
-    ctx.drawImage(bufferState.canvas, -margin, -margin);
-    ctx.restore();
-  } else {
-    renderAutumnScenery(ctx, w, h, isLight);
-  }
+  drawBlurredScenery(
+    ctx,
+    canvas,
+    isLight,
+    bufferState,
+    camera,
+    renderAutumnScenery,
+  );
 }
 
 function renderAutumnScenery(

@@ -302,6 +302,8 @@ export function drawPlayer(
   ) => ShieldBreakEvent | null,
   skeletonModeEnabled?: boolean,
   animationModeEnabled?: boolean,
+  /** Leave out text and HUD, as inside the off-screen magnifying glass. */
+  worldOnly?: boolean,
 ): void {
   // In daylight mode on mountain (cherry tree) theme, fighters are illuminated with
   // standard daylight colors rather than nocturnal moonlit skins.
@@ -1931,6 +1933,9 @@ export function drawPlayer(
       isOpponent,
     );
   }
+
+  // Everything from here on is labels and meters.
+  if (worldOnly) return;
 
   // Damage% label above the triangle, in the player's color (or cycling if taunting).
   ctx.font = "bold 15px system-ui, -apple-system, sans-serif";

@@ -28,6 +28,11 @@ import {
 } from "./renderer/characters/index.js";
 export * from "./renderer/characters/index.js";
 import {
+  computeMagnifier,
+  drawMagnifier,
+  lensPatch,
+} from "./renderer/characters/magnifier.js";
+import {
   computeComboEscapeGaps,
   computeRollEscapeGaps,
   type ComboEscapeGap,
@@ -205,6 +210,8 @@ export class StageRenderer {
   private backgroundRenderer = new BackgroundRenderer();
   /** Draw the edge-guard zone boundary (match view's "Zone" toggle). */
   private showRecoveryZone = false;
+  /** Show off-screen fighters in the game's magnifying glass (match view). */
+  private magnifierEnabled = false;
   /** Draw characters' real bone skeleton, where defined, instead of the normal art. */
   private skeletonModeEnabled = false;
   /** Play animated attacks, where defined, instead of a still pose. */
@@ -567,7 +574,7 @@ export class StageRenderer {
     return img.complete && img.naturalWidth > 0 ? img : null;
   }
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(private canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas context unavailable");
     this.ctx = ctx;
@@ -575,6 +582,106 @@ export class StageRenderer {
 
   public setShowRecoveryZone(show: boolean): void {
     this.showRecoveryZone = show;
+  }
+
+  public setMagnifierEnabled(enabled: boolean): void {
+    this.magnifierEnabled = enabled;
+  }
+
+  /** A bubble for each off-screen fighter, each a second camera on the world. */
+  private drawMagnifiers(
+    camera: Camera,
+    frame: Frame,
+    stageId: number | undefined,
+    replay: Replay | null | undefined,
+    frameIndex: number,
+    perspectivePort: PortIndex | null | undefined,
+  ): void {
+    for (const key of Object.keys(frame.ports)) {
+      const port = Number(key) as PortIndex;
+      const state = frame.ports[port]?.state;
+      if (!state) continue;
+      const layout = computeMagnifier(
+        camera,
+        this.canvas.width,
+        this.canvas.height,
+        state,
+      );
+      if (!layout) continue;
+      drawMagnifier(
+        this.ctx,
+        layout,
+        {
+          theme: this.backgroundTheme,
+          isLight: this.isLightMode(),
+          playerColor: getPlayerColor(port, perspectivePort),
+        },
+        (lensCamera, size) => {
+          const patch = lensPatch(
+            camera,
+            this.canvas.width,
+            this.canvas.height,
+            layout,
+          );
+          this.drawLensBackground(camera, patch, size);
+          this.withSurface(size, () =>
+            this.drawScene(
+              lensCamera,
+              frame,
+              stageId,
+              replay,
+              frameIndex,
+              perspectivePort,
+              false,
+              true,
+            ),
+          );
+        },
+      );
+    }
+  }
+
+  /**
+   * The backgrounds are fixed to the screen, not the world, so the bubble
+   * takes the `patch` of the main view's nearest the fighter: softened scenery,
+   * or the grid redrawn so its lines stay crisp, spread as far apart as that
+   * close-up makes them.
+   */
+  private drawLensBackground(
+    camera: Camera,
+    patch: { x: number; y: number; side: number },
+    size: number,
+  ): void {
+    if (this.backgroundTheme !== "grid") {
+      this.backgroundRenderer.drawSceneryPatch(this.ctx, patch, size);
+      return;
+    }
+    const zoom = Math.max(1, size / patch.side);
+    const step = 40 * zoom;
+    const first = (centre: number) =>
+      (((size / 2 - centre * zoom) % step) + step) % step;
+    this.backgroundRenderer.drawGridBackground(
+      this.ctx,
+      { width: size, height: size } as HTMLCanvasElement,
+      this.isLightMode(),
+      {
+        step,
+        x: first(patch.x + patch.side / 2),
+        y: first(patch.y + patch.side / 2),
+      },
+    );
+  }
+
+  /** Runs `draw` as if the canvas were a `size` square. */
+  private withSurface(size: number, draw: () => void): void {
+    const canvas = this.canvas;
+    // The drawing helpers only read the canvas's dimensions.
+    this.canvas = { width: size, height: size } as HTMLCanvasElement;
+    try {
+      draw();
+    } finally {
+      this.canvas = canvas;
+    }
   }
 
   public setSkeletonMode(enabled: boolean): void {
@@ -631,7 +738,34 @@ export class StageRenderer {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     this.drawBackground(camera);
-    this.drawBlastZone(camera, stageId);
+    this.drawScene(
+      camera,
+      frame,
+      stageId,
+      replay,
+      frameIndex,
+      perspectivePort,
+      isPaused,
+      false,
+    );
+  }
+
+  /**
+   * Everything over the background, for the main view or (inLens) for a
+   * magnifying glass, which leaves out text, the HUD, whatever hangs off the
+   * canvas edges, and further magnifying glasses.
+   */
+  private drawScene(
+    camera: Camera,
+    frame: Frame | undefined,
+    stageId: number | undefined,
+    replay: Replay | null | undefined,
+    frameIndex: number | undefined,
+    perspectivePort: PortIndex | null | undefined,
+    isPaused: boolean | undefined,
+    inLens: boolean,
+  ): void {
+    this.drawBlastZone(camera, stageId, inLens);
     this.drawStage(camera, stageId, frameIndex);
     if (this.showRecoveryZone) this.drawRecoveryZone(camera, stageId);
     this.drawWindZone(camera, stageId, frame, frameIndex);
@@ -763,6 +897,28 @@ export class StageRenderer {
             : null,
           isPaused, // suppress per-player pause HUD to render unified deconflict pass after all players
           comboEscapeState,
+          inLens,
+        );
+      }
+
+      this.drawItemObjects(camera, frame.items ?? [], replay, frame, isPaused);
+      if (replay && isOngoingFrame) {
+        this.drawBombExplosions(camera, frameIndex, replay);
+        this.drawEggExplosions(camera, frameIndex, replay);
+      }
+      // Flashes hang off the canvas edges, so they aren't part of the world.
+      if (!inLens) this.drawDeathDirectionFlashes(frame);
+      this.drawLedgeGrabDots(camera, ledgeGrabCandidates);
+
+      // Over the world, under the HUD. Not before GO, as in the game.
+      if (this.magnifierEnabled && isOngoingFrame && !inLens) {
+        this.drawMagnifiers(
+          camera,
+          frame,
+          stageId,
+          replay,
+          frameIndex,
+          perspectivePort,
         );
       }
 
@@ -828,16 +984,8 @@ export class StageRenderer {
         drawDeconflictedPauseHuds(this.ctx, pauseHudItems);
       }
 
-      this.drawItemObjects(camera, frame.items ?? [], replay, frame, isPaused);
-      if (replay && isOngoingFrame) {
-        this.drawBombExplosions(camera, frameIndex, replay);
-        this.drawEggExplosions(camera, frameIndex, replay);
-      }
-      this.drawDeathDirectionFlashes(frame);
-      this.drawLedgeGrabDots(camera, ledgeGrabCandidates);
-
       // Draw Directional Influence (DI) shift vector and overhead badge during hitlag and early hitstun
-      if (replay && isOngoingFrame) {
+      if (replay && isOngoingFrame && !inLens) {
         const diEvents = this.getDIEvents(replay);
         for (const hitDI of diEvents) {
           if (
@@ -866,8 +1014,12 @@ export class StageRenderer {
    * Draws the outer stage blast zone boundary (death boundary rectangle).
    * Shaded with a subtle outer danger tint and an inward-facing edge gradient.
    */
-  private drawBlastZone(camera: Camera, stageId: number | undefined): void {
-    drawBlastZone(this.ctx, this.canvas, camera, stageId);
+  private drawBlastZone(
+    camera: Camera,
+    stageId: number | undefined,
+    bold: boolean,
+  ): void {
+    drawBlastZone(this.ctx, this.canvas, camera, stageId, bold);
   }
 
   /**
@@ -1385,6 +1537,8 @@ export class StageRenderer {
       anchorWorldY?: number;
       anchorFacingRight?: boolean;
     } | null,
+    /** Leave out text and HUD (the magnifying glass). */
+    worldOnly?: boolean,
   ): void {
     drawPlayer(
       this.ctx,
@@ -1407,6 +1561,7 @@ export class StageRenderer {
       (rep, p, fIdx) => this.getMostRecentShieldBreak(rep, p, fIdx),
       this.skeletonModeEnabled,
       this.animationModeEnabled,
+      worldOnly,
     );
   }
 
