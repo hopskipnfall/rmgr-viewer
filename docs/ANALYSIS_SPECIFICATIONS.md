@@ -26,6 +26,7 @@ This document defines the mathematical models, action state taxonomies, state ma
 
 - **Tick Rate**: 60 Hz (1 frame = 16.666 ms).
 - **Coordinate Space**: Units are standard N64 world units. Origin $(0, 0)$ is the stage center at ground level on neutral stages (e.g. Dream Land main platform surface).
+- **Stage Scope**: Neutral analysis (openings, edge guards, recoveries, ledge traps) runs on Dream Land, the Smash Remix stages whose fixed collision and blast zone equal Dream Land's (`hasDreamLandLayout` in [`src/stageGeometry.ts`](../src/stageGeometry.ts)), and the omega stages with Dream Land's ground, ledges and blast zone but no platforms (`hasDreamLandGround`). "Dream Land" below includes them; on omega stages nothing that needs a platform applies (no side- or top-platform opening zones, no PK Thunder platform collisions).
 - **Replay Ingestion**: Replays provide sequential `PostFrameUpdate` structures containing:
   - `actionStateId` (uint16)
   - `positionX`, `positionY`, `positionZ` (float32)

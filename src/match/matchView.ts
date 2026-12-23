@@ -62,10 +62,7 @@ import {
   REMIX_GAMEPLAY_SETTING_FIELD_ORDER,
   REMIX_STAGE_SETTING_FIELD_ORDER,
 } from "../remixSettingsLabels.js";
-import {
-  DREAM_LAND_STAGE_ID,
-  supportsNeutralAnalysis,
-} from "../stageGeometry.js";
+import { supportsNeutralAnalysis } from "../stageGeometry.js";
 import { t, getLanguage } from "../i18n.js";
 import { computeKillCombos } from "../combos.js";
 import { computeMicroStats, type MicroStatId } from "../microStats.js";
@@ -3559,8 +3556,8 @@ export class MatchViewController {
     // above already exclude "hopeless" situations entirely (see computeEdgeGuardStats' doc
     // comment); this section adds a further, purely additive contestable-only view on top, plus
     // the ledge-hog-opportunity stat. Hidden entirely when there's nothing classified to show
-    // (non-Dream-Land matches, or a match with no classifier-supported characters involved).
-    if (replay.matchSettings?.stageId === DREAM_LAND_STAGE_ID) {
+    // (matches without Dream Land's ground, or a match with no classifier-supported characters involved).
+    if (supportsNeutralAnalysis(replay.matchSettings?.stageId)) {
       const classified = classifiedSituations;
       const recovering = classified.filter(
         (s) => s.recoveringPort === this.perspectivePort,
@@ -3813,7 +3810,7 @@ export class MatchViewController {
     if (
       this.perspectivePort === null ||
       this.matchEvents.length === 0 ||
-      replay.matchSettings?.stageId !== DREAM_LAND_STAGE_ID
+      !supportsNeutralAnalysis(replay.matchSettings?.stageId)
     ) {
       this.recoveryWidget.hidden = true;
       this.edgeGuardWidget.hidden = true;

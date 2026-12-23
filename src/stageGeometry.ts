@@ -17,8 +17,11 @@
  * unchanged) - the Teeter-based method apparently had the same kind of
  * systematic offset on every platform, not just the ground.
  *
- * The other stages are drawn from their collision data instead (stageData.ts,
- * stageShape.ts); only their blast zones come through here.
+ * Smash Remix stages laid out exactly like Dream Land (hasDreamLandLayout())
+ * share these values, and its omega stages (hasDreamLandGround()) all of them
+ * but the three platforms. The other stages are drawn from their collision
+ * data instead (stageData.ts, stageShape.ts); only their blast zones come
+ * through here.
  */
 import { StageId } from "@hopskipnfall/rmgr";
 import { stageData } from "./stageData.js";
@@ -31,6 +34,65 @@ export interface PlatformSpec {
 }
 
 export const DREAM_LAND_STAGE_ID = StageId.DreamLand;
+
+/**
+ * Smash Remix stages whose fixed collision and blast zone equal Dream Land's
+ * (checked against stageData.ts by otherStages.test.ts).
+ */
+const DREAM_LAND_LAYOUT_COPIES: ReadonlySet<number> = new Set([
+  0x37, // Fray's Stage
+  0x3f, // Mute City DL
+  0x41, // Mushroom Kingdom DL
+  0x50, // Battlefield DL
+  0x67, // Hyrule Castle DL
+  0x69, // Congo Jungle DL
+  0x6b, // Peach's Castle DL
+  0x6e, // Fray's Stage - Night
+  0x73, // Yoshi's Island DL
+  0x74, // Planet Zebes DL
+  0x8f, // Final Destination DL
+  0x92, // Duel Zone DL
+  0x93, // Cool Cool Mountain DL
+  0x94, // Meta Crystal DL
+  0xa9, // Winter Dream Land
+  0xb5, // Deku Tree DL
+  0xb6, // Crateria DL
+  0xc8, // Dream Land Beta DL
+]);
+
+/**
+ * Smash Remix omega stages with Dream Land's ground, hull, ledges, blast zone
+ * and camera bounds, and no platforms. Sector Z Omega (0x75) is higher up.
+ */
+const DREAM_LAND_OMEGAS: ReadonlySet<number> = new Set([
+  0x42, // Mushroom Kingdom Omega
+  0x68, // Hyrule Castle Omega
+  0x6a, // Congo Jungle Omega
+  0x6c, // Peach's Castle Omega
+  0x76, // Saffron City Omega
+  0x77, // Yoshi's Island Omega
+  0x78, // Dream Land Omega
+  0x79, // Planet Zebes Omega
+]);
+
+/** True for Dream Land and the stages laid out exactly like it, platforms included. */
+export function hasDreamLandLayout(stageId: number | undefined): boolean {
+  return (
+    stageId === DREAM_LAND_STAGE_ID ||
+    (stageId !== undefined && DREAM_LAND_LAYOUT_COPIES.has(stageId))
+  );
+}
+
+/**
+ * True where Dream Land's ground, ledges and blast zone apply: the stages of
+ * hasDreamLandLayout(), and the omega stages, which have no platforms.
+ */
+export function hasDreamLandGround(stageId: number | undefined): boolean {
+  return (
+    hasDreamLandLayout(stageId) ||
+    (stageId !== undefined && DREAM_LAND_OMEGAS.has(stageId))
+  );
+}
 
 const DREAM_LAND_GROUND: PlatformSpec = {
   leftX: -2318,
@@ -64,9 +126,7 @@ const DREAM_LAND_PLATFORMS: PlatformSpec[] = [
   DREAM_LAND_TOP_PLATFORM,
 ];
 
-const STAGE_GEOMETRY: Partial<Record<number, PlatformSpec[]>> = {
-  [DREAM_LAND_STAGE_ID]: DREAM_LAND_PLATFORMS,
-};
+const DREAM_LAND_OMEGA_SURFACES: PlatformSpec[] = [DREAM_LAND_GROUND];
 
 /**
  * Ground-to-side-platform vertical gap. Used to calibrate player marker
@@ -81,7 +141,8 @@ export const DREAM_LAND_SIDE_PLATFORM_GAP =
 export function stageGeometry(
   stageId: number | undefined,
 ): PlatformSpec[] | undefined {
-  return stageId !== undefined ? STAGE_GEOMETRY[stageId] : undefined;
+  if (hasDreamLandLayout(stageId)) return DREAM_LAND_PLATFORMS;
+  return hasDreamLandGround(stageId) ? DREAM_LAND_OMEGA_SURFACES : undefined;
 }
 
 export interface LedgePoint {
@@ -130,16 +191,11 @@ export const DREAM_LAND_BLAST_ZONE: BlastZoneSpec = {
   topY: 8300,
 };
 
-const STAGE_BLAST_ZONES: Partial<Record<number, BlastZoneSpec>> = {
-  [DREAM_LAND_STAGE_ID]: DREAM_LAND_BLAST_ZONE,
-};
-
 export function stageBlastZone(
   stageId: number | undefined,
 ): BlastZoneSpec | undefined {
   if (stageId === undefined) return undefined;
-  const measured = STAGE_BLAST_ZONES[stageId];
-  if (measured) return measured;
+  if (hasDreamLandGround(stageId)) return DREAM_LAND_BLAST_ZONE;
   const data = stageData(stageId);
   if (!data) return undefined;
   const [topY, bottomY, rightX, leftX] = data.blastZone;
@@ -149,10 +205,10 @@ export function stageBlastZone(
 /**
  * Whether the neutral analysis (openings, edge guards, ledge traps,
  * recoveries) applies to a stage. Each one needs its rules rethought per
- * stage, so only Dream Land has it.
+ * layout, so only stages with Dream Land's ground have it.
  */
 export function supportsNeutralAnalysis(stageId: number | undefined): boolean {
-  return stageId === DREAM_LAND_STAGE_ID;
+  return hasDreamLandGround(stageId);
 }
 
 export interface StageHeatmapBounds {
@@ -176,14 +232,10 @@ export const DREAM_LAND_HEATMAP_BOUNDS: StageHeatmapBounds = {
   topY: 2400,
 };
 
-const STAGE_HEATMAP_BOUNDS: Partial<Record<number, StageHeatmapBounds>> = {
-  [DREAM_LAND_STAGE_ID]: DREAM_LAND_HEATMAP_BOUNDS,
-};
-
 export function stageHeatmapBounds(
   stageId: number | undefined,
 ): StageHeatmapBounds | undefined {
-  return stageId !== undefined ? STAGE_HEATMAP_BOUNDS[stageId] : undefined;
+  return hasDreamLandGround(stageId) ? DREAM_LAND_HEATMAP_BOUNDS : undefined;
 }
 
 export interface StageVertex {
@@ -235,16 +287,14 @@ export const DREAM_LAND_BODY_POLYGON: readonly StageVertex[] = [
   { x: -2307, y: -124 },
 ];
 
-const STAGE_SLOPES: Partial<Record<number, StageSlopes>> = {
-  [DREAM_LAND_STAGE_ID]: {
-    leftSlope: DREAM_LAND_LEFT_SLOPE,
-    rightSlope: DREAM_LAND_RIGHT_SLOPE,
-    bodyPolygon: DREAM_LAND_BODY_POLYGON,
-  },
+const DREAM_LAND_SLOPES: StageSlopes = {
+  leftSlope: DREAM_LAND_LEFT_SLOPE,
+  rightSlope: DREAM_LAND_RIGHT_SLOPE,
+  bodyPolygon: DREAM_LAND_BODY_POLYGON,
 };
 
 export function stageSlopes(
   stageId: number | undefined,
 ): StageSlopes | undefined {
-  return stageId !== undefined ? STAGE_SLOPES[stageId] : undefined;
+  return hasDreamLandGround(stageId) ? DREAM_LAND_SLOPES : undefined;
 }

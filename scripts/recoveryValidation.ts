@@ -32,7 +32,10 @@ import {
   computeEdgeGuardEvents,
   type EdgeGuardEvent,
 } from "../src/edgeGuard.js";
-import { DREAM_LAND_STAGE_ID } from "../src/stageGeometry.js";
+import {
+  hasDreamLandLayout,
+  supportsNeutralAnalysis,
+} from "../src/stageGeometry.js";
 import {
   classify,
   SUPPORTED_CHARACTERS,
@@ -83,7 +86,7 @@ async function processFile(
     return;
   }
   if (replay.header.gameFamily !== "smash64" || !replay.matchSettings) return;
-  if (replay.matchSettings.stageId !== DREAM_LAND_STAGE_ID) return;
+  if (!supportsNeutralAnalysis(replay.matchSettings.stageId)) return;
 
   const events = computeEdgeGuardEvents(replay);
   if (events.length === 0) return;
@@ -133,6 +136,7 @@ async function processFile(
       entryState.jumpsRemaining,
       entryState.actionStateId,
       entryState.facingDirection,
+      hasDreamLandLayout(replay.matchSettings.stageId),
     );
     if (predicted === null) {
       counts.unsupportedJumps = (counts.unsupportedJumps ?? 0) + 1;
