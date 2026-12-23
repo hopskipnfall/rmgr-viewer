@@ -1,7 +1,8 @@
 import { navigateToMatch, navigateToEdgeGuardWorkshop } from "../router";
 import { loadMatchNotes } from "../notes";
 import type { GameSummary } from "../data/gameSummary";
-import { stageGeometry } from "../stageGeometry";
+import { stageGeometry, supportsNeutralAnalysis } from "../stageGeometry";
+import { t } from "../i18n";
 import "./player.css";
 import { analyze, sessionsFor, type Entry, type Moment } from "./model";
 import {
@@ -210,10 +211,14 @@ export function createPlayer(
     const warning = missing
       ? `<p>${missing} ${missing === 1 ? "recording is" : "recordings are"} unavailable. Reconnect the folder in Library.</p>`
       : "";
-    if (!points.length)
-      return (
-        warning || "<p>No matching moments. Try another question or game.</p>"
-      );
+    if (!points.length) {
+      // Notes (question 8) don't depend on the stage.
+      const empty =
+        filter === 8 || supportsNeutralAnalysis(game.stageId)
+          ? "No matching moments. Try another question or game."
+          : t().neutralAnalysisDreamLandOnly;
+      return warning || `<p>${empty}</p>`;
+    }
     return (
       warning +
       points

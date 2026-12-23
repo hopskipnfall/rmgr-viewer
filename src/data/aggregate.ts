@@ -80,7 +80,7 @@ export interface DerivedRates {
   neutralHitsLanded: number;
   stocksTaken: number;
 
-  /** Total frames across the resolved games, for opportunity-rate ("per minute") displays (§5.3). */
+  /** Total frames across the Dream Land games, for opportunity-rate ("per minute") displays (§5.3). */
   totalFrames: number;
 
   // Neutral game / opening share (§5.1-5.2) — symmetric, self-normalizing.
@@ -248,6 +248,8 @@ export function aggregateFilteredGames(
   // Stage-agnostic counters
   let angelAvoidSituations = 0;
   let angelAvoidSuccesses = 0;
+
+  // Neutral analysis, Dream Land only
   let neutralHitsLanded = 0;
   let stocksTaken = 0;
   let totalFrames = 0;
@@ -306,6 +308,13 @@ export function aggregateFilteredGames(
 
     angelAvoidSituations += stats.angelAvoidSituations;
     angelAvoidSuccesses += stats.angelAvoidSuccesses;
+    for (const [id, count] of Object.entries(stats.microStats ?? {})) {
+      microStats[id] = (microStats[id] ?? 0) + count;
+    }
+
+    // Neutral analysis (supportsNeutralAnalysis()). Summaries of other stages
+    // may still hold openings from an earlier version, so filter here.
+    if (!isDreamLand) continue;
     neutralHitsLanded += stats.neutralHitsLanded;
     stocksTaken += stats.stocksTaken;
     totalFrames += summary.frameCount;
@@ -334,9 +343,6 @@ export function aggregateFilteredGames(
     )) {
       const k = move as keyof OpeningMoveCounts;
       openingsLostByMove[k] = (openingsLostByMove[k] ?? 0) + (count ?? 0);
-    }
-    for (const [id, count] of Object.entries(stats.microStats ?? {})) {
-      microStats[id] = (microStats[id] ?? 0) + count;
     }
   }
 

@@ -2545,7 +2545,7 @@ describe("StageRenderer background themes", () => {
     renderer.setBackgroundTheme("beach");
 
     expect(() => {
-      renderer["drawStage"](fakeCamera, 0x02); // Dream Land
+      renderer["drawStage"](fakeCamera, 0x06); // Dream Land
     }).not.toThrow();
 
     expect(strokes).toContain("#451a03"); // Palm tree trunk
@@ -2602,7 +2602,7 @@ describe("StageRenderer background themes", () => {
     renderer.setBackgroundTheme("autumn");
 
     expect(() => {
-      renderer["drawStage"](fakeCamera, 0x02); // Dream Land
+      renderer["drawStage"](fakeCamera, 0x06); // Dream Land
     }).not.toThrow();
 
     expect(strokes).toContain("#292524"); // Maple trunk
@@ -3473,7 +3473,7 @@ describe("StageRenderer background themes", () => {
     renderer.setBackgroundTheme("mountain");
 
     expect(() => {
-      renderer["drawStage"](fakeCamera, 0x02, 10); // Dream Land
+      renderer["drawStage"](fakeCamera, 0x06, 10); // Dream Land
     }).not.toThrow();
 
     expect(strokes).toContain("#1e1b4b"); // Indigo-tinted sakura trunk

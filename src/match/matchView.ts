@@ -64,8 +64,7 @@ import {
 } from "../remixSettingsLabels.js";
 import {
   DREAM_LAND_STAGE_ID,
-  stageBlastZone,
-  stageHeatmapBounds,
+  supportsNeutralAnalysis,
 } from "../stageGeometry.js";
 import { t, getLanguage } from "../i18n.js";
 import { computeKillCombos } from "../combos.js";
@@ -3174,8 +3173,7 @@ export class MatchViewController {
     if (
       seated.length !== 2 ||
       this.perspectivePort === null ||
-      (!stageHeatmapBounds(replay.matchSettings?.stageId) &&
-        !stageBlastZone(replay.matchSettings?.stageId))
+      !supportsNeutralAnalysis(replay.matchSettings?.stageId)
     ) {
       this.neutralHeatmapSection.hidden = true;
       return;
@@ -3388,7 +3386,11 @@ export class MatchViewController {
         ev.kind === "angel-avoid-success" ||
         ev.kind === "angel-avoid-failure",
     );
-    if (this.perspectivePort === null || this.matchEvents.length === 0) {
+    const analysed = supportsNeutralAnalysis(replay.matchSettings?.stageId);
+    if (
+      this.perspectivePort === null ||
+      (analysed && this.matchEvents.length === 0)
+    ) {
       this.statsPanel.appendChild(this.statsEmpty);
       this.statsEmpty.hidden = false;
       this.recoveryWidget.hidden = true;
@@ -3518,6 +3520,32 @@ export class MatchViewController {
       row.appendChild(val);
       this.statsPanel.appendChild(row);
     };
+
+    const addAngelRow = (): void =>
+      addRow(
+        tr.angelAvoid,
+        angelStats.avoidSuccesses,
+        angelStats.avoidSituations,
+        "pct-success",
+        this.matchupBaseline?.angelAvoidPct,
+      );
+
+    // The angel platform is the same everywhere; everything else is stage
+    // analysis.
+    if (!analysed) {
+      addAngelRow();
+      const note = document.createElement("p");
+      note.className = "stat-subdetail";
+      note.textContent = tr.neutralAnalysisDreamLandOnly;
+      this.statsPanel.appendChild(note);
+      this.buildSituationWidgets(replay);
+      this.renderNeutralHitsPanel(replay);
+      this.renderCombosPanel(replay);
+      this.renderMicroStatsPanel(replay);
+      this.renderDIPanel(replay);
+      this.renderCharacterMetaPanel(replay);
+      return;
+    }
 
     addRow(
       tr.recovery,
@@ -3739,13 +3767,7 @@ export class MatchViewController {
       ledgeStats.ledgeTrapOver100Situations,
       this.matchupBaseline?.ledgeTrapPct,
     );
-    addRow(
-      tr.angelAvoid,
-      angelStats.avoidSuccesses,
-      angelStats.avoidSituations,
-      "pct-success",
-      this.matchupBaseline?.angelAvoidPct,
-    );
+    addAngelRow();
     addValueRow(
       tr.neutralHitsPerStock,
       neutralStats.averageHitsPerStock !== null
@@ -4728,7 +4750,9 @@ export class MatchViewController {
     if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "situation-empty";
-      empty.textContent = tr.noNeutralHits;
+      empty.textContent = supportsNeutralAnalysis(replay.matchSettings?.stageId)
+        ? tr.noNeutralHits
+        : tr.neutralAnalysisDreamLandOnly;
       this.neutralHitsList.appendChild(empty);
       return;
     }
