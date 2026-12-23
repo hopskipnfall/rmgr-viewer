@@ -7,7 +7,8 @@ import {
   type Replay,
   type RemixSettingField,
 } from "@hopskipnfall/rmgr";
-import { Camera, type CameraTrackingMode } from "../camera.js";
+import { Camera } from "../camera.js";
+import { OriginalCameraSimulator } from "../originalCamera.js";
 import { ControllerPad } from "../controllerPad.js";
 import {
   getStoredInputViewMode,
@@ -345,8 +346,6 @@ export class MatchViewController {
   private cameraWidgetTitleEl: HTMLHeadingElement;
   private cameraCollapseBtn: HTMLButtonElement;
   private cameraPanelBodyEl: HTMLElement;
-  private cameraModeDefaultBtn: HTMLButtonElement;
-  private cameraModeOriginalBtn: HTMLButtonElement;
   private inputViewRawBtn: HTMLButtonElement;
   private inputViewAppliedBtn: HTMLButtonElement;
   private inputViewMode: InputViewMode = getStoredInputViewMode();
@@ -447,12 +446,7 @@ export class MatchViewController {
 
   private stageRenderer: StageRenderer;
   private camera!: Camera;
-  /**
-   * The user's chosen camera tracking mode, persisted to localStorage and re-applied every time
-   * a new Camera is constructed (each clip/game load creates a fresh one) - the source of truth
-   * for the mode, independent of any single Camera instance's own state.
-   */
-  private cameraTrackingMode: CameraTrackingMode = "default";
+  private originalCamera: OriginalCameraSimulator | null = null;
   private currentReplay: Replay | null = null;
   private currentLoaded: LoadedReplay | null = null;
   private panels: PlayerPanel[] = [];
@@ -864,12 +858,6 @@ export class MatchViewController {
     this.cameraPanelBodyEl = document.getElementById(
       "cameraPanelBody",
     ) as HTMLElement;
-    this.cameraModeDefaultBtn = document.getElementById(
-      "cameraModeDefaultBtn",
-    ) as HTMLButtonElement;
-    this.cameraModeOriginalBtn = document.getElementById(
-      "cameraModeOriginalBtn",
-    ) as HTMLButtonElement;
     this.inputViewRawBtn = document.getElementById(
       "inputViewRawBtn",
     ) as HTMLButtonElement;
@@ -921,20 +909,6 @@ export class MatchViewController {
       const collapsed = this.cameraCollapseBtn.classList.toggle("collapsed");
       this.cameraPanelBodyEl.hidden = collapsed;
       this.cameraCollapseBtn.setAttribute("aria-expanded", String(!collapsed));
-    });
-    try {
-      const savedMode = localStorage.getItem("rmgr-viewer-camera-mode");
-      if (savedMode === "default" || savedMode === "original") {
-        this.cameraTrackingMode = savedMode;
-      }
-    } catch {
-      // Ignore localStorage read error
-    }
-    this.cameraModeDefaultBtn.addEventListener("click", () => {
-      this.setCameraTrackingMode("default");
-    });
-    this.cameraModeOriginalBtn.addEventListener("click", () => {
-      this.setCameraTrackingMode("original");
     });
     this.cameraLockBtn.addEventListener("click", () => {
       this.toggleCameraLock();
@@ -1256,6 +1230,7 @@ export class MatchViewController {
     );
 
     this.stageRenderer = new StageRenderer(this.stageCanvas);
+    this.stageRenderer.setMagnifierEnabled(true);
 
     try {
       const savedBg = localStorage.getItem(
@@ -1377,11 +1352,7 @@ export class MatchViewController {
           this.renderNeutralHeatmapPanel(this.currentReplay);
         }
         if (this.lastFrame && !(this.playback?.isPlaying ?? false)) {
-          this.renderFrame(
-            this.lastFrame,
-            this.playback?.currentIndex ?? 0,
-            true,
-          );
+          this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
         }
       }
     });
@@ -1537,11 +1508,7 @@ export class MatchViewController {
       }
       // Redraw now, so it shows even while paused.
       if (this.lastFrame && this.currentReplay) {
-        this.renderFrame(
-          this.lastFrame,
-          this.playback?.currentIndex ?? 0,
-          true,
-        );
+        this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
       }
     });
 
@@ -1573,11 +1540,7 @@ export class MatchViewController {
       }
       // Redraw now, so it shows even while paused.
       if (this.lastFrame && this.currentReplay) {
-        this.renderFrame(
-          this.lastFrame,
-          this.playback?.currentIndex ?? 0,
-          true,
-        );
+        this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
       }
     });
 
@@ -1606,11 +1569,7 @@ export class MatchViewController {
       }
       // Redraw now, so it shows even while paused.
       if (this.lastFrame && this.currentReplay) {
-        this.renderFrame(
-          this.lastFrame,
-          this.playback?.currentIndex ?? 0,
-          true,
-        );
+        this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
       }
     });
 
@@ -1918,11 +1877,7 @@ export class MatchViewController {
     window.requestAnimationFrame(() => {
       this.resizeStageCanvas();
       if (this.lastFrame && this.currentReplay) {
-        this.renderFrame(
-          this.lastFrame,
-          this.playback?.currentIndex ?? 0,
-          true,
-        );
+        this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
       }
     });
   }
@@ -1940,7 +1895,7 @@ export class MatchViewController {
     }
     this.updateBackgroundBtnState();
     if (this.lastFrame && this.currentReplay) {
-      this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0, true);
+      this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
     }
   }
 
@@ -2066,12 +2021,6 @@ export class MatchViewController {
       this.cameraCollapseBtn.title = tr.situationCollapseTitle(
         tr.cameraWidgetTitle,
       );
-    }
-    if (this.cameraModeDefaultBtn)
-      this.cameraModeDefaultBtn.textContent = tr.cameraModeDefaultBtn;
-    if (this.cameraModeOriginalBtn) {
-      this.cameraModeOriginalBtn.textContent = tr.cameraModeOriginalBtn;
-      this.cameraModeOriginalBtn.title = tr.cameraModeOriginalTitle;
     }
     this.inputViewRawBtn.textContent = tr.inputViewRawBtn;
     this.inputViewAppliedBtn.textContent = tr.inputViewAppliedBtn;
@@ -2340,7 +2289,7 @@ export class MatchViewController {
       }
       if (this.lastFrame !== undefined) {
         const currIdx = this.playback?.currentIndex ?? 0;
-        this.renderFrame(this.lastFrame, currIdx, true);
+        this.renderFrame(this.lastFrame, currIdx);
       }
     }
   }
@@ -2348,7 +2297,7 @@ export class MatchViewController {
   /** Forces the current frame to redraw immediately - used by the Camera panel's controls, which change what's visible without necessarily advancing playback. */
   private rerenderCurrentFrame(): void {
     if (this.lastFrame === undefined) return;
-    this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0, true);
+    this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
   }
 
   /**
@@ -2383,47 +2332,8 @@ export class MatchViewController {
   }
 
   /**
-   * Applies a camera tracking mode to the current Camera instance and syncs the mode buttons'
-   * active state to match - no persistence, no rerender. Called both from setCameraTrackingMode()
-   * (user clicked a mode button) and whenever a new Camera is constructed for a freshly loaded
-   * game/clip, so the new instance (which always starts in "default") and the buttons never fall
-   * out of sync with the user's actual chosen mode.
-   */
-  private applyCameraTrackingMode(mode: CameraTrackingMode): void {
-    this.cameraTrackingMode = mode;
-    this.camera.setTrackingMode(mode);
-    this.cameraModeDefaultBtn.classList.toggle("active", mode === "default");
-    this.cameraModeDefaultBtn.setAttribute(
-      "aria-pressed",
-      String(mode === "default"),
-    );
-    this.cameraModeOriginalBtn.classList.toggle("active", mode === "original");
-    this.cameraModeOriginalBtn.setAttribute(
-      "aria-pressed",
-      String(mode === "original"),
-    );
-  }
-
-  /**
-   * Switches between the default player-tracking camera and the
-   * "Original Camera" approximation (see Camera.updateOriginalCamera()'s
-   * own doc comment) - independent of lock state, so switching modes
-   * while locked just changes what unlocking would resume. Persists the
-   * choice so it's sticky across clips, games, and future visits.
-   */
-  private setCameraTrackingMode(mode: CameraTrackingMode): void {
-    this.applyCameraTrackingMode(mode);
-    try {
-      localStorage.setItem("rmgr-viewer-camera-mode", mode);
-    } catch {
-      // Ignore localStorage write error
-    }
-    this.rerenderCurrentFrame();
-  }
-
-  /**
    * Snaps back to wherever normal player-tracking would currently frame the
-   * match (briefly unlocking so update() recomputes it, then re-locking),
+   * match (briefly unlocking so the rerender recomputes it, then re-locking),
    * clearing any manual pan/zoom without leaving lock mode entirely.
    */
   private recenterCamera(): void {
@@ -2563,22 +2473,14 @@ export class MatchViewController {
     );
   }
 
-  private renderFrame(
-    frame: Frame | undefined,
-    _frameIndex: number,
-    snap: boolean,
-  ): void {
+  private renderFrame(frame: Frame | undefined, _frameIndex: number): void {
     if (this.fpsEnabled) {
       this.fpsFrameCount++;
     }
     this.lastFrame = frame;
-    const targets: Array<{ x: number; y: number }> = [];
-    const fighters: Array<{
-      x: number;
-      y: number;
-      facingDirection: 1 | -1;
-    }> = [];
     if (this.stageRenderer.isQuickAttackOverlayActive()) {
+      // The path overlay has its own framing: fit every path, not the fighters.
+      const targets: Array<{ x: number; y: number }> = [];
       const overlayPaths = this.stageRenderer.getQuickAttackOverlayPaths();
       if (overlayPaths && overlayPaths.length > 0) {
         for (const path of overlayPaths) {
@@ -2589,39 +2491,9 @@ export class MatchViewController {
       }
       // Include stage boundaries and upper platform area so stage is well framed
       targets.push({ x: -400, y: 0 }, { x: 400, y: 0 }, { x: 0, y: 250 });
-      // updateOriginalCamera() has no equivalent overlay-framing behavior -
-      // leaving `fighters` empty here means it's simply not called below,
-      // same as if tracking mode were "default" during the overlay.
-    } else {
-      for (const panel of this.panels) {
-        const post = frame?.ports[panel.port]?.state;
-        if (
-          !post ||
-          isDeadState(post.actionStateId) ||
-          post.stocksRemaining < 0
-        ) {
-          continue;
-        }
-        const size = characterSize(post.characterId);
-        const crouching = isCrouchState(post.actionStateId);
-        const height = size.height * (crouching ? 0.5 : 1.0);
-        const halfWidth = size.width / 2;
-
-        targets.push(
-          { x: post.positionX - halfWidth, y: post.positionY },
-          { x: post.positionX + halfWidth, y: post.positionY + height },
-        );
-        fighters.push({
-          x: post.positionX,
-          y: post.positionY,
-          facingDirection: post.facingDirection,
-        });
-      }
-    }
-    const snapCamera = snap || this.stageRenderer.isQuickAttackOverlayActive();
-    this.camera.update(targets, snapCamera);
-    if (fighters.length > 0) {
-      this.camera.updateOriginalCamera(fighters, snapCamera);
+      this.camera.update(targets, true);
+    } else if (this.originalCamera) {
+      this.camera.showRect(this.originalCamera.viewAt(_frameIndex));
     }
 
     this.stageRenderer.render(
@@ -5898,7 +5770,7 @@ export class MatchViewController {
           this.renderCharacterMetaPanel(replay);
           if (this.lastFrame !== undefined) {
             const currIdx = this.playback?.currentIndex ?? 0;
-            this.renderFrame(this.lastFrame, currIdx, true);
+            this.renderFrame(this.lastFrame, currIdx);
           }
         }
       });
@@ -5933,7 +5805,7 @@ export class MatchViewController {
             this.stageRenderer.setHoveredQuickAttackIndex(path.index);
             if (this.lastFrame !== undefined) {
               const currIdx = this.playback?.currentIndex ?? 0;
-              this.renderFrame(this.lastFrame, currIdx, false);
+              this.renderFrame(this.lastFrame, currIdx);
             }
           });
 
@@ -5941,7 +5813,7 @@ export class MatchViewController {
             this.stageRenderer.setHoveredQuickAttackIndex(null);
             if (this.lastFrame !== undefined) {
               const currIdx = this.playback?.currentIndex ?? 0;
-              this.renderFrame(this.lastFrame, currIdx, false);
+              this.renderFrame(this.lastFrame, currIdx);
             }
           });
 
@@ -6006,7 +5878,7 @@ export class MatchViewController {
     const frame = this.currentReplay
       ? getPlaybackFrame(this.currentReplay, index)
       : undefined;
-    this.renderFrame(frame, index, reason === "jump");
+    this.renderFrame(frame, index);
     if (reason === "tick") {
       this.playSfxForFrameChange(previousFrame, frame, index);
       this.checkPlaylistClipBoundary(index);
@@ -6215,7 +6087,7 @@ export class MatchViewController {
       this.qaOverlayExitBtn.hidden = true;
     }
     this.camera = new Camera(width, height);
-    this.applyCameraTrackingMode(this.cameraTrackingMode);
+    this.originalCamera = new OriginalCameraSimulator(replay);
     this.updateCameraLockUI();
 
     this.buildPlayerPanels(replay);

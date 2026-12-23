@@ -10,6 +10,7 @@ import {
   LEDGE_GRAB_DOT_RADIUS_WORLD_UNITS,
 } from "../../ledgeGrabRange.js";
 import type { BackgroundTheme, LedgeGrabCandidate } from "../common/index.js";
+import { addPaletteStops, platformPalette } from "../common/platformPalette.js";
 import {
   drawAnimatedAutumnLeaves,
   drawStageSakuraTrees,
@@ -788,73 +789,10 @@ export function drawPlatform(
   // edges don't leave a hairline gap either.
   const lineWidth = lineSpacing * 1.3;
   // Linear gradient for the outer lines:
+  const palette = platformPalette(theme, isLight);
   const outerGrad = ctx.createLinearGradient(left.x, left.y, right.x, right.y);
-  let middleColor: string;
-  if (theme === "beach") {
-    if (isLight) {
-      // High-contrast warm amber & tangerine borders with deep ocean teal core
-      outerGrad.addColorStop(0.0, "#d97706");
-      outerGrad.addColorStop(1 / 3, "#ea580c");
-      outerGrad.addColorStop(2 / 3, "#ea580c");
-      outerGrad.addColorStop(1.0, "#d97706");
-      middleColor = "#0d9488";
-    } else {
-      // Warm golden edges with sunset orange center and vibrant turquoise core
-      outerGrad.addColorStop(0.0, "#fde047");
-      outerGrad.addColorStop(1 / 3, "#f97316");
-      outerGrad.addColorStop(2 / 3, "#f97316");
-      outerGrad.addColorStop(1.0, "#fde047");
-      middleColor = "#14b8a6";
-    }
-  } else if (theme === "autumn") {
-    if (isLight) {
-      // Rich amber & crimson borders with warm russet core
-      outerGrad.addColorStop(0.0, "#d97706");
-      outerGrad.addColorStop(1 / 3, "#b91c1c");
-      outerGrad.addColorStop(2 / 3, "#b91c1c");
-      outerGrad.addColorStop(1.0, "#d97706");
-      middleColor = "#b45309";
-    } else {
-      // Polished dark lacquer wood with imperial vermilion and warm golden amber trim
-      outerGrad.addColorStop(0.0, "#fbbf24");
-      outerGrad.addColorStop(1 / 3, "#dc2626");
-      outerGrad.addColorStop(2 / 3, "#dc2626");
-      outerGrad.addColorStop(1.0, "#fbbf24");
-      middleColor = "#f59e0b";
-    }
-  } else if (theme === "grid") {
-    if (isLight) {
-      // Blueprint royal & navy blue palette for crisp daylight contrast
-      outerGrad.addColorStop(0.0, "#1d4ed8");
-      outerGrad.addColorStop(1 / 3, "#1e3a8a");
-      outerGrad.addColorStop(2 / 3, "#1e3a8a");
-      outerGrad.addColorStop(1.0, "#1d4ed8");
-      middleColor = "#2563eb";
-    } else {
-      // Classic clean tech cyan/blue palette
-      outerGrad.addColorStop(0.0, "#38bdf8");
-      outerGrad.addColorStop(1 / 3, "#1d4ed8");
-      outerGrad.addColorStop(2 / 3, "#1d4ed8");
-      outerGrad.addColorStop(1.0, "#38bdf8");
-      middleColor = "#93c5fd";
-    }
-  } else {
-    if (isLight) {
-      // Mountain: Deep azure-to-navy outer lines with royal violet center
-      outerGrad.addColorStop(0.0, "#0284c7");
-      outerGrad.addColorStop(1 / 3, "#1e3a8a");
-      outerGrad.addColorStop(2 / 3, "#1e3a8a");
-      outerGrad.addColorStop(1.0, "#0284c7");
-      middleColor = "#7c3aed";
-    } else {
-      // Mountain: Cyan-to-royal-blue-to-cyan outer lines with aurora purple center
-      outerGrad.addColorStop(0.0, "#8bcaf0");
-      outerGrad.addColorStop(1 / 3, "#334ba3");
-      outerGrad.addColorStop(2 / 3, "#334ba3");
-      outerGrad.addColorStop(1.0, "#8bcaf0");
-      middleColor = "#a855f7";
-    }
-  }
+  addPaletteStops(outerGrad, palette);
+  const middleColor = palette.core;
   ctx.save();
   // lineCap = "butt" guarantees the line strictly ends at left.x and right.x without
   // extending past the platform's terminating point by any rounding or cap radius.
