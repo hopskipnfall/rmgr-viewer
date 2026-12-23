@@ -1,5 +1,16 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import {
+  drawEllipse,
+  drawOrderedSides,
+  drawPoly,
+  jointPt,
+  makeJointRig,
+  offsetPt,
+} from "./jointDraw.js";
+
+const LINK_TRUE_HEIGHT = 559;
 
 export function drawLinkPolygons(
   ctx: CanvasRenderingContext2D,
@@ -11,8 +22,10 @@ export function drawLinkPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -96,127 +109,163 @@ export function drawLinkPolygons(
     whiteColor = resolveColor(baseWhite, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Hylian Shield on Back
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.25 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX - 0.65 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX - 0.55 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = shieldBlue;
-  ctx.fill();
-  ctx.strokeStyle = shieldSilver;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-
-  // Floppy Green Cap (Trailing)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX - 0.95 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y - 1.05 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.98 * h);
-  ctx.closePath();
-  ctx.fillStyle = tunicGreen;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  // Legs, Boots, Tights
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.2 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-  ctx.stroke();
-
-  // Back boot
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.4 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.1 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.1 * dir * w, y);
-  ctx.lineTo(posX - 0.4 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = leatherBrown;
-  ctx.fill();
-  ctx.stroke();
-
-  // Front boot
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.15 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX + 0.47 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX + 0.47 * dir * w, y);
-  ctx.lineTo(posX + 0.15 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = leatherBrown;
-  ctx.fill();
-  ctx.stroke();
-
-  // Green Tunic Torso & Belt
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.42 * h);
-  ctx.closePath();
-  ctx.fillStyle = tunicGreen;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.42 * h);
-  ctx.closePath();
-  ctx.fillStyle = leatherBrown;
-  ctx.fill();
-
-  // Head, Blonde Hair, Pointed Ear
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.15 * dir * w,
-    y - 0.78 * h,
-    Math.max(0.1, 0.28 * w),
-    Math.max(0.1, 0.18 * h),
-    0,
-    0,
-    Math.PI * 2,
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    LINK_TRUE_HEIGHT,
+    0x05,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = skinColor;
-  ctx.fill();
+  const u = rig.unit;
+  const xs = rig.xScale;
 
-  // Pointed Elf Ear
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.86 * h);
-  ctx.lineTo(posX - 0.08 * dir * w, y - 0.74 * h);
-  ctx.closePath();
-  ctx.fillStyle = skinColor;
-  ctx.fill();
-  ctx.stroke();
+  const pelvis = jointPt(rig, 0);
+  const chest = jointPt(rig, 1);
+  const neck = jointPt(rig, 2);
+  const head = jointPt(rig, 3);
+  const headTop = jointPt(rig, 4);
+  const faceFront = jointPt(rig, 5);
+  const capTip = jointPt(rig, 23);
 
-  // Blonde Hair Bangs
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.9 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.76 * h);
-  ctx.lineTo(posX + 0.12 * dir * w, y - 0.8 * h);
-  ctx.closePath();
-  ctx.fillStyle = blondeHair;
-  ctx.fill();
+  const drawLeg = (
+    hipI: number,
+    kneeI: number,
+    footI: number,
+    toeI: number,
+  ) => {
+    const hip = jointPt(rig, hipI);
+    const knee = jointPt(rig, kneeI);
+    const foot = jointPt(rig, footI);
+    const toe = jointPt(rig, toeI);
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, hip, -20, 0),
+        offsetPt(rig, hip, 20, 0),
+        offsetPt(rig, knee, 18, 0),
+        offsetPt(rig, knee, -18, 0),
+      ],
+      whiteColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, knee, -24, 0),
+        offsetPt(rig, knee, 28, 0),
+        { x: toe.x + rig.dir * 8 * u, y },
+        { x: foot.x - rig.dir * 24 * u, y },
+      ],
+      leatherBrown,
+      outlineColor,
+      outlineWidth,
+    );
+  };
 
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
+  const drawBodyAndHead = () => {
+    // Hylian shield on back
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -32, -8),
+        offsetPt(rig, neck, -98, -12),
+        offsetPt(rig, pelvis, -88, 12),
+        offsetPt(rig, pelvis, -26, 20),
+      ],
+      shieldBlue,
+      shieldSilver,
+      1.5,
+    );
+
+    // Floppy green cap trailing to cap_tip
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -28, 36),
+        capTip,
+        headTop,
+        offsetPt(rig, head, 62, 54),
+      ],
+      tunicGreen,
+      outlineColor,
+      outlineWidth,
+    );
+
+    // Green tunic & brown belt
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -52, -4),
+        offsetPt(rig, neck, 52, -4),
+        offsetPt(rig, pelvis, 68, -68),
+        offsetPt(rig, pelvis, -58, -68),
+      ],
+      tunicGreen,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, chest, -48, 0),
+        offsetPt(rig, chest, 52, 0),
+        offsetPt(rig, chest, 52, -24),
+        offsetPt(rig, chest, -48, -24),
+      ],
+      leatherBrown,
+    );
+
+    // Head, pointed elf ear, blonde hair bangs
+    drawEllipse(
+      ctx,
+      head.x + rig.dir * 18 * u,
+      head.y - 24 * u,
+      58 * u * xs,
+      48 * u,
+      skinColor,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -22, 18),
+        offsetPt(rig, head, -74, 34),
+        offsetPt(rig, head, -24, 0),
+      ],
+      skinColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -24, 58),
+        faceFront,
+        offsetPt(rig, head, 68, 22),
+        offsetPt(rig, head, 12, 34),
+      ],
+      blondeHair,
+    );
+  };
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => drawLeg(14, 15, 16, 17),
+    drawBodyAndHead,
+    () => drawLeg(18, 19, 20, 21),
+  );
+
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
+  );
   ctx.restore();
 }
-
-/**
- * 11. NESS: Red baseball cap with blue brim, yellow/blue striped shirt, blue shorts, red sneakers, backpack.
- */

@@ -1,5 +1,16 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import {
+  drawEllipse,
+  drawOrderedSides,
+  drawPoly,
+  jointPt,
+  makeJointRig,
+  offsetPt,
+} from "./jointDraw.js";
+
+const NESS_TRUE_HEIGHT = 434;
 
 export function drawNessPolygons(
   ctx: CanvasRenderingContext2D,
@@ -11,8 +22,10 @@ export function drawNessPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -96,135 +109,142 @@ export function drawNessPolygons(
     whiteColor = resolveColor(baseWhite, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Backpack (Background)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.55 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX - 0.27 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX - 0.27 * dir * w, y - 0.36 * h);
-  ctx.lineTo(posX - 0.55 * dir * w, y - 0.36 * h);
-  ctx.closePath();
-  ctx.fillStyle = backpackBrown;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  // Red Sneakers & White Socks
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.36 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX - 0.14 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX - 0.14 * dir * w, y - 0.1 * h);
-  ctx.lineTo(posX - 0.36 * dir * w, y - 0.1 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.24 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX + 0.46 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX + 0.46 * dir * w, y - 0.1 * h);
-  ctx.lineTo(posX + 0.24 * dir * w, y - 0.1 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.ellipse(
-    posX - 0.32 * dir * w,
-    y - 0.08 * h,
-    Math.max(0.1, 0.25 * w),
-    Math.max(0.1, 0.12 * h),
-    0,
-    0,
-    Math.PI * 2,
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    NESS_TRUE_HEIGHT,
+    0x0b,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = capRed;
-  ctx.fill();
-  ctx.stroke();
+  const u = rig.unit;
+  const xs = rig.xScale;
+  const dir = rig.dir;
 
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.35 * dir * w,
-    y - 0.08 * h,
-    Math.max(0.1, 0.28 * w),
-    Math.max(0.1, 0.12 * h),
-    0,
-    0,
-    Math.PI * 2,
+  const pelvis = jointPt(rig, 0);
+  const neck = jointPt(rig, 1);
+  const headTop = jointPt(rig, 2);
+  const lFoot = jointPt(rig, 14);
+  const lToe = jointPt(rig, 15);
+  const rFoot = jointPt(rig, 18);
+  const rToe = jointPt(rig, 19);
+
+  // Backpack
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, neck, -80, -4),
+      offsetPt(rig, neck, -32, -4),
+      offsetPt(rig, pelvis, -28, -4),
+      offsetPt(rig, pelvis, -78, -4),
+    ],
+    backpackBrown,
+    outlineColor,
+    outlineWidth,
   );
-  ctx.fillStyle = capRed;
-  ctx.fill();
-  ctx.stroke();
 
-  // Blue Shorts
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 0.18 * h);
-  ctx.closePath();
-  ctx.fillStyle = stripeBlue;
-  ctx.fill();
-  ctx.stroke();
-
-  // Striped Shirt Torso
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.38 * h);
-  ctx.closePath();
-  ctx.fillStyle = stripeYellow;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.58 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.58 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.48 * h);
-  ctx.closePath();
-  ctx.fillStyle = stripeBlue;
-  ctx.fill();
-
-  // Head, Face & Baseball Cap
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.12 * dir * w,
-    y - 0.78 * h,
-    Math.max(0.1, 0.35 * w),
-    Math.max(0.1, 0.22 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = skinColor;
-  ctx.fill();
-
-  // Eye & Smile
-  if (Math.abs(dir) > 0.15) {
-    ctx.beginPath();
-    ctx.ellipse(
-      posX + 0.32 * dir * w,
-      y - 0.78 * h,
-      Math.max(0.1, 0.06 * w),
-      Math.max(0.1, 0.09 * h),
-      0,
-      0,
-      Math.PI * 2,
+  const drawSockShoe = (
+    foot: { x: number; y: number },
+    toe: { x: number; y: number },
+  ) => {
+    drawPoly(
+      ctx,
+      [
+        { x: foot.x - dir * 16 * u, y: pelvis.y + 68 * u },
+        { x: foot.x + dir * 16 * u, y: pelvis.y + 68 * u },
+        { x: foot.x + dir * 16 * u, y: y - 16 * u },
+        { x: foot.x - dir * 16 * u, y: y - 16 * u },
+      ],
+      whiteColor,
     );
-    ctx.fillStyle = resolveColor("#18181b", isOpponent);
-    ctx.fill();
+    drawEllipse(
+      ctx,
+      (foot.x + toe.x) / 2,
+      y - 16 * u,
+      42 * u * xs,
+      20 * u,
+      capRed,
+      outlineColor,
+      outlineWidth,
+    );
+  };
 
+  drawOrderedSides(
+    rig.facingRight,
+    () => {
+      drawSockShoe(lFoot, lToe);
+    },
+    () => {
+      // Blue shorts
+      drawPoly(
+        ctx,
+        [
+          offsetPt(rig, pelvis, -58, 10),
+          offsetPt(rig, pelvis, 58, 10),
+          offsetPt(rig, pelvis, 58, -68),
+          offsetPt(rig, pelvis, -58, -68),
+        ],
+        stripeBlue,
+        outlineColor,
+        outlineWidth,
+      );
+      // Yellow & blue striped shirt
+      drawPoly(
+        ctx,
+        [
+          offsetPt(rig, neck, -56, 2),
+          offsetPt(rig, neck, 56, 2),
+          offsetPt(rig, pelvis, 58, 10),
+          offsetPt(rig, pelvis, -58, 10),
+        ],
+        stripeYellow,
+        outlineColor,
+        outlineWidth,
+      );
+      drawPoly(
+        ctx,
+        [
+          offsetPt(rig, neck, -56, -28),
+          offsetPt(rig, neck, 56, -28),
+          offsetPt(rig, neck, 56, -54),
+          offsetPt(rig, neck, -56, -54),
+        ],
+        stripeBlue,
+      );
+    },
+    () => {
+      drawSockShoe(rFoot, rToe);
+    },
+  );
+
+  // Big round head
+  const headCy = neck.y - 84 * u;
+  drawEllipse(
+    ctx,
+    neck.x + dir * 16 * u,
+    headCy,
+    78 * u * xs,
+    86 * u,
+    skinColor,
+  );
+
+  // Eye & smile
+  if (rig.absDir > 0.15) {
+    drawEllipse(
+      ctx,
+      neck.x + dir * 58 * u,
+      headCy - 4 * u,
+      11 * u * xs,
+      17 * u,
+      resolveColor("#18181b", isOpponent),
+    );
     ctx.beginPath();
     ctx.arc(
-      posX + 0.28 * dir * w,
-      y - 0.68 * h,
-      Math.max(0.1, 0.08 * w),
+      neck.x + dir * 50 * u,
+      headCy + 34 * u,
+      Math.max(0.1, 14 * u),
       0,
       Math.PI,
     );
@@ -233,31 +253,42 @@ export function drawNessPolygons(
     ctx.stroke();
   }
 
-  // Red Cap Dome & Blue Visor Brim
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 1.05 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 1.08 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.94 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.86 * h);
-  ctx.closePath();
-  ctx.fillStyle = capRed;
-  ctx.fill();
-  ctx.stroke();
+  // Red cap dome
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, neck, -68, 118),
+      offsetPt(rig, neck, -54, 184),
+      headTop,
+      offsetPt(rig, neck, 94, 166),
+      offsetPt(rig, neck, 62, 118),
+    ],
+    capRed,
+    outlineColor,
+    outlineWidth,
+  );
 
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.18 * dir * w, y - 0.9 * h);
-  ctx.lineTo(posX + 0.72 * dir * w, y - 0.86 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.82 * h);
-  ctx.closePath();
-  ctx.fillStyle = brimBlue;
-  ctx.fill();
-  ctx.stroke();
+  // Bold blue baseball cap brim extending prominently forward like the original drawing
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, neck, 28, 138),
+      offsetPt(rig, neck, 146, 128),
+      offsetPt(rig, neck, 90, 108),
+    ],
+    brimBlue,
+    outlineColor,
+    outlineWidth,
+  );
 
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
+  );
   ctx.restore();
 }
-
-/**
- * 12. SAMUS: Varia Suit power armor, red/orange helmet with green T-visor, massive yellow sphere pauldrons, arm cannon.
- */

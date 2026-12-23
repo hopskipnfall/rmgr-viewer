@@ -118,7 +118,11 @@ import {
   drawHeldOutlines,
   skeletonHeight,
 } from "./skeleton.js";
-import { getSkeletonPose } from "./skeletonPose.js";
+import {
+  getCharacterSkeleton,
+  getSkeletonPose,
+  type CharacterSkeleton,
+} from "./skeletonPose.js";
 import { getAttackAnimationAngle } from "./attackAnimation.js";
 import {
   drawPikachuPolygons,
@@ -250,6 +254,17 @@ export function isInvincibleOrInvulnerable(
   return false;
 }
 
+function resolveArtIdleSkeleton(
+  characterId: number,
+  goodName?: string,
+): CharacterSkeleton | null {
+  // Polygon Luigi (0x12) and Polygon Falcon (0x15) have a different joint
+  // index order in IDLE_SKELETONS than their base fighters (0x04 / 0x07).
+  const lookupId =
+    characterId === 0x12 ? 0x04 : characterId === 0x15 ? 0x07 : characterId;
+  return getCharacterSkeleton(lookupId, goodName);
+}
+
 export function drawPlayer(
   ctx: CanvasRenderingContext2D,
   rawBackgroundTheme: BackgroundTheme,
@@ -341,7 +356,10 @@ export function drawPlayer(
   }
   const facingRight = effectiveDir >= 0;
 
-  const size = characterSize(post.characterId);
+  const goodName = replay?.header?.goodName;
+  const size = characterSize(post.characterId, goodName);
+  const worldUnit = camera.worldLengthToScreen(1);
+  const idleSkeleton = resolveArtIdleSkeleton(post.characterId, goodName);
   const crouching = isCrouchState(post.actionStateId);
   const heightPx = camera.worldLengthToScreen(
     size.height * (crouching ? 0.5 : 1.0),
@@ -353,7 +371,7 @@ export function drawPlayer(
 
   const skeletonPose =
     skeletonModeEnabled && !isEggEncasedState(post.actionStateId)
-      ? getSkeletonPose(post, replay?.header.goodName)
+      ? getSkeletonPose(post, replay?.header?.goodName)
       : null;
   const skeleton = skeletonPose?.joints ?? null;
   const heldGun = skeletonPose?.heldGun;
@@ -579,7 +597,10 @@ export function drawPlayer(
         framesSinceReviveExit < CLOUD_DISSIPATE_FRAMES
       ) {
         const cloudScreen = camera.worldToScreen(exit.worldX, exit.worldY);
-        const cloudSize = characterSize(exit.characterId);
+        const cloudSize = characterSize(
+          exit.characterId,
+          replay?.header?.goodName,
+        );
         const cloudHalfWidth = camera.worldLengthToScreen(cloudSize.width) / 2;
         drawReviveCloudDissipating(
           ctx,
@@ -1385,6 +1406,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isMarioCharacter(post.characterId)) {
       drawMarioPolygons(
@@ -1399,6 +1422,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isLuigiCharacter(post.characterId)) {
       drawLuigiPolygons(
@@ -1413,6 +1438,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isKirbyCharacter(post.characterId)) {
       drawKirbyPolygons(
@@ -1427,6 +1454,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isJigglypuffCharacter(post.characterId)) {
       drawJigglypuffPolygons(
@@ -1441,6 +1470,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isFoxCharacter(post.characterId)) {
       drawFoxPolygons(
@@ -1455,6 +1486,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isYoshiCharacter(post.characterId)) {
       drawYoshiPolygons(
@@ -1469,6 +1502,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isDonkeyKongCharacter(post.characterId)) {
       drawDonkeyKongPolygons(
@@ -1483,6 +1518,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isLinkCharacter(post.characterId)) {
       drawLinkPolygons(
@@ -1497,6 +1534,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isNessCharacter(post.characterId)) {
       drawNessPolygons(
@@ -1511,6 +1550,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isSamusCharacter(post.characterId)) {
       drawSamusPolygons(
@@ -1525,6 +1566,8 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        idleSkeleton,
+        worldUnit,
       );
     } else if (isBowserCharacter(post.characterId)) {
       drawBowserPolygons(
@@ -1862,7 +1905,10 @@ export function drawPlayer(
         if (elapsed >= 0 && elapsed < SHIELD_BREAK_POP_FRAMES) {
           shouldDrawPop = true;
           popFrame = elapsed;
-          const bSize = characterSize(breakEvent.characterId);
+          const bSize = characterSize(
+            breakEvent.characterId,
+            replay?.header?.goodName,
+          );
           const bScreen = camera.worldToScreen(
             breakEvent.worldX,
             breakEvent.worldY + bSize.height / 2,

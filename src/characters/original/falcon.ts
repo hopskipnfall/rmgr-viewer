@@ -1,5 +1,16 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import {
+  drawEllipse,
+  drawOrderedSides,
+  drawPoly,
+  jointPt,
+  makeJointRig,
+  offsetPt,
+} from "./jointDraw.js";
+
+const FALCON_TRUE_HEIGHT = 593;
 
 export function drawFalconPolygons(
   ctx: CanvasRenderingContext2D,
@@ -11,8 +22,10 @@ export function drawFalconPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -91,219 +104,245 @@ export function drawFalconPolygons(
     scarfColor = resolveColor(baseScarf, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    FALCON_TRUE_HEIGHT,
+    0x07,
+    idleSkeleton,
+    worldUnit,
+  );
+  const u = rig.unit;
+  const xs = rig.xScale;
+  const dir = rig.dir;
 
-  // Scarf
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.12 * dir * w, y - 0.74 * h);
-  ctx.lineTo(posX - 0.55 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX - 1.05 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX - 0.85 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX - 1.15 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX - 0.5 * dir * w, y - 0.84 * h);
-  ctx.lineTo(posX - 0.08 * dir * w, y - 0.8 * h);
-  ctx.closePath();
-  ctx.fillStyle = scarfColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
+  const pelvis = jointPt(rig, 0);
+  const neck = jointPt(rig, 1);
+  const head = jointPt(rig, 2);
+  const headTop = jointPt(rig, 3);
+  const faceFront = jointPt(rig, 4);
+  const lHand = jointPt(rig, 7);
+  const lTip = jointPt(rig, 8);
+  const rHand = jointPt(rig, 11);
 
-  // Back Leg & Boot
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.18 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.42 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.48 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX - 0.28 * dir * w, y - 0.22 * h);
-  ctx.closePath();
-  ctx.fillStyle = suitColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
+  const drawLeg = (
+    hipI: number,
+    kneeI: number,
+    footI: number,
+    toeI: number,
+  ) => {
+    const hip = jointPt(rig, hipI);
+    const knee = jointPt(rig, kneeI);
+    const foot = jointPt(rig, footI);
+    const toe = jointPt(rig, toeI);
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, hip, -26, 0),
+        offsetPt(rig, hip, 28, 0),
+        offsetPt(rig, knee, 30, 0),
+        offsetPt(rig, knee, -26, 0),
+      ],
+      suitColor,
+      outlineColor,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, knee, -28, 0),
+        offsetPt(rig, knee, 30, 0),
+        offsetPt(rig, knee, 26, -34),
+        offsetPt(rig, knee, -24, -34),
+      ],
+      goldColor,
+    );
+    const toeOffset = Math.min(
+      Math.max(0, (toe.x - foot.x) * (dir >= 0 ? 1 : -1)) + 8 * u,
+      76 * u,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, knee, -24, -34),
+        offsetPt(rig, knee, 26, -34),
+        { x: foot.x + dir * (toeOffset / u) * u, y },
+        { x: foot.x - dir * 30 * u, y },
+      ],
+      whiteColor,
+      outlineColor,
+      outlineWidth,
+    );
+  };
 
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.49 * dir * w, y - 0.23 * h);
-  ctx.lineTo(posX - 0.27 * dir * w, y - 0.23 * h);
-  ctx.lineTo(posX - 0.29 * dir * w, y - 0.17 * h);
-  ctx.lineTo(posX - 0.47 * dir * w, y - 0.17 * h);
-  ctx.closePath();
-  ctx.fillStyle = goldColor;
-  ctx.fill();
+  // Flowing yellow scarf behind neck
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, neck, -18, -6),
+      offsetPt(rig, neck, -92, 6),
+      offsetPt(rig, neck, -168, -28),
+      offsetPt(rig, neck, -138, -4),
+      offsetPt(rig, neck, -178, 22),
+      offsetPt(rig, neck, -80, 30),
+      offsetPt(rig, neck, -8, 18),
+    ],
+    scarfColor,
+    outlineColor,
+    outlineWidth,
+  );
 
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.47 * dir * w, y - 0.17 * h);
-  ctx.lineTo(posX - 0.29 * dir * w, y - 0.17 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y);
-  ctx.lineTo(posX - 0.55 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
+  drawOrderedSides(
+    rig.facingRight,
+    () => {
+      drawLeg(13, 14, 15, 16);
+    },
+    () => {
+      // Torso, gold belt, white diagonal sash
+      drawPoly(
+        ctx,
+        [
+          offsetPt(rig, pelvis, -54, -84),
+          offsetPt(rig, neck, -58, -10),
+          offsetPt(rig, neck, 56, -10),
+          offsetPt(rig, pelvis, 50, -84),
+        ],
+        suitColor,
+        outlineColor,
+        outlineWidth,
+      );
+      drawPoly(
+        ctx,
+        [
+          offsetPt(rig, pelvis, -56, -64),
+          offsetPt(rig, pelvis, 52, -64),
+          offsetPt(rig, pelvis, 50, -88),
+          offsetPt(rig, pelvis, -54, -88),
+        ],
+        goldColor,
+      );
+      drawPoly(
+        ctx,
+        [
+          offsetPt(rig, neck, -18, -8),
+          offsetPt(rig, neck, 4, -8),
+          offsetPt(rig, pelvis, 34, -64),
+          offsetPt(rig, pelvis, 14, -64),
+        ],
+        whiteColor,
+      );
+      // Gold shoulder pauldron
+      drawPoly(
+        ctx,
+        [
+          offsetPt(rig, neck, -4, 4),
+          offsetPt(rig, neck, 72, -6),
+          offsetPt(rig, neck, 58, -44),
+          offsetPt(rig, neck, 4, -36),
+        ],
+        goldColor,
+        outlineColor,
+        outlineWidth,
+      );
+    },
+    () => {
+      drawLeg(17, 18, 19, 20);
+    },
+  );
 
-  // Front Leg & Boot
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX + 0.16 * dir * w, y - 0.22 * h);
-  ctx.closePath();
-  ctx.fillStyle = suitColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
+  // Stylized arms & white gloves reaching hands
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, neck, 34, -20),
+      offsetPt(rig, lHand, 16, 10),
+      offsetPt(rig, lTip, 10, 0),
+      offsetPt(rig, lHand, -16, -24),
+    ],
+    suitColor,
+    outlineColor,
+    outlineWidth,
+  );
+  drawEllipse(
+    ctx,
+    (lHand.x + lTip.x) / 2,
+    (lHand.y + lTip.y) / 2,
+    24 * u * xs,
+    24 * u,
+    whiteColor,
+    outlineColor,
+    outlineWidth,
+  );
+  drawEllipse(
+    ctx,
+    rHand.x,
+    rHand.y,
+    24 * u * xs,
+    24 * u,
+    whiteColor,
+    outlineColor,
+    outlineWidth,
+  );
 
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.15 * dir * w, y - 0.23 * h);
-  ctx.lineTo(posX + 0.39 * dir * w, y - 0.23 * h);
-  ctx.lineTo(posX + 0.42 * dir * w, y - 0.17 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.17 * h);
-  ctx.closePath();
-  ctx.fillStyle = goldColor;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.18 * dir * w, y - 0.17 * h);
-  ctx.lineTo(posX + 0.42 * dir * w, y - 0.17 * h);
-  ctx.lineTo(posX + 0.65 * dir * w, y);
-  ctx.lineTo(posX + 0.28 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  // Torso & Belt
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.38 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX - 0.18 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX + 0.46 * dir * w, y - 0.66 * h);
-  ctx.lineTo(posX + 0.26 * dir * w, y - 0.42 * h);
-  ctx.closePath();
-  ctx.fillStyle = suitColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.34 * dir * w, y - 0.43 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.43 * h);
-  ctx.lineTo(posX + 0.26 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 0.38 * h);
-  ctx.closePath();
-  ctx.fillStyle = goldColor;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.12 * dir * w, y - 0.76 * h);
-  ctx.lineTo(posX - 0.02 * dir * w, y - 0.77 * h);
-  ctx.lineTo(posX + 0.24 * dir * w, y - 0.46 * h);
-  ctx.lineTo(posX + 0.16 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-
-  // Shoulder Pauldron
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.12 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX + 0.54 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX + 0.46 * dir * w, y - 0.62 * h);
-  ctx.lineTo(posX + 0.16 * dir * w, y - 0.65 * h);
-  ctx.closePath();
-  ctx.fillStyle = goldColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  // Arms & Gloves
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.44 * dir * w, y - 0.64 * h);
-  ctx.lineTo(posX + 0.72 * dir * w, y - 0.56 * h);
-  ctx.lineTo(posX + 0.88 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX + 0.74 * dir * w, y - 0.44 * h);
-  ctx.lineTo(posX + 0.46 * dir * w, y - 0.52 * h);
-  ctx.closePath();
-  ctx.fillStyle = suitColor;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.68 * dir * w, y - 0.57 * h);
-  ctx.lineTo(posX + 0.88 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX + 0.74 * dir * w, y - 0.44 * h);
-  ctx.lineTo(posX + 0.62 * dir * w, y - 0.52 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.64 * h);
-  ctx.lineTo(posX - 0.58 * dir * w, y - 0.52 * h);
-  ctx.lineTo(posX - 0.46 * dir * w, y - 0.46 * h);
-  ctx.closePath();
-  ctx.fillStyle = whiteColor;
-  ctx.fill();
-
-  // Helmet & Visor
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.16 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y - 0.94 * h);
-  ctx.lineTo(posX + 0.06 * dir * w, y - 1.02 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.92 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX - 0.08 * dir * w, y - 0.76 * h);
-  ctx.closePath();
-  ctx.fillStyle = helmetColor;
-  ctx.fill();
-  ctx.strokeStyle = outlineColor;
-  ctx.lineWidth = outlineWidth;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.06 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX + 0.24 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.73 * h);
-  ctx.lineTo(posX + 0.12 * dir * w, y - 0.74 * h);
-  ctx.closePath();
-  ctx.fillStyle = skinColor;
-  ctx.fill();
-
-  if (Math.abs(dir) > 0.15) {
-    ctx.beginPath();
-    ctx.moveTo(posX + 0.12 * dir * w, y - 0.88 * h);
-    ctx.lineTo(posX + 0.36 * dir * w, y - 0.88 * h);
-    ctx.lineTo(posX + 0.32 * dir * w, y - 0.82 * h);
-    ctx.lineTo(posX + 0.14 * dir * w, y - 0.82 * h);
-    ctx.closePath();
-    ctx.fillStyle = whiteColor;
-    ctx.fill();
-    ctx.strokeStyle = outlineColor;
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
+  // Helmet, skin jaw, white visor, gold crest
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, head, -44, -2),
+      offsetPt(rig, head, -34, 52),
+      headTop,
+      faceFront,
+      offsetPt(rig, head, 16, -16),
+    ],
+    helmetColor,
+    outlineColor,
+    outlineWidth,
+  );
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, head, -4, -4),
+      offsetPt(rig, head, 38, -2),
+      offsetPt(rig, head, 32, -26),
+      offsetPt(rig, head, -2, -24),
+    ],
+    skinColor,
+  );
+  if (rig.absDir > 0.15) {
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, 10, 32),
+        offsetPt(rig, faceFront, 0, -2),
+        offsetPt(rig, head, 44, 6),
+        offsetPt(rig, head, 14, 8),
+      ],
+      whiteColor,
+      outlineColor,
+      0.8,
+    );
   }
+  drawPoly(
+    ctx,
+    [
+      offsetPt(rig, head, 44, 50),
+      offsetPt(rig, headTop, -18, -4),
+      offsetPt(rig, head, -18, 48),
+      offsetPt(rig, head, 12, 42),
+    ],
+    goldColor,
+  );
 
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.36 * dir * w, y - 0.94 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 1.0 * h);
-  ctx.lineTo(posX - 0.02 * dir * w, y - 0.96 * h);
-  ctx.lineTo(posX + 0.16 * dir * w, y - 0.93 * h);
-  ctx.closePath();
-  ctx.fillStyle = goldColor;
-  ctx.fill();
-
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
+  );
   ctx.restore();
 }
-
-/**
- * 3. MARIO: Red cap with brim, blue overalls with yellow buttons, red shirt, mustache, brown shoes.
- */

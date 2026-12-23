@@ -69,12 +69,13 @@ const HAND_HEIGHT_FRACTION = 0.72;
 export function getHeldItemPlacement(
   item: ItemUpdate,
   frame: Frame | undefined,
+  goodName?: string,
 ): HeldItemPlacement | null {
   if (!isItemHeld(item) || !frame) return null;
   const holderPort = item.holderPort as PortIndex;
   const state = frame.ports[holderPort]?.state;
   if (!state) return null;
-  const size = characterSize(state.characterId);
+  const size = characterSize(state.characterId, goodName);
   const height = size.height * (isCrouchState(state.actionStateId) ? 0.5 : 1);
   const dir = state.facingDirection >= 0 ? 1 : -1;
   const heavy = isHeavyItem(item);
@@ -99,9 +100,10 @@ export function getHeldItemPlacement(
 export function getItemWorldPosition(
   item: ItemUpdate,
   frame: Frame | undefined,
+  goodName?: string,
 ): { x: number; y: number } | null {
   if (!isItemHeld(item)) return { x: item.positionX, y: item.positionY };
-  const placement = getHeldItemPlacement(item, frame);
+  const placement = getHeldItemPlacement(item, frame, goodName);
   return placement ? { x: placement.x, y: placement.y } : null;
 }
 
