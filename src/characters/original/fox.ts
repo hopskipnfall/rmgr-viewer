@@ -131,13 +131,25 @@ function drawFoxAttackPose(
   const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
 
   // Head basis: snout axis along head -> faceFront, ears perpendicular toward headTop.
+  // In back air (0xd3), Fox's 3D head peeks toward the camera/shoulder (faceFront behind head),
+  // which in 2D profile makes him look like he is facing the opposite direction doing a forward
+  // kick. Keep his head and chest oriented toward his actual facing direction so it reads clearly
+  // as a back air.
   const headLookVec = subPt(faceFront, head);
-  const headFwd = normPt(headLookVec, worldFwd);
-  const rawHeadPerp = perpPt(headFwd);
-  const headUp =
-    dotPt(rawHeadPerp, subPt(headTop, head)) >= 0
-      ? rawHeadPerp
-      : mulPt(rawHeadPerp, -1);
+  let headFwd: JointPoint;
+  let headUp: JointPoint;
+  if (actionStateId === 0xd3) {
+    headUp = normPt(subPt(headTop, head), worldUp);
+    const rawFwd = perpPt(headUp);
+    headFwd = dotPt(rawFwd, worldFwd) >= 0 ? rawFwd : mulPt(rawFwd, -1);
+  } else {
+    headFwd = normPt(headLookVec, worldFwd);
+    const rawHeadPerp = perpPt(headFwd);
+    headUp =
+      dotPt(rawHeadPerp, subPt(headTop, head)) >= 0
+        ? rawHeadPerp
+        : mulPt(rawHeadPerp, -1);
+  }
 
   // Torso basis: spine axis pelvis -> neck, front facing same side as headFwd.
   const torsoUp = normPt(subPt(neck, pelvis), worldUp);
