@@ -836,7 +836,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       "Show the edge-guard zone: a player past the dashed line who can act again counts as recovering",
     skeletonToggle: "Skeleton",
     skeletonToggleTitle:
-      "Show the character's real bone skeleton (rest pose, where defined) instead of the normal art",
+      "Show each character's real skeleton at true game size, posed while an attack's hitbox is out, instead of the normal art",
     animationToggle: "Animation",
     animationToggleTitle:
       "Show animated attacks where defined, instead of a still pose",
@@ -1618,7 +1618,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       "崖外判定ゾーンを表示：点線より外側で行動可能になったプレイヤーは復帰中とみなされます",
     skeletonToggle: "骨格",
     skeletonToggleTitle:
-      "対応しているキャラクターは通常のイラストの代わりに実際の骨格（レストポーズ）を表示します",
+      "通常のイラストの代わりに、各キャラクターの実際の骨格をゲーム内の実寸で表示します。攻撃判定が出ている間はその技のポーズになります",
     animationToggle: "アニメーション",
     animationToggleTitle:
       "対応している攻撃は静止ポーズの代わりにアニメーションを表示します",

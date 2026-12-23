@@ -1,102 +1,119 @@
-import { isPikachuCharacter } from "@hopskipnfall/rmgr";
-import { PIKACHU_SKELETON } from "./skeletons/pikachu.js";
-// FOX_SKELETON is temporarily unregistered - confirmed visually broken (collapses into a tangle
-// near the ground when rendered) against Remix's own skeleton viewer. See fox.ts's doc comment for
-// the specific joint under investigation; re-register once that's fixed and re-verified.
+import type { CharacterSkeleton, Outlines } from "./skeletonPose.js";
 
 /**
- * A joint in a character's real bone skeleton (from decomp model data), in the rest/bind pose -
- * this is a debug reference visualization, not a per-frame animation: replays only log whole-body
- * position/facing/action-state, never joint rotations, so the skeleton can't actually bend through
- * real attack animations. It's positioned, scaled, and mirrored to match the character's current
- * on-screen position/facing/crouch state, same as the hand-drawn art it replaces.
- *
- * Coordinates are fractions of the character's own bounding box, not world units: `yFrac` 0 is the
- * skeleton's own lowest joint and 1 its highest (each per-character data file picks these from its
- * own joint list - see e.g. skeletons/pikachu.ts - rather than assuming the engine's Y=0 lines up
- * with the character's feet, which it doesn't). `xFrac` is a fraction of halfWidth, positive
- * toward the front (the direction the character is facing), mirrored automatically for facing
- * left. This keeps skeleton data resolution/zoom-independent and lets it reuse the same halfWidth
- * / heightPx the hand-drawn art already receives, rather than needing the game's raw model-space
- * units and scale.
+ * Debug view of a fighter's real skeleton: placing and drawing it. Which pose to draw is
+ * skeletonPose.ts's job.
  */
-export interface SkeletonJoint {
-  readonly name: string;
-  /** Parent joint name, or null for the root. */
-  readonly parent: string | null;
-  readonly xFrac: number;
-  readonly yFrac: number;
+
+/** World units from the tracked position up to the highest joint. */
+export function skeletonHeight(skeleton: CharacterSkeleton): number {
+  return Math.max(...skeleton.map((joint) => joint.y));
 }
 
-export interface CharacterSkeleton {
-  readonly joints: readonly SkeletonJoint[];
+/**
+ * Joint positions in world units from the tracked position, +x to the right and +y up.
+ * `facing` is 1 for right and -1 for left; in between, the fighter is part way through turning.
+ * `lying` turns the standing pose flat on its back, centred on the tracked position.
+ */
+export function placeSkeleton(
+  skeleton: CharacterSkeleton,
+  facing: number,
+  lying = false,
+): { x: number; y: number }[] {
+  const height = lying ? skeletonHeight(skeleton) : 0;
+  const back = lying ? Math.min(...skeleton.map((joint) => joint.x)) : 0;
+  return skeleton.map((joint) =>
+    lying
+      ? { x: (height / 2 - joint.y) * facing, y: joint.x - back }
+      : { x: joint.x * facing, y: joint.y },
+  );
 }
 
-/** Registry of real bone skeletons by character - see getCharacterSkeleton(). */
-const CHARACTER_SKELETONS: readonly {
-  readonly matches: (characterId: number) => boolean;
-  readonly skeleton: CharacterSkeleton;
-}[] = [{ matches: isPikachuCharacter, skeleton: PIKACHU_SKELETON }];
+const OUTLINE = "rgba(2, 6, 23, 0.85)";
 
-/** Returns the character's real bone skeleton, or null if none is defined yet. */
-export function getCharacterSkeleton(
-  characterId: number,
-): CharacterSkeleton | null {
-  for (const entry of CHARACTER_SKELETONS) {
-    if (entry.matches(characterId)) return entry.skeleton;
-  }
-  return null;
-}
-
-/** Draws a character's real bone skeleton in its rest pose - see SkeletonJoint's doc comment. */
+/**
+ * Draws the skeleton at true scale, `pxPerUnit` being the camera's. The side turned away from
+ * the camera is drawn first, thinner and dimmed, then the middle, then the near side.
+ */
 export function drawCharacterSkeleton(
   ctx: CanvasRenderingContext2D,
-  footX: number,
-  footY: number,
-  halfWidth: number,
-  heightPx: number,
-  facingRight: boolean,
+  originX: number,
+  originY: number,
+  pxPerUnit: number,
+  facing: number,
   color: string,
   skeleton: CharacterSkeleton,
+  lying = false,
 ): void {
-  const mirror = facingRight ? 1 : -1;
-  const jointScreenPos = new Map<string, { x: number; y: number }>();
-  for (const joint of skeleton.joints) {
-    jointScreenPos.set(joint.name, {
-      x: footX + joint.xFrac * halfWidth * mirror,
-      y: footY - joint.yFrac * heightPx,
-    });
-  }
+  const points = placeSkeleton(skeleton, facing, lying).map((p) => ({
+    x: originX + p.x * pxPerUnit,
+    y: originY - p.y * pxPerUnit,
+  }));
+  // Widths follow the zoom, within what stays readable.
+  const width = Math.min(3.4, Math.max(1.7, pxPerUnit * 14));
 
   ctx.save();
-
-  // Bones (parent -> joint line segments)
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2.2;
   ctx.lineCap = "round";
-  for (const joint of skeleton.joints) {
-    if (!joint.parent) continue;
-    const from = jointScreenPos.get(joint.parent);
-    const to = jointScreenPos.get(joint.name);
-    if (!from || !to) continue;
-    ctx.beginPath();
-    ctx.moveTo(from.x, from.y);
-    ctx.lineTo(to.x, to.y);
-    ctx.stroke();
+  ctx.lineJoin = "round";
+  const alpha = ctx.globalAlpha;
+  // Turning round turns the other side of the body to the camera.
+  const toCamera = facing >= 0 ? 1 : -1;
+
+  for (const depth of [-1, 0, 1]) {
+    const line = depth < 0 ? width * 0.75 : width;
+    const radius = line * 0.75;
+    const joints = skeleton
+      .map((joint, i) => ({ joint, i }))
+      .filter(({ joint }) => joint.side * toCamera === depth);
+    for (const outline of [true, false]) {
+      ctx.globalAlpha = !outline && depth < 0 ? alpha * 0.55 : alpha;
+      ctx.strokeStyle = outline ? OUTLINE : color;
+      ctx.fillStyle = outline ? OUTLINE : color;
+      ctx.lineWidth = outline ? line + 1.8 : line;
+      ctx.beginPath();
+      for (const { joint, i } of joints) {
+        if (joint.parent < 0) continue;
+        const from = points[joint.parent]!;
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(points[i]!.x, points[i]!.y);
+      }
+      ctx.stroke();
+      for (const { joint, i } of joints) {
+        const r =
+          (joint.parent < 0 ? radius * 1.35 : radius) + (outline ? 0.9 : 0);
+        ctx.beginPath();
+        ctx.arc(points[i]!.x, points[i]!.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
-  // Joints (small filled dots, root slightly larger)
-  for (const joint of skeleton.joints) {
-    const pos = jointScreenPos.get(joint.name);
-    if (!pos) continue;
+  ctx.restore();
+}
+
+/** Draws what the fighter holds, over the skeleton and placed as it is. */
+export function drawHeldOutlines(
+  ctx: CanvasRenderingContext2D,
+  originX: number,
+  originY: number,
+  pxPerUnit: number,
+  facing: number,
+  color: string,
+  outlines: Outlines,
+): void {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = OUTLINE;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 1.8;
+  for (const outline of outlines) {
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, joint.parent === null ? 3.2 : 2.4, 0, Math.PI * 2);
-    ctx.fillStyle = color;
+    for (const { x, y } of outline) {
+      ctx.lineTo(originX + x * facing * pxPerUnit, originY - y * pxPerUnit);
+    }
+    ctx.closePath();
+    ctx.stroke();
     ctx.fill();
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
   }
-
   ctx.restore();
 }

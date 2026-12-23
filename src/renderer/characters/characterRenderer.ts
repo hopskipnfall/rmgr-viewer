@@ -113,7 +113,12 @@ import {
 } from "./hudRenderer.js";
 import { drawAttackArc } from "./attackArc.js";
 import { drawYoshiEggShell } from "./yoshiEgg.js";
-import { drawCharacterSkeleton, getCharacterSkeleton } from "./skeleton.js";
+import {
+  drawCharacterSkeleton,
+  drawHeldOutlines,
+  skeletonHeight,
+} from "./skeleton.js";
+import { getSkeletonPose } from "./skeletonPose.js";
 import { getAttackAnimationAngle } from "./attackAnimation.js";
 import {
   drawPikachuPolygons,
@@ -346,8 +351,20 @@ export function drawPlayer(
   const topY = y - heightPx;
   const noseY = centerY;
 
+  const skeletonPose =
+    skeletonModeEnabled && !isEggEncasedState(post.actionStateId)
+      ? getSkeletonPose(post, replay?.header.goodName)
+      : null;
+  const skeleton = skeletonPose?.joints ?? null;
+  const heldGun = skeletonPose?.heldGun;
+  const skeletonPx = skeleton
+    ? camera.worldLengthToScreen(skeletonHeight(skeleton))
+    : 0;
+
   // Default label vertical position is generously above the character model
   let labelY = topY - 18;
+  // A skeleton is drawn at true size, which can be taller than the art's box.
+  if (skeleton) labelY = Math.min(labelY, y - skeletonPx - 18);
 
   // Check shield state for label vertical offset
   const shielding = isShieldState(post.actionStateId);
@@ -500,7 +517,8 @@ export function drawPlayer(
     perspectivePort !== undefined &&
     port !== perspectivePort;
 
-  if (isProne || isGetUpAttack) {
+  // A get-up attack's skeleton stands at true height, so its label stays above it.
+  if (isProne || (isGetUpAttack && !skeleton)) {
     labelY = y - 28;
   } else if (
     isGroundTechInPlaceState(post.actionStateId) &&
@@ -576,7 +594,17 @@ export function drawPlayer(
   }
 
   ctx.save();
-  if (isDizzy) {
+  if (skeleton) {
+    // A skeleton shows true proportions at the tracked position, so it takes none of the
+    // squashes, bobs and leans that act out a state on the drawn art: only the tumble spin here,
+    // and lying flat when prone (in drawCharacterSkeleton).
+    if (isTumble) {
+      const pivotY = y - skeletonPx / 2;
+      ctx.translate(x, pivotY);
+      ctx.rotate(post.actionFrameCounter * 0.22 * (facingRight ? 1 : -1));
+      ctx.translate(-x, -pivotY);
+    }
+  } else if (isDizzy) {
     // Exaggerated dizzy swaying / reeling from side to side around the feet pivot (x, y)
     // Classic Smash 64 FuraFura staggering motion
     const swayPeriod = 0.16;
@@ -816,14 +844,16 @@ export function drawPlayer(
   // around the character's own center over the move's real duration, instead of drawing a still
   // pose - see attackAnimation.ts. Falls back to the normal still art when off or undefined for
   // this character/move.
-  const attackAnimationAngle = animationModeEnabled
-    ? getAttackAnimationAngle(
-        post.characterId,
-        post.actionStateId,
-        post.actionFrameCounter,
-        facingRight,
-      )
-    : null;
+  // (A skeleton keeps to its real poses.)
+  const attackAnimationAngle =
+    animationModeEnabled && !skeleton
+      ? getAttackAnimationAngle(
+          post.characterId,
+          post.actionStateId,
+          post.actionFrameCounter,
+          facingRight,
+        )
+      : null;
   if (attackAnimationAngle !== null) {
     ctx.translate(x, centerY);
     ctx.rotate(attackAnimationAngle);
@@ -843,6 +873,9 @@ export function drawPlayer(
     isInvincibleOrInvulnerable(post, framesSinceReviveExit);
   const isSilhouette =
     isGapSilhouette || isHitstunSilhouette || isInvincibleSilhouette;
+  // A skeleton takes a silhouette's colour but keeps its own dark outline: thin bones in the
+  // silhouette's pale stroke would vanish on a light background.
+  let skeletonColor = triangleColor;
   if (isSilhouette) {
     const silColors = isGapSilhouette
       ? getComboEscapeSilhouetteColors(backgroundTheme, isLight)
@@ -858,6 +891,7 @@ export function drawPlayer(
       ctx.shadowColor = silColors.glow;
       ctx.shadowBlur = 12;
     }
+    skeletonColor = silColors.fill;
     ctx = createSilhouetteContext(
       originalCtx,
       silColors.fill,
@@ -865,25 +899,31 @@ export function drawPlayer(
     );
   }
 
-  const skeleton =
-    skeletonModeEnabled && !isEggEncasedState(post.actionStateId)
-      ? getCharacterSkeleton(post.characterId)
-      : null;
-
   try {
     if (isEggEncasedState(post.actionStateId)) {
       drawYoshiEggShell(ctx, x, centerY, halfWidth, heightPx);
     } else if (skeleton) {
       drawCharacterSkeleton(
-        ctx,
+        originalCtx,
         x,
         y,
-        halfWidth,
-        heightPx,
-        facingRight,
-        color,
+        camera.worldLengthToScreen(1),
+        effectiveDir,
+        skeletonColor,
         skeleton,
+        isProne,
       );
+      if (heldGun) {
+        drawHeldOutlines(
+          originalCtx,
+          x,
+          y,
+          camera.worldLengthToScreen(1),
+          effectiveDir,
+          skeletonColor,
+          heldGun,
+        );
+      }
     } else if (post.characterId === 0x1d) {
       drawFalcoPolygons(
         ctx,
@@ -1648,7 +1688,8 @@ export function drawPlayer(
       pikaSpecial,
     );
   }
-  if (foxSpecial) {
+  // A skeleton holds the game's own gun, drawn with it above.
+  if (foxSpecial && !(foxSpecial === "blaster_gun" && heldGun)) {
     drawFoxSpecial(
       ctx,
       x,
