@@ -1,0 +1,304 @@
+/* The developer preview page (#/preview). */
+#previewView {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+#previewView[hidden],
+#previewView [hidden] {
+  display: none;
+}
+.preview-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--panel-border);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+.preview-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-dim);
+  font: 600 13px var(--rm-font, inherit);
+  padding: 6px 12px 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.preview-tab:hover {
+  color: var(--text);
+}
+.preview-tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.preview-body {
+  display: flex;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+.preview-stage-wrap,
+.preview-sidebar {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+}
+.preview-stage-wrap {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.preview-canvas-container {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+/* Out of flow, so that the drawn size never stretches the container. */
+.preview-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.preview-canvas-pannable {
+  cursor: grab;
+  touch-action: none;
+}
+.preview-canvas-pannable:active {
+  cursor: grabbing;
+}
+.preview-canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.preview-overlay-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 20px);
+  box-sizing: border-box;
+  background: var(--overlay-bg);
+  border: 1px solid var(--overlay-border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  pointer-events: none;
+}
+.preview-overlay-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--overlay-text);
+}
+.preview-overlay-subtitle {
+  color: var(--overlay-text);
+  opacity: 0.75;
+  font-size: 12px;
+}
+.preview-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+.preview-transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-top: 1px solid var(--panel-border);
+}
+.preview-transport input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+.preview-transport #previewPlayPauseBtn {
+  min-width: 60px;
+}
+.preview-sidebar {
+  width: 360px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 14px;
+  overflow-y: auto;
+}
+.preview-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.preview-control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.preview-fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+.preview-fieldset legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.preview-control-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-dim);
+}
+.preview-btn-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.preview-scroll-row {
+  max-height: 136px;
+  overflow-y: auto;
+}
+.preview-inline {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.preview-grow {
+  flex: 1;
+  min-width: 0;
+}
+/* The badge already gives the stage's other name, so leave room for this one. */
+#previewStagePicker
+  .custom-dropdown-trigger
+  :is(.custom-dropdown-sublabel, .custom-dropdown-icon-placeholder) {
+  display: none;
+}
+.preview-overlay-badge:has(.preview-overlay-title:empty) {
+  display: none;
+}
+.preview-chip-btn {
+  background: var(--btn-secondary-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.preview-chip-btn:hover {
+  background: var(--btn-secondary-hover);
+}
+.preview-chip-btn.active {
+  background: var(--rm-cta);
+  border-color: var(--rm-cta);
+  color: var(--rm-cta-text);
+  font-weight: 600;
+}
+.preview-select {
+  background: var(--input-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 13px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.preview-mono {
+  font-family: monospace;
+}
+.preview-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.preview-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.preview-note:empty {
+  display: none;
+}
+.preview-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.preview-slider-row input[type="range"] {
+  flex: 1;
+}
+.preview-slider-val {
+  font-family: monospace;
+  font-size: 12px;
+  color: var(--text-dim);
+  min-width: 32px;
+  text-align: right;
+}
+.preview-info-card {
+  margin: 0;
+  background: var(--card-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.preview-info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.preview-info-row dt {
+  color: var(--text-dim);
+}
+.preview-info-row dd {
+  margin: 0;
+  font-family: monospace;
+  text-align: right;
+}
+
+@media (max-width: 860px) {
+  #previewView {
+    overflow-y: auto;
+    padding: 10px;
+  }
+  .preview-body {
+    flex: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .preview-stage-wrap {
+    flex: none;
+    height: min(56vh, 480px);
+    min-height: 300px;
+  }
+  .preview-sidebar {
+    width: auto;
+    overflow: visible;
+  }
+  .preview-overlay-title {
+    font-size: 12px;
+  }
+  .preview-overlay-subtitle {
+    font-size: 11px;
+  }
+}
