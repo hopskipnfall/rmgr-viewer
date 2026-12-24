@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [master]
   pull_request:
@@ -50,16 +51,15 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p rmgr-catalog
       - run: cargo check --manifest-path src-tauri/Cargo.toml
 
-  # Builds the installers on every push to master and every PR, uploading them
-  # as workflow artifacts (no release is created; that's release.yml on tags).
+  # Build installer artifacts on demand. Tagged releases use release.yml.
   tauri-build:
+    if: github.event_name == 'workflow_dispatch'
     needs: tauri-check
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Keep universal builds on both architectures despite ARM runner shortages on PRs.
-          - platform: ${{ github.event_name == 'pull_request' && 'macos-26-intel' || 'macos-latest' }}
+          - platform: macos-latest
             args: --target universal-apple-darwin
             artifact: macos-universal
           - platform: windows-latest
