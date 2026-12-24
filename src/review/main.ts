@@ -151,6 +151,13 @@ function figures(left: number, right: number) {
 }
 
 function welcome() {
+  if (lib.standalone && !lib.desktop)
+    return `<div class="welcome">${platformArt}
+  <div class="eyebrow">Smash 64 · Replay viewer</div><h1>Watch a replay</h1>
+  <p>Open or drop one .rmgr file to watch and review it here.<br>Your recording stays on this device. Changes last for this replay only.</p>
+  <div class="rm-row">${imports()}</div>
+  <p>For sessions, saved notes and progress over time,<br><a class="link" href="https://github.com/hopskipnfall/rmgr-viewer/releases">get the desktop app →</a></p></div>`;
+
   return `<div class="welcome">${platformArt}
  <div class="eyebrow">Smash 64 · Replay library</div><h1>Watch your matches</h1>
  <p>${lib.standalone ? "Library storage is unavailable. Changes will last only for this session." : lib.desktop ? "Choose the folder where RMG-K saves your .rmgr files.<br>We’ll index games for playback. You decide when to analyze them." : "Open your .rmgr folder to browse sessions, replay games<br>and jump to the moments you want to study."}</p>
