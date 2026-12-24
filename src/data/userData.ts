@@ -1,15 +1,12 @@
+import type { LibraryStorage } from "./libraryStorage";
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { MatchNote } from "../notes.js";
 import type { VideoLinkData } from "../video/youtubeSync.js";
-import {
-  buildProjectFile,
-  type ProjectFile,
-  type SerializedIdentity,
-} from "./projectFile.js";
+import { buildProjectFile, type ProjectFile } from "./projectFile.js";
 
 /**
- * Maps the user-authored data kept in localStorage (notes, session/matchup comments, identity,
- * YouTube links) to and from a ProjectFile. These key formats are owned by notes.ts,
+ * Maps the user-authored data kept in the library (notes, session/matchup comments, identity,
+ * YouTube links) to a ProjectFile. These key formats are owned by notes.ts,
  * sessionComments.ts, matchupComments.ts, identity.ts and youtubeSync.ts; they're mirrored here
  * so the whole set can be scanned without knowing which ids exist.
  */
@@ -19,9 +16,7 @@ const MATCHUP_PREFIX = "rmgr_matchup_comment_";
 const VIDEO_PREFIX = "rmgr_yt_link_";
 const IDENTITY_KEY = "rmgr-viewer-identity";
 
-const PREFIXES = [NOTES_PREFIX, SESSION_PREFIX, MATCHUP_PREFIX, VIDEO_PREFIX];
-
-function keysOf(storage: Storage): string[] {
+function keysOf(storage: LibraryStorage): string[] {
   const keys: string[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
@@ -41,7 +36,7 @@ function parseJson(raw: string | null): unknown {
 
 /** Everything in scope, as a ProjectFile (no cached games; perspective overrides are passed in). */
 export function collectUserData(
-  storage: Storage,
+  storage: LibraryStorage,
   perspectiveOverrides: Readonly<Record<string, PortIndex>> = {},
 ): ProjectFile {
   const notes: Record<string, MatchNote[]> = {};
@@ -85,41 +80,4 @@ export function collectUserData(
     matchupComments,
     perspectiveOverrides,
   );
-}
-
-/** Removes every in-scope key. Other preferences (theme, language, playback mode) are untouched. */
-export function clearUserData(storage: Storage): void {
-  for (const key of keysOf(storage)) {
-    if (key === IDENTITY_KEY || PREFIXES.some((p) => key.startsWith(p))) {
-      storage.removeItem(key);
-    }
-  }
-}
-
-/**
- * Replaces the in-scope localStorage data with a project file's. Writes storage directly (not
- * through the save* helpers) so it doesn't fire change notifications and trigger a re-save.
- */
-export function applyUserData(storage: Storage, file: ProjectFile): void {
-  clearUserData(storage);
-  for (const [id, list] of Object.entries(file.notes)) {
-    if (list.length > 0)
-      storage.setItem(NOTES_PREFIX + id, JSON.stringify(list));
-  }
-  for (const [id, text] of Object.entries(file.sessionComments)) {
-    if (text) storage.setItem(SESSION_PREFIX + id, text);
-  }
-  for (const [key, text] of Object.entries(file.matchupComments)) {
-    if (text) storage.setItem(MATCHUP_PREFIX + key, text);
-  }
-  for (const [id, link] of Object.entries(file.videoLinks)) {
-    storage.setItem(VIDEO_PREFIX + id, JSON.stringify(link));
-  }
-  const id: SerializedIdentity = file.identity;
-  if (id.displayName || id.aliases.length > 0) {
-    storage.setItem(
-      IDENTITY_KEY,
-      JSON.stringify({ displayName: id.displayName, aliases: id.aliases }),
-    );
-  }
 }

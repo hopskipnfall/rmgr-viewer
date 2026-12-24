@@ -1,10 +1,10 @@
+import { libraryStorage } from "./data/libraryStorage";
 /**
  * Timestamped free-text annotations on a match, persisted per game the same
  * way src/video/youtubeSync.ts persists video links - one JSON blob in
  * localStorage per game id, folded into project export/import (see
  * src/data/projectFile.ts).
  */
-import { notifyUserDataChanged } from "./data/userDataChanged.js";
 
 export interface MatchNote {
   readonly id: string;
@@ -25,7 +25,7 @@ const STORAGE_KEY_PREFIX = "rmgr_notes_";
 export function loadMatchNotes(gameId: string): MatchNote[] {
   if (!gameId) return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_PREFIX + gameId);
+    const raw = libraryStorage().getItem(STORAGE_KEY_PREFIX + gameId);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -63,11 +63,13 @@ export function saveMatchNotes(
   if (!gameId) return;
   try {
     if (notes.length === 0) {
-      localStorage.removeItem(STORAGE_KEY_PREFIX + gameId);
+      libraryStorage().removeItem(STORAGE_KEY_PREFIX + gameId);
     } else {
-      localStorage.setItem(STORAGE_KEY_PREFIX + gameId, JSON.stringify(notes));
+      libraryStorage().setItem(
+        STORAGE_KEY_PREFIX + gameId,
+        JSON.stringify(notes),
+      );
     }
-    notifyUserDataChanged();
   } catch {
     // Ignore localStorage write errors
   }

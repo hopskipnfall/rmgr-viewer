@@ -74,6 +74,49 @@ fn message(err: impl std::fmt::Display) -> String {
     err.to_string()
 }
 
+/// Serialize first opens so a folder always resolves to one database.
+/// Missing registered files are errors, never a reason to reset a library.
+pub fn open_library(parent: &Path, root: String) -> Result<Uuid> {
+    if root.is_empty() {
+        return Err("Choose a replay folder first".into());
+    }
+    std::fs::create_dir_all(parent).map_err(message)?;
+    let mut registry = Connection::open(parent.join("registry.sqlite3")).map_err(message)?;
+    let tx = registry
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(message)?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS roots (
+        root TEXT PRIMARY KEY, library TEXT UNIQUE NOT NULL
+    ) STRICT;",
+    )
+    .map_err(message)?;
+    let existing: Option<String> = tx
+        .query_row("SELECT library FROM roots WHERE root=?", [&root], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(message)?;
+    let id = if let Some(value) = existing {
+        let id = Uuid::parse_str(&value).map_err(message)?;
+        if !parent.join(format!("{id}.sqlite3")).is_file() {
+            return Err("The saved library database is missing.".into());
+        }
+        id
+    } else {
+        let id = Uuid::new_v4();
+        execute(parent, id, Request::Create)?;
+        tx.execute(
+            "INSERT INTO roots VALUES (?,?)",
+            params![root, id.to_string()],
+        )
+        .map_err(message)?;
+        id
+    };
+    tx.commit().map_err(message)?;
+    Ok(id)
+}
+
 pub fn execute(parent: &Path, library: Uuid, request: Request) -> Result<Value> {
     let path = parent.join(format!("{library}.sqlite3"));
     if matches!(request, Request::Create) {
@@ -89,7 +132,7 @@ pub fn execute(parent: &Path, library: Uuid, request: Request) -> Result<Value> 
         return Ok(Value::Null);
     }
     let mut db =
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(message)?;
+        Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(message)?;
     db.pragma_update(None, "foreign_keys", true)
         .map_err(message)?;
     let read = matches!(

@@ -1,10 +1,10 @@
+import { libraryStorage } from "./data/libraryStorage";
 /**
  * A single free-text comment per session, persisted the same way match notes and video links are
  * - one localStorage entry per session id (SessionGroup.id, from src/data/session.ts), folded
  * into project export/import (see src/data/projectFile.ts). Unlike src/notes.ts, a session has at
  * most one comment, so this stores a plain string rather than an array of records.
  */
-import { notifyUserDataChanged } from "./data/userDataChanged.js";
 
 const STORAGE_KEY_PREFIX = "rmgr_session_comment_";
 
@@ -12,7 +12,7 @@ const STORAGE_KEY_PREFIX = "rmgr_session_comment_";
 export function loadSessionComment(sessionId: string): string {
   if (!sessionId) return "";
   try {
-    return localStorage.getItem(STORAGE_KEY_PREFIX + sessionId) ?? "";
+    return libraryStorage().getItem(STORAGE_KEY_PREFIX + sessionId) ?? "";
   } catch {
     return "";
   }
@@ -25,11 +25,10 @@ export function saveSessionComment(sessionId: string, text: string): void {
   try {
     const trimmed = text.trim();
     if (trimmed.length === 0) {
-      localStorage.removeItem(STORAGE_KEY_PREFIX + sessionId);
+      libraryStorage().removeItem(STORAGE_KEY_PREFIX + sessionId);
     } else {
-      localStorage.setItem(STORAGE_KEY_PREFIX + sessionId, trimmed);
+      libraryStorage().setItem(STORAGE_KEY_PREFIX + sessionId, trimmed);
     }
-    notifyUserDataChanged();
   } catch {
     // Ignore localStorage write errors
   }

@@ -66,7 +66,6 @@ import {
   matchesAlias,
   resolvePerspectivePort,
   saveIdentity,
-  loadIdentity,
 } from "./data/identity.js";
 import { computeOverallBaseline, type DerivedRates } from "./data/aggregate.js";
 import { groupGamesIntoSessions, type SessionGroup } from "./data/session.js";
@@ -263,7 +262,8 @@ function updateHeaderTranslations(): void {
   if (navLibraryLink) navLibraryLink.textContent = tr.navLibrary;
   if (navSearchLink) navSearchLink.textContent = tr.navSearch;
   renderStaleBanner();
-  clearLocalDataBtn.textContent = tr.clearLocalData;
+  if (!clearLocalDataBtn.dataset.sqlite)
+    clearLocalDataBtn.textContent = tr.clearLocalData;
   if (exportProjectBtn) exportProjectBtn.textContent = tr.exportProject;
   if (importProjectBtn) importProjectBtn.textContent = tr.importProject;
   // About modal labels
@@ -327,7 +327,7 @@ let staleMissingFromImport = false;
 
 /** Set on desktop once the library folder is initialised (see startDesktopLibrary). */
 let desktopLibrary: { rescan(): Promise<void> } | null = null;
-/** Desktop project-file sync (notes, comments, identity, perspectives). Null on web. */
+/** Desktop SQLite project (notes, comments, identity, perspectives). Null on web. */
 let desktopProject: {
   setPerspective(id: string, port: PortIndex | null): Promise<void>;
 } | null = null;
@@ -1065,27 +1065,38 @@ async function handleRouteChange(route: Route): Promise<void> {
  * navigated to (or immediately on a normal launch), while the full library
  * folder scan and watcher continue in the background.
  */
-async function startDesktopLibrary(): Promise<void> {
-  const [folder, adapter, ui, projectSync, opened] = await Promise.all([
+type DesktopStorage = Awaited<
+  ReturnType<typeof import("./desktop/desktopStorage").prepareDesktopStorage>
+>;
+async function startDesktopLibrary(
+  mounted: Exclude<DesktopStorage, "standalone">,
+): Promise<void> {
+  const [folder, adapter, ui, opened] = await Promise.all([
     import("./desktop/libraryFolder.js"),
     import("./desktop/fsAdapter.js"),
     import("./desktop/desktopUi.js"),
-    import("./desktop/projectSync.js"),
     import("./desktop/openedFiles.js"),
   ]);
   const fs = adapter.tauriFs;
-  const sync = new projectSync.ProjectSync({
-    fs,
-    storage: localStorage,
-    store: libraryStore,
-    onNotice: (notice) => ui.setProjectNotice(notice),
-  });
+  const sync = mounted?.project ?? null;
   desktopProject = sync;
-  // Flush any debounced edit before the window goes away.
-  await fs.onCloseRequested(() => sync.flush());
+  if (sync) {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().onCloseRequested(async (event) => {
+      try {
+        await sync.flush();
+      } catch {
+        event.preventDefault();
+        window.alert(
+          "Changes are still unsaved. Check available disk space and try closing again.",
+        );
+      }
+    });
+  }
 
   /** Re-applies the project's hand-set perspectives (keyed by content hash) to cached games. */
   const applyPerspectives = async (): Promise<void> => {
+    if (!sync) return;
     for (const { id, port } of await sync.applyPerspectives()) {
       const summary = libraryController.getSummaryById(id);
       if (summary) summary.manualPerspectivePort = port;
@@ -1095,35 +1106,22 @@ async function startDesktopLibrary(): Promise<void> {
   let stopWatcher: (() => void) | null = null;
   let currentLibraryRoot: string | null = null;
 
-  const unmatchAll = (): void => {
-    for (const s of libraryController.getSummaries()) {
-      if (!s.isBundledSample) s.source = null;
-    }
-  };
-
   const prepareRoot = async (): Promise<
     import("./desktop/libraryFolder.js").RootState
   > => {
     stopWatcher?.();
     stopWatcher = null;
     const state = await folder.resolveRoot(fs);
+    if (state.root !== (mounted?.root ?? ""))
+      throw new Error("Library folder changed. Reopen the app.");
     ui.setLibraryFolderPath(state.root);
     document.getElementById("studyRoot")!.textContent = state.root;
     ui.setFolderMissingBanner(state.kind === "missing");
     if (state.kind !== "ok") {
       currentLibraryRoot = null;
-      await sync.detach();
       return state;
     }
     currentLibraryRoot = state.root;
-    if (await sync.attach(state.root)) {
-      // localStorage now holds this library's project data: re-read what was cached at startup.
-      libraryController.setIdentity(loadIdentity());
-      homeSidebarController.setData(
-        libraryController.getSummaries(),
-        libraryController.getIdentity(),
-      );
-    }
     return state;
   };
 
@@ -1288,6 +1286,7 @@ async function startDesktopLibrary(): Promise<void> {
     await activeScan;
     try {
       await fs.readDir(picked);
+      await sync?.flush();
       await fs.saveRoot(picked);
     } catch {
       review.imported(
@@ -1295,8 +1294,9 @@ async function startDesktopLibrary(): Promise<void> {
       );
       return;
     }
-    unmatchAll();
-    await scanAndWatch();
+    // Resolve a single storage owner before any editor observes the new folder.
+    window.location.hash = "#/";
+    window.location.reload();
   };
 
   // Serialize OS open-file batches so warm opens never race with initial root
@@ -1419,6 +1419,15 @@ async function startDesktopLibrary(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  const storage = isTauri()
+    ? await (await import("./desktop/desktopStorage")).prepareDesktopStorage()
+    : null;
+  const standalone = storage === "standalone";
+  const mounted = storage && storage !== "standalone" ? storage : null;
+  if (isTauri() && !mounted) {
+    clearLocalDataBtn.closest("section")!.hidden = true;
+    exportProjectBtn?.closest("section")?.setAttribute("hidden", "");
+  }
   // 1. Initialize Views
   matchController = new MatchViewController();
   matchController.setOnPerspectiveChanged((newPort) => {
@@ -1619,33 +1628,36 @@ async function init(): Promise<void> {
     void (async () => {
       if (!libraryStore) return;
       const rows = await libraryStore.getAll();
-      const videoLinks: Record<string, VideoLinkData> = {};
-      const notes: Record<string, MatchNote[]> = {};
-      for (const row of rows) {
-        const link = loadVideoLink(row.id);
-        if (link) videoLinks[row.id] = link;
-        const gameNotes = loadMatchNotes(row.id);
-        if (gameNotes.length > 0) notes[row.id] = gameNotes;
-      }
-      const sessions = groupGamesIntoSessions(
-        libraryController.getSummaries(),
-        libraryController.getIdentity(),
-      );
-      const sessionComments: Record<string, string> = {};
-      for (const session of sessions) {
-        const comment = loadSessionComment(session.id);
-        if (comment) sessionComments[session.id] = comment;
-      }
-      const matchupComments = getAllMatchupComments();
-      const blob = serializeProjectFile(
-        buildProjectFile(
+      const webExport = () => {
+        const videoLinks: Record<string, VideoLinkData> = {};
+        const notes: Record<string, MatchNote[]> = {};
+        for (const row of rows) {
+          const link = loadVideoLink(row.id);
+          if (link) videoLinks[row.id] = link;
+          const gameNotes = loadMatchNotes(row.id);
+          if (gameNotes.length > 0) notes[row.id] = gameNotes;
+        }
+        const sessions = groupGamesIntoSessions(
+          libraryController.getSummaries(),
+          libraryController.getIdentity(),
+        );
+        const sessionComments: Record<string, string> = {};
+        for (const session of sessions) {
+          const comment = loadSessionComment(session.id);
+          if (comment) sessionComments[session.id] = comment;
+        }
+        const matchupComments = getAllMatchupComments();
+        return buildProjectFile(
           rows,
           libraryController.getIdentity(),
           videoLinks,
           notes,
           sessionComments,
           matchupComments,
-        ),
+        );
+      };
+      const blob = serializeProjectFile(
+        mounted ? mounted.project.exportProject(rows) : webExport(),
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1695,6 +1707,7 @@ async function init(): Promise<void> {
         // the same way Clear local data does - delayed briefly so the status
         // message above is actually readable instead of vanishing instantly.
         await new Promise((resolve) => setTimeout(resolve, 1500));
+        await mounted?.project.importExtras(parsed);
         window.location.reload();
       } catch (err) {
         if (projectFileStatus) {
@@ -1710,6 +1723,20 @@ async function init(): Promise<void> {
   });
 
   clearLocalDataBtn.addEventListener("click", () => {
+    if (mounted) {
+      if (
+        !window.confirm(
+          "Clear cached stats and reindex the recordings in this folder? Your notes, preferences and replay files will stay intact.",
+        )
+      )
+        return;
+      void mounted.project
+        .flush()
+        .then(() => mounted.repo.store.clear())
+        .then(() => window.location.reload())
+        .catch(() => window.alert("Could not clear cached stats."));
+      return;
+    }
     if (!window.confirm(t().clearLocalDataConfirm)) return;
     void clearLocalData(libraryStore).finally(() => {
       window.location.hash = "";
@@ -1791,10 +1818,20 @@ async function init(): Promise<void> {
   initAppearance();
   const initialLang = initLanguage();
   applyLanguage(initialLang);
+  if (mounted) {
+    clearLocalDataBtn.dataset.sqlite = "true";
+    clearLocalDataBtn.textContent = "Rebuild replay index";
+    clearLocalDataBtn.closest("section")!.querySelector("p")!.textContent =
+      "Remove cached stats and scan the folder again. Notes, player preferences and original recordings stay intact.";
+  }
 
   try {
-    libraryStore = await openLibraryStore();
-    const persisted = await loadPersistedLibrary(libraryStore);
+    libraryStore = isTauri()
+      ? (mounted?.repo.store ?? null)
+      : await openLibraryStore();
+    const persisted = libraryStore
+      ? await loadPersistedLibrary(libraryStore, mounted?.games)
+      : { staleEntries: [], summaries: [] };
     staleEntries = persisted.staleEntries;
     staleMissingFromImport = false;
     if (persisted.summaries.length > 0 || persisted.staleEntries.length > 0) {
@@ -1828,6 +1865,7 @@ async function init(): Promise<void> {
     read: async (summary) => (await loadReplayForSummary(summary)).replay,
     sample: loadSamples,
     desktop: isTauri(),
+    standalone,
     folder: () =>
       (isTauri()
         ? document.getElementById("changeFolderBtn")
@@ -1863,8 +1901,8 @@ async function init(): Promise<void> {
     search: (sessionId) =>
       navigateToSearch({ ...defaultSearchCriteria(), sessionId }),
   });
-  if (isTauri()) {
-    await startDesktopLibrary().catch((err) =>
+  if (isTauri() && !standalone) {
+    await startDesktopLibrary(mounted).catch((err) =>
       console.warn("Desktop library folder unavailable:", err),
     );
   }

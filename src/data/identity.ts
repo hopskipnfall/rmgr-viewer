@@ -1,6 +1,6 @@
+import { libraryStorage } from "../data/libraryStorage";
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { GameSummary } from "./gameSummary.js";
-import { notifyUserDataChanged } from "./userDataChanged.js";
 
 export interface Identity {
   displayName: string;
@@ -30,7 +30,7 @@ export function createDefaultIdentity(initialName = ""): Identity {
  */
 export function loadIdentity(): Identity {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = libraryStorage().getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as {
         displayName?: unknown;
@@ -56,14 +56,13 @@ export function loadIdentity(): Identity {
 
 export function saveIdentity(identity: Identity): void {
   try {
-    localStorage.setItem(
+    libraryStorage().setItem(
       STORAGE_KEY,
       JSON.stringify({
         displayName: identity.displayName,
         aliases: [...identity.aliases],
       }),
     );
-    notifyUserDataChanged();
   } catch {
     // Ignore localStorage write errors
   }

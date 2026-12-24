@@ -187,3 +187,17 @@ fn round_trip_bundled_serialized_game_summaries() {
         assert_eq!(lib.run(json!({"op":"get","id":row["id"]})), json!([row]));
     }
 }
+
+#[test]
+fn opens_one_library_per_folder_and_never_replaces_a_missing_database() {
+    let temp = Library::new();
+    let open = |root: &str| rmgr_catalog::open_library(&temp.0, root.into());
+    assert!(open("").is_err());
+    let first = open("/replays").unwrap();
+    assert_eq!(open("/replays").unwrap(), first);
+    assert_ne!(open("/other").unwrap(), first);
+    let path = temp.0.join(format!("{first}.sqlite3"));
+    std::fs::remove_file(&path).unwrap();
+    assert!(open("/replays").is_err());
+    assert!(!path.exists());
+}

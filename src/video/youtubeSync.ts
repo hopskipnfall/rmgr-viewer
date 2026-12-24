@@ -1,4 +1,4 @@
-import { notifyUserDataChanged } from "../data/userDataChanged.js";
+import { libraryStorage } from "../data/libraryStorage";
 
 // "canvas-muted" = 2D replay only, YouTube playback fully stopped, no video/audio ("Replay").
 // "video-only" = Full YouTube video.
@@ -350,7 +350,7 @@ export function formatVideoTime(seconds: number): string {
 export function loadVideoLink(replayId: string): VideoLinkData | null {
   if (!replayId) return null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY_PREFIX + replayId);
+    const raw = libraryStorage().getItem(STORAGE_KEY_PREFIX + replayId);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<VideoLinkData> & {
       viewMode?: string;
@@ -384,11 +384,10 @@ export function saveVideoLink(replayId: string, data: VideoLinkData): void {
       saveGlobalPlaybackMode(data.viewMode);
     }
     const viewMode = loadGlobalPlaybackMode();
-    localStorage.setItem(
+    libraryStorage().setItem(
       STORAGE_KEY_PREFIX + replayId,
       JSON.stringify({ ...data, viewMode }),
     );
-    notifyUserDataChanged();
   } catch {
     // Ignore localStorage write errors
   }
@@ -400,8 +399,7 @@ export function saveVideoLink(replayId: string, data: VideoLinkData): void {
 export function deleteVideoLink(replayId: string): void {
   if (!replayId) return;
   try {
-    localStorage.removeItem(STORAGE_KEY_PREFIX + replayId);
-    notifyUserDataChanged();
+    libraryStorage().removeItem(STORAGE_KEY_PREFIX + replayId);
   } catch {
     // Ignore localStorage errors
   }
@@ -413,7 +411,7 @@ export function deleteVideoLink(replayId: string): void {
 export function hasVideoLink(replayId: string): boolean {
   if (!replayId) return false;
   try {
-    return localStorage.getItem(STORAGE_KEY_PREFIX + replayId) !== null;
+    return libraryStorage().getItem(STORAGE_KEY_PREFIX + replayId) !== null;
   } catch {
     return false;
   }

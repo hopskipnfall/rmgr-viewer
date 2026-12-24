@@ -19,12 +19,12 @@ export type Annotation = {
     value: Annotations[K];
   };
 }[keyof Annotations];
-type Change =
+export type Change =
   Annotation | { kind: keyof Annotations; key: string; value: null };
 
 /** Bind every call to an immutable library ID, including late worker results.
  * Creation is explicit. A missing database must never become an empty library.
- * Startup continues to use the existing stores until migration is verified. */
+ */
 export function desktopRepository(library: string) {
   const call = <T = void>(op: string, fields: Record<string, unknown> = {}) =>
     invoke<T>("library_request", { library, request: { op, ...fields } });
@@ -46,7 +46,6 @@ export function desktopRepository(library: string) {
 
   return {
     store,
-    create: () => call("create"),
     page,
     get: async (id: string) => (await call<StoredGame[]>("get", { id }))[0],
     byPath: (path: string) => call<StoredGame[]>("byPath", { path }),
@@ -63,4 +62,10 @@ export function desktopRepository(library: string) {
     finishAnalysis: (ticket: string, game: StoredGame) =>
       call("finishAnalysis", { ticket, game }),
   };
+}
+
+export type Repository = ReturnType<typeof desktopRepository>;
+export async function openDesktopRepository(root: string) {
+  const id = await invoke<string>("open_library", { root });
+  return desktopRepository(id);
 }

@@ -25,10 +25,8 @@ function fakeFs(
     files,
     dirSet,
     emit: (e: WatchEvent) => listener?.(e),
-    documentDir: async () => "/docs",
     join: async (...p: string[]) => p.join("/"),
     exists: vi.fn(async (p: string) => dirSet.has(p) || p in files),
-    mkdir: vi.fn(async (p: string) => void dirSet.add(p)),
     readDir: vi.fn(async (p: string) => {
       const prefix = p + "/";
       const seen = new Map<string, boolean>();
@@ -46,10 +44,6 @@ function fakeFs(
       return { size: f.size, mtime: f.mtime };
     }),
     readFile: vi.fn(async (p: string) => files[p]!.bytes),
-    writeFile: async () => {},
-    rename: async () => {},
-    remove: async () => {},
-    onCloseRequested: async () => () => {},
     watch: vi.fn(async (_root: string, cb: (e: WatchEvent) => void) => {
       listener = cb;
       return () => {
@@ -87,25 +81,15 @@ describe("fromLibraryPath", () => {
 
 describe("resolveRoot", () => {
   it("requires a choice on first run and leaves Documents untouched", async () => {
-    const fs = fakeFs();
+    const fs = fakeFs({ "/docs/Replays/rmgr-viewer-project.json": file(10) });
     expect(await resolveRoot(fs)).toEqual({
       kind: "unconfigured",
       root: "",
     });
-    expect(fs.mkdir).not.toHaveBeenCalled();
   });
-  it("retains existing desktop projects in the legacy default folder", async () => {
-    const fs = fakeFs({ "/docs/Replays/rmgr-viewer-project.json": file(10) });
-    expect(await resolveRoot(fs)).toEqual({
-      kind: "ok",
-      root: "/docs/Replays",
-    });
-  });
-
   it("reports a saved root that no longer exists without creating it", async () => {
     const fs = fakeFs({}, [], "/gone");
     expect(await resolveRoot(fs)).toEqual({ kind: "missing", root: "/gone" });
-    expect(fs.mkdir).not.toHaveBeenCalled();
   });
 
   it("uses an existing saved root", async () => {

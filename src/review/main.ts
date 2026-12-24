@@ -1,3 +1,4 @@
+import { libraryStorage } from "../data/libraryStorage";
 import { INDEX_ONLY, ANALYSIS_VERSION } from "../data/analysisVersion";
 import type { GameSummary } from "../data/gameSummary";
 
@@ -72,7 +73,7 @@ const pinKey = (e: Entry) =>
     lib.identity().displayName,
     e.me.characterId,
   ]);
-const isPinned = (e: Entry) => !!localStorage.getItem(pinKey(e));
+const isPinned = (e: Entry) => !!libraryStorage().getItem(pinKey(e));
 function pairs(rows: Entry[]) {
   const first = new Map<string, Entry>();
   for (const e of rows) if (!first.has(e.pair)) first.set(e.pair, e);
@@ -132,12 +133,14 @@ const platformArt = `<svg class="stage-art" viewBox="0 0 460 188" fill="none" ar
 </svg>`;
 let scanning = false;
 const imports = () =>
-  btn("folder", lib.desktop ? "Choose folder" : "Open folder", "primary") +
-  (lib.desktop
-    ? el("studyRoot").textContent
-      ? btn("rescan", "Rescan", "outline")
-      : btn("files", "Open replay", "outline")
-    : btn("files", "Select files", "outline"));
+  lib.standalone
+    ? btn("files", "Open replay", "primary")
+    : btn("folder", lib.desktop ? "Choose folder" : "Open folder", "primary") +
+      (lib.desktop
+        ? el("studyRoot").textContent
+          ? btn("rescan", "Rescan", "outline")
+          : btn("files", "Open replay", "outline")
+        : btn("files", "Select files", "outline"));
 // The scene is decoration. Reuse the renderer's drawings and leave all
 // matchup and result text in the game list.
 function figures(left: number, right: number) {
@@ -150,8 +153,8 @@ function figures(left: number, right: number) {
 function welcome() {
   return `<div class="welcome">${platformArt}
  <div class="eyebrow">Smash 64 · Replay library</div><h1>Watch your matches</h1>
- <p>${lib.desktop ? "Choose the folder where RMG-K saves your .rmgr files.<br>We’ll index games for playback. You decide when to analyze them." : "Open your .rmgr folder to browse sessions, replay games<br>and jump to the moments you want to study."}</p>
- <div class="rm-row">${imports()}</div>${btn("sample", "Explore sample sessions →", "link")}</div>`;
+ <p>${lib.standalone ? "Library storage is unavailable. Changes will last only for this session." : lib.desktop ? "Choose the folder where RMG-K saves your .rmgr files.<br>We’ll index games for playback. You decide when to analyze them." : "Open your .rmgr folder to browse sessions, replay games<br>and jump to the moments you want to study."}</p>
+ <div class="rm-row">${imports()}</div>${lib.standalone ? "" : btn("sample", "Explore sample sessions →", "link")}</div>`;
 }
 function identity() {
   const frequency = new Map<string, number>();
@@ -466,8 +469,8 @@ function act(cmd: string, i: number) {
     }
     case "pin": {
       const k = pinKey(entry);
-      if (isPinned(entry)) localStorage.removeItem(k);
-      else localStorage.setItem(k, "1");
+      if (isPinned(entry)) libraryStorage().removeItem(k);
+      else libraryStorage().setItem(k, "1");
       break;
     }
     case "trend":
