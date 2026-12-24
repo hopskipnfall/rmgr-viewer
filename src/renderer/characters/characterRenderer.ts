@@ -54,6 +54,8 @@ import {
   isHeavyLandingState,
   isDizzyState,
   isSleepState,
+  isClangState,
+  isClangRecoilState,
   isIdleState,
   isWalkState,
   isDashOrRunState,
@@ -195,6 +197,7 @@ import {
   getComboEscapeSilhouetteColors,
   getHitstunSilhouetteColors,
   getInvincibleSilhouetteColors,
+  getClangSilhouetteColors,
   drawComboEscapeTextCallout,
   drawInvincibleSparkles,
 } from "./comboEscapeGapRenderer.js";
@@ -684,6 +687,8 @@ export function drawPlayer(
     isQuickAttackLandingState(post.actionStateId);
   const isDizzy = isDizzyState(post.actionStateId);
   const isSleep = isSleepState(post.actionStateId);
+  const isClang = isClangState(post.actionStateId);
+  const isClangRecoil = isClangRecoilState(post.actionStateId);
   const isJumpSquat = isJumpSquatState(post.actionStateId);
   const isShieldDrop = isShieldDropState(post.actionStateId);
   const isOpponent =
@@ -795,6 +800,21 @@ export function drawPlayer(
     // Gentle breathing rhythmic bobbing while asleep
     const sleepBobY = Math.sin(post.actionFrameCounter * 0.08) * 2;
     ctx.translate(0, sleepBobY);
+  } else if (isClang) {
+    // Hitlag clash impact: 1-2px horizontal shudder and sharp backward recoil tilt
+    const dir = facingRight ? 1 : -1;
+    const shudderX = (post.actionFrameCounter % 2 === 0 ? 1 : -1) * 1.6 * dir;
+    ctx.translate(x + shudderX, y);
+    ctx.rotate(-dir * 0.16);
+    ctx.translate(-x, -y);
+  } else if (isClangRecoil) {
+    // Backward recoil stagger that peaks on impact and eases upright as clang lag ends
+    const dir = facingRight ? 1 : -1;
+    const recoilStrength = Math.max(0.28, 1 - post.actionFrameCounter / 24);
+    const staggerX = -dir * halfWidth * 0.14 * recoilStrength;
+    ctx.translate(x + staggerX, y);
+    ctx.rotate(-dir * 0.24 * recoilStrength);
+    ctx.translate(-x, -y);
   } else if (isTumble) {
     // Dynamic cartwheel spin during tumble reeling
     const spinSpeed = 0.22;
@@ -1048,6 +1068,7 @@ export function drawPlayer(
   // - Yellow silhouette when actionable during a combo gap
   // - Red silhouette when in hitstun or vulnerable stun (0x0a0 ShieldBreakDownBound, 0x0a4 Stun)
   // - Silver silhouette when invulnerable or invincible (rolls, ledge grab intangibility, respawn platform/protection)
+  // - Violet silhouette when locked in Clang (0x052) or ClangRecoil (0x053)
   const originalCtx = ctx;
   const isGapSilhouette = Boolean(comboEscapeState?.isActionableFrame);
   const isVulnerableStun = isVulnerableStunState(post.actionStateId);
@@ -1055,8 +1076,12 @@ export function drawPlayer(
   const isInvincibleSilhouette =
     !isEggEncasedState(post.actionStateId) &&
     isInvincibleOrInvulnerable(post, framesSinceReviveExit);
+  const isClangSilhouette = isClang || isClangRecoil;
   const isSilhouette =
-    isGapSilhouette || isHitstunSilhouette || isInvincibleSilhouette;
+    isGapSilhouette ||
+    isHitstunSilhouette ||
+    isInvincibleSilhouette ||
+    isClangSilhouette;
   // A skeleton takes a silhouette's colour but keeps its own dark outline: thin bones in the
   // silhouette's pale stroke would vanish on a light background.
   let skeletonColor = triangleColor;
@@ -1065,12 +1090,17 @@ export function drawPlayer(
       ? getComboEscapeSilhouetteColors(backgroundTheme, isLight)
       : isHitstunSilhouette
         ? getHitstunSilhouetteColors(backgroundTheme, isLight)
-        : getInvincibleSilhouetteColors(backgroundTheme, isLight);
+        : isInvincibleSilhouette
+          ? getInvincibleSilhouetteColors(backgroundTheme, isLight)
+          : getClangSilhouetteColors(backgroundTheme, isLight);
     ctx.save();
     if (isInvincibleSilhouette) {
       const pulse = Math.sin(post.actionFrameCounter * 0.28);
       ctx.shadowBlur = 20 + pulse * 5;
       ctx.shadowColor = silColors.glow;
+    } else if (isClang && !isGapSilhouette && !isHitstunSilhouette) {
+      ctx.shadowColor = silColors.glow;
+      ctx.shadowBlur = 18;
     } else {
       ctx.shadowColor = silColors.glow;
       ctx.shadowBlur = 12;
