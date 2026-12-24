@@ -4,6 +4,7 @@ import {
   isSamusCharacter,
   isLinkCharacter,
   isYoshiCharacter,
+  isLucasCharacter,
 } from "../common/index.js";
 
 export interface AttackPoseBounds {
@@ -168,10 +169,10 @@ export function drawAttackArc(
     );
     const maxSweepRadius = Math.max(frontSweepRadius, backSweepRadius);
 
-    // Front sweep: active on early frames (frames 0..15)
-    // Back sweep: active on middle frames (frames 4..19)
-    const frontActive = frame >= 0 && frame <= 15;
-    const backActive = frame >= 4 && frame <= 19;
+    // Front sweep: active through front strike window (frames 0..26)
+    // Back sweep: active through rear strike window (frames 4..32)
+    const frontActive = frame >= 0 && frame <= 26;
+    const backActive = frame >= 4 && frame <= 32;
 
     // 1. Ground contact shockwave ring (flat horizontal ellipse on stage floor)
     const ringProgress = Math.min(1.0, (frame + 1) / 14);
@@ -459,12 +460,13 @@ export function drawAttackArc(
     const gloveH = Math.max(8, heightPx * 0.24);
     // When a posed skeleton lunges forward past standing halfWidth (e.g. Fox jab1),
     // place the boxing glove ahead of the outstretched strike tip instead of over the face.
+    // Offset by 0.62 * gloveW so the wrist cuff sits cleanly at the fist/weapon tip.
     const usePoseTip =
       poseBounds !== null &&
       poseBounds !== undefined &&
       dir * (poseBounds.frontTipX - x) > halfWidth;
     const gloveX = usePoseTip
-      ? poseBounds.frontTipX + dir * Math.max(3, gloveW * 0.35)
+      ? poseBounds.frontTipX + dir * Math.max(3, gloveW * 0.62)
       : noseX + dir * Math.max(3, halfWidth * 0.18);
     const gloveY = usePoseTip
       ? poseBounds.frontTipY
@@ -583,6 +585,20 @@ export function drawAttackArc(
         facingRight,
         color,
         actionFrameCounter,
+      );
+      return;
+    }
+    if (characterId !== undefined && isLucasCharacter(characterId)) {
+      drawLucasRopeSnakeGrab(
+        ctx,
+        x,
+        centerY,
+        halfWidth,
+        heightPx,
+        facingRight,
+        color,
+        actionFrameCounter,
+        poseBounds,
       );
       return;
     }
@@ -759,7 +775,8 @@ export function drawAttackArc(
     const floorY = centerY + heightPx * 0.48; // Stage floor contact level
     const progress = Math.min(1.0, (frame + 1) / 10);
     const easeOut = 1 - Math.pow(1 - progress, 3);
-    const fadeOut = frame > 12 ? Math.max(0, 1 - (frame - 12) / 14) : 1.0;
+    // Keep late-hitting / long-active dash attacks (e.g. Bowser, Dedede, Slippy) clearly visible
+    const fadeOut = frame > 14 ? Math.max(0.42, 1 - (frame - 14) / 22) : 1.0;
 
     if (fadeOut <= 0) {
       ctx.restore();
@@ -957,7 +974,13 @@ export function drawAttackArc(
             ? poseBounds.reachUp
             : poseBounds.reachDown
       : 0;
-    const aerialBase = Math.max(baseRadius, (aerialDirReach * 1.08) / 1.85);
+    // For vertical aerials (uair/dair) on wide-silhouetted fighters (e.g. Bowser, Marina, Conker),
+    // baseline against heightPx * 0.5 so horizontal tails/ribbons don't float a vertical gap.
+    const aerialBaseline =
+      poseBounds && (attack.direction === "up" || attack.direction === "down")
+        ? heightPx * 0.5
+        : baseRadius;
+    const aerialBase = Math.max(aerialBaseline, (aerialDirReach * 1.08) / 1.85);
     const isEndlag = frame >= 9;
     const activeAlpha = isEndlag
       ? Math.max(0.42, 1.0 - (frame - 8) * 0.045)
@@ -1151,7 +1174,9 @@ export function drawAttackArc(
           ? Math.max(poseBounds.reachForward, poseBounds.reachBack)
           : poseBounds.reachForward
       : 0;
-    const smashBase = Math.max(baseRadius, (smashDirReach * 1.08) / 2.3);
+    const smashBaseline =
+      poseBounds && attack.direction === "up" ? heightPx * 0.5 : baseRadius;
+    const smashBase = Math.max(smashBaseline, (smashDirReach * 1.08) / 2.3);
     const isEndlag = frame >= 15;
     const activeAlpha = isEndlag
       ? Math.max(0.4, 1.0 - (frame - 14) * 0.045)
@@ -1565,7 +1590,9 @@ export function drawAttackArc(
         ? poseBounds.reachUp
         : poseBounds.reachForward
       : 0;
-    const tiltBase = Math.max(baseRadius, (tiltDirReach * 1.08) / 1.7);
+    const tiltBaseline =
+      poseBounds && attack.direction === "up" ? heightPx * 0.5 : baseRadius;
+    const tiltBase = Math.max(tiltBaseline, (tiltDirReach * 1.08) / 1.7);
     const isEndlag = frame >= 8;
     const activeAlpha = isEndlag
       ? Math.max(0.42, 1.0 - (frame - 7) * 0.05)
@@ -2393,6 +2420,153 @@ export function drawYoshiTongueGrab(
   ctx.arc(6, 0, 11, -Math.PI * 0.45, Math.PI * 0.45, false);
   ctx.strokeStyle = hexToRgba(color, 0.9);
   ctx.lineWidth = 2.0;
+  ctx.stroke();
+
+  ctx.restore();
+  ctx.restore();
+}
+
+/**
+ * Renders Lucas's Rope Snake tether grab: a bright green lunging snake body
+ * extending forward from Lucas's reaching hand with a rounded snapping head,
+ * yellow belly stripe, eye dot, and a port-colored grab snatch arc at the tip.
+ */
+export function drawLucasRopeSnakeGrab(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  centerY: number,
+  halfWidth: number,
+  heightPx: number,
+  facingRight: boolean,
+  color: string,
+  actionFrameCounter?: number,
+  poseBounds?: AttackPoseBounds | null,
+): void {
+  const dir = facingRight ? 1 : -1;
+  const originX = poseBounds
+    ? poseBounds.grabTipX
+    : x + dir * (halfWidth * 0.85);
+  const originY = poseBounds ? poseBounds.grabTipY : centerY + heightPx * 0.05;
+  const frame = actionFrameCounter !== undefined ? actionFrameCounter : 14;
+
+  const maxReach = Math.max(halfWidth * 4.2, heightPx * 1.35);
+  let reachProgress: number;
+  if (actionFrameCounter === undefined) {
+    reachProgress = 1.0;
+  } else if (frame < 5) {
+    reachProgress = 0.25 + 0.15 * (frame / 5);
+  } else if (frame <= 16) {
+    const t = (frame - 5) / 11;
+    reachProgress = 0.4 + 0.6 * (1 - Math.pow(1 - t, 2));
+  } else if (frame <= 26) {
+    reachProgress = 1.0;
+  } else {
+    const t = Math.min(1.0, (frame - 26) / 22);
+    reachProgress = Math.max(0.25, 1.0 - t * 0.75);
+  }
+
+  const reach = maxReach * reachProgress;
+  const tipX = originX + dir * reach;
+  const tipY = originY;
+  const waveY = Math.sin(frame * 0.35) * Math.max(1.5, heightPx * 0.05);
+  const bodyW = Math.max(3.6, heightPx * 0.12);
+
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  // 1. Dark outline under-stroke for snake body
+  ctx.beginPath();
+  ctx.moveTo(originX, originY);
+  ctx.quadraticCurveTo(
+    originX + dir * (reach * 0.5),
+    originY + waveY,
+    tipX,
+    tipY,
+  );
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
+  ctx.lineWidth = bodyW + 2.4;
+  ctx.stroke();
+
+  // 2. Green Rope Snake body fill
+  ctx.beginPath();
+  ctx.moveTo(originX, originY);
+  ctx.quadraticCurveTo(
+    originX + dir * (reach * 0.5),
+    originY + waveY,
+    tipX,
+    tipY,
+  );
+  ctx.strokeStyle = "#4ade80";
+  ctx.lineWidth = bodyW;
+  ctx.stroke();
+
+  // 3. Lighter dorsal highlight stripe
+  ctx.beginPath();
+  ctx.moveTo(originX, originY - bodyW * 0.18);
+  ctx.quadraticCurveTo(
+    originX + dir * (reach * 0.5),
+    originY + waveY - bodyW * 0.18,
+    tipX,
+    tipY - bodyW * 0.18,
+  );
+  ctx.strokeStyle = "#bbf7d0";
+  ctx.lineWidth = Math.max(1.2, bodyW * 0.28);
+  ctx.stroke();
+
+  // 4. Rounded snapping snake head at tip
+  const headRx = Math.max(5.5, heightPx * 0.14);
+  const headRy = Math.max(4.0, heightPx * 0.1);
+  ctx.save();
+  ctx.translate(tipX + dir * (headRx * 0.45), tipY);
+  if (dir < 0) {
+    ctx.scale(-1, 1);
+  }
+
+  ctx.beginPath();
+  ctx.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#22c55e";
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.9)";
+  ctx.lineWidth = 1.6;
+  ctx.fill();
+  ctx.stroke();
+
+  // Snapping mouth line & eye
+  ctx.beginPath();
+  ctx.moveTo(headRx * 0.25, headRy * 0.15);
+  ctx.lineTo(headRx * 0.95, headRy * 0.15);
+  ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(
+    headRx * 0.15,
+    -headRy * 0.28,
+    Math.max(1.6, headRy * 0.28),
+    0,
+    Math.PI * 2,
+  );
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(
+    headRx * 0.25,
+    -headRy * 0.28,
+    Math.max(0.9, headRy * 0.15),
+    0,
+    Math.PI * 2,
+  );
+  ctx.fillStyle = "#0f172a";
+  ctx.fill();
+
+  // Port-colored grab snatch arc ahead of snake mouth
+  ctx.beginPath();
+  ctx.arc(headRx * 0.55, 0, headRx * 1.15, -Math.PI * 0.42, Math.PI * 0.42);
+  ctx.strokeStyle = hexToRgba(color, 0.9);
+  ctx.lineWidth = 2.2;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 8;
   ctx.stroke();
 
   ctx.restore();

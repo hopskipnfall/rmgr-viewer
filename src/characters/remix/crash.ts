@@ -1,645 +1,440 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "./common.js";
 import { drawCharacterStateAuras, resolveColor } from "./common.js";
+import {
+  addPt,
+  basisPt,
+  boneBasis,
+  dotPt,
+  drawEllipse,
+  drawOrderedSides,
+  drawOrientedEllipse,
+  drawOrientedLimb,
+  drawPoly,
+  jointPt,
+  lenPt,
+  lerpPt,
+  makeJointRig,
+  midPt,
+  mulPt,
+  normPt,
+  offsetPt,
+  perpPt,
+  subPt,
+  worldPt,
+  type JointPoint,
+} from "../original/jointDraw.js";
 
-/**
- * 16. WOLF O'DONNELL (0x37):
- * Fox/Falco rival with grey fur, jagged collar, plum pilot jacket, eyepatch,
- * clawed boots, and blaster holster.
- */
-export function drawWolfPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const headTilt =
-      Math.sin(actionFrameCounter * 0.25) * 0.15 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(headTilt);
-    ctx.translate(-posX, -centerY);
-  }
+const CRASH_TRUE_HEIGHT = 500;
 
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseJacket = isMountain ? "#4c1d95" : isAutumn ? "#3b0764" : "#581c87";
-  const baseVest = isMountain ? "#374151" : isAutumn ? "#262626" : "#4b5563";
-  const baseFur = isMountain ? "#6b7280" : isAutumn ? "#52525b" : "#71717a";
-  const baseDarkFur = isMountain ? "#374151" : isAutumn ? "#27272a" : "#3f3f46";
-  const baseBoots = isMountain ? "#9ca3af" : isAutumn ? "#a1a1aa" : "#cbd5e1";
-  const baseEyepatch = isMountain
-    ? "#0f172a"
-    : isAutumn
-      ? "#18181b"
-      : "#0f172a";
-
-  let jacket = resolveColor(baseJacket, isOpponent);
-  let vest = resolveColor(baseVest, isOpponent);
-  let fur = resolveColor(baseFur, isOpponent);
-  const darkFur = resolveColor(baseDarkFur, isOpponent);
-  const boots = resolveColor(baseBoots, isOpponent);
-  let eyepatch = resolveColor(baseEyepatch, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
-
-  if (taunting) {
-    const eyeHue = (actionFrameCounter * 12) % 360;
-    eyepatch = resolveColor(`hsl(${eyeHue}, 90%, 50%)`, isOpponent);
-  } else if (isRoll) {
-    jacket = resolveColor(baseJacket, isOpponent, 0.45);
-    vest = resolveColor(baseVest, isOpponent, 0.45);
-    fur = resolveColor(baseFur, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Bushy wolf tail behind body
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.25 * dir * w, y - 0.35 * h);
-  ctx.lineTo(posX - 0.75 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX - 0.9 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.6 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX - 0.2 * dir * w, y - 0.28 * h);
-  ctx.closePath();
-  ctx.fillStyle = darkFur;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Boots & Legs
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.3 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y);
-  ctx.lineTo(posX - 0.4 * dir * w, y);
-  ctx.lineTo(posX - 0.45 * dir * w, y - 0.3 * h);
-  ctx.closePath();
-  ctx.fillStyle = boots;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.05 * dir * w, y - 0.3 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y);
-  ctx.lineTo(posX + 0.45 * dir * w, y);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.3 * h);
-  ctx.closePath();
-  ctx.fillStyle = boots;
-  ctx.fill();
-
-  // Dark pilot pants
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.5 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.5 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.3 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 0.3 * h);
-  ctx.closePath();
-  ctx.fillStyle = vest;
-  ctx.fill();
-
-  // Purple Jacket Body & Holster
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = jacket;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Jagged fur collar
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.4 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX - 0.05 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.65 * h);
-  ctx.closePath();
-  ctx.fillStyle = darkFur;
-  ctx.fill();
-
-  // Sharp Wolf Head & Muzzle
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.25 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 0.98 * h); // Ear back
-  ctx.lineTo(posX - 0.1 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 0.96 * h); // Ear front
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.83 * h);
-  ctx.lineTo(posX + 0.48 * dir * w, y - 0.77 * h); // Snout tip
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.7 * h); // Lower jaw
-  ctx.lineTo(posX - 0.2 * dir * w, y - 0.72 * h);
-  ctx.closePath();
-  ctx.fillStyle = fur;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Eyepatch over right eye / visor
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.05 * dir * w, y - 0.84 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.76 * h);
-  ctx.lineTo(posX + 0.02 * dir * w, y - 0.78 * h);
-  ctx.closePath();
-  ctx.fillStyle = eyepatch;
-  ctx.fill();
-
-  // Glowing red eye glint inside eyepatch
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.12 * dir * w,
-    y - 0.8 * h,
-    Math.max(1, 0.03 * h),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#ef4444";
-  ctx.fill();
-
-  // Player badge ring
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.58 * h, Math.max(1.5, 0.08 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
-
-  ctx.restore();
-  drawCharacterStateAuras(
-    ctx,
-    posX,
-    y,
-    halfWidth,
-    heightPx,
-    effectiveDir,
-    state,
-  );
+interface CrashPalette {
+  orange: string;
+  belly: string;
+  muzzle: string;
+  shorts: string;
+  shoes: string;
+  brown: string;
+  white: string;
+  nose: string;
+  iris: string;
+  outline: string;
+  outlineWidth: number;
 }
 
-/**
- * 17. KING DEDEDE (0x40):
- * Regal penguin with scarlet robe, fluffy zigzag trim, yellow beak,
- * blue pom-pom beanie, and massive wooden star hammer.
- */
-export function drawDededePolygons(
+function drawCrashAttackPose(
   ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
+  ox: number,
+  oy: number,
+  skeleton: CharacterSkeleton,
+  u: number,
+  dir: number,
+  actionStateId: number,
+  pal: CrashPalette,
 ): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.5 : -1.5) : x;
-  if (taunting) {
-    const bellyBounce =
-      Math.abs(Math.sin(actionFrameCounter * 0.3)) * 0.06 * heightPx;
-    ctx.translate(0, -bellyBounce);
-  }
+  const facingRight = dir >= 0;
+  const j = (i: number): JointPoint => {
+    const jt = skeleton[i]!;
+    return worldPt(ox, oy, dir, u, jt.x, jt.y);
+  };
 
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
+  // Joint indices (crash 0x48, len=29)
+  const pelvis = j(0);
+  const waist = j(1);
+  const lSh = j(2);
+  const lElb = j(3);
+  const lHand = j(4);
+  const lTip = j(5);
+  const neck = j(6);
+  const snout = j(7);
+  const faceFront = j(8);
+  const brow1 = j(9);
+  const brow1Tip = j(10);
+  const brow2 = j(11);
+  const brow2Tip = j(12);
+  const lEar = j(13);
+  const lEarTip = j(14);
+  const rEar = j(15);
+  const rEarTip = j(16);
+  const rSh = j(17);
+  const rElb = j(18);
+  const rHand = j(19);
+  const rTip = j(20);
+  const lHip = j(21);
+  const lKnee = j(22);
+  const lFoot = j(23);
+  const lToe = j(24);
+  const rHip = j(25);
+  const rKnee = j(26);
+  const rFoot = j(27);
+  const rToe = j(28);
 
-  const baseRobe = isMountain ? "#b91c1c" : isAutumn ? "#991b1b" : "#dc2626";
-  const baseTrim = isMountain ? "#f1f5f9" : isAutumn ? "#fef3c7" : "#ffffff";
-  const baseSkin = isMountain ? "#0284c7" : isAutumn ? "#0369a1" : "#0ea5e9";
-  const baseBeak = isMountain ? "#f59e0b" : isAutumn ? "#d97706" : "#fbbf24";
-  const baseCap = isMountain ? "#dc2626" : isAutumn ? "#b91c1c" : "#e11d48";
-  const baseHammer = isMountain ? "#78350f" : isAutumn ? "#451a03" : "#92400e";
+  const worldUp: JointPoint = { x: 0, y: -1 };
+  const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
 
-  let robe = resolveColor(baseRobe, isOpponent);
-  const trim = resolveColor(baseTrim, isOpponent);
-  let skin = resolveColor(baseSkin, isOpponent);
-  let beak = resolveColor(baseBeak, isOpponent);
-  const cap = resolveColor(baseCap, isOpponent);
-  const hammer = resolveColor(baseHammer, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
+  const torsoBase = midPt(pelvis, waist);
+  const torsoUp = normPt(subPt(neck, torsoBase), worldUp);
+  const torsoRight = perpPt(torsoUp);
+  const torsoFwdSign = dotPt(worldFwd, torsoRight) >= -0.05 ? 1 : -1;
+  const torsoFwd = mulPt(torsoRight, torsoFwdSign);
 
-  if (taunting) {
-    const starHue = (actionFrameCounter * 15) % 360;
-    beak = resolveColor(`hsl(${starHue}, 95%, 55%)`, isOpponent);
-  } else if (isRoll) {
-    robe = resolveColor(baseRobe, isOpponent, 0.45);
-    skin = resolveColor(baseSkin, isOpponent, 0.45);
-  }
+  // Head basis along neck -> face_front (snout)
+  const snoutVec = subPt(faceFront, neck);
+  const snoutLen = lenPt(snoutVec);
+  const headFwd = snoutLen > 18 * u ? normPt(snoutVec, torsoFwd) : torsoFwd;
+  const browRef = subPt(midPt(brow1, brow2), neck);
+  const rawHeadPerp = perpPt(headFwd);
+  const headUp =
+    dotPt(rawHeadPerp, lenPt(browRef) > 8 * u ? browRef : torsoUp) >= 0
+      ? rawHeadPerp
+      : mulPt(rawHeadPerp, -1);
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
+  const drawLeg = (
+    hip: JointPoint,
+    knee: JointPoint,
+    foot: JointPoint,
+    toe: JointPoint,
+  ) => {
+    const thigh = boneBasis(hip, knee, mulPt(torsoUp, -1));
+    drawOrientedLimb(
+      ctx,
+      hip,
+      knee,
+      34 * u,
+      32 * u,
+      pal.shorts,
+      pal.outline,
+      pal.outlineWidth,
+      thigh.dir,
+      14 * u,
+      14 * u,
+    );
+    drawEllipse(ctx, knee.x, knee.y, 26 * u, 26 * u, pal.shorts);
+    drawOrientedLimb(
+      ctx,
+      knee,
+      foot,
+      20 * u,
+      18 * u,
+      pal.orange,
+      pal.outline,
+      pal.outlineWidth,
+      thigh.dir,
+      4 * u,
+      4 * u,
+    );
 
-  // Giant wooden hammer slung on back
-  ctx.beginPath();
-  // Handle
-  ctx.moveTo(posX - 0.45 * dir * w, y - 0.15 * h);
-  ctx.lineTo(posX - 0.85 * dir * w, y - 0.9 * h);
-  ctx.strokeStyle = "#b45309";
-  ctx.lineWidth = Math.max(3, 0.08 * w);
-  ctx.stroke();
-  // Hammer head (large barrel/cylinder)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.65 * dir * w, y - 0.95 * h);
-  ctx.lineTo(posX - 1.05 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX - 0.95 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX - 0.55 * dir * w, y - 0.75 * h);
-  ctx.closePath();
-  ctx.fillStyle = hammer;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  // Golden Star emblem on hammer
-  ctx.beginPath();
-  ctx.arc(
-    posX - 0.8 * dir * w,
-    y - 0.8 * h,
-    Math.max(2, 0.1 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#facc15";
-  ctx.fill();
+    const footVec = subPt(toe, foot);
+    const footLen = lenPt(footVec);
+    const shoeDir = footLen > 12 * u ? normPt(footVec, torsoFwd) : torsoFwd;
+    const reach =
+      footLen > 12 * u ? Math.min(footLen + 14 * u, 118 * u) : 72 * u;
+    const shoePerp = perpPt(shoeDir);
+    const soleSide = dotPt(shoePerp, worldUp) >= 0 ? -1 : 1;
+    const heel = addPt(foot, mulPt(shoeDir, -24 * u));
+    const tip = addPt(foot, mulPt(shoeDir, reach));
 
-  // Large webbed yellow feet
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.5 * dir * w, y - 0.12 * h);
-  ctx.lineTo(posX - 0.2 * dir * w, y);
-  ctx.lineTo(posX - 0.55 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = beak;
-  ctx.fill();
+    // Chunky red sneaker
+    drawPoly(
+      ctx,
+      [
+        addPt(heel, mulPt(shoePerp, soleSide * 20 * u)),
+        addPt(heel, mulPt(shoePerp, -soleSide * 26 * u)),
+        addPt(tip, mulPt(shoePerp, -soleSide * 18 * u)),
+        addPt(tip, mulPt(shoePerp, soleSide * 20 * u)),
+      ],
+      pal.shoes,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Crisp white sole stripe
+    drawPoly(
+      ctx,
+      [
+        addPt(heel, mulPt(shoePerp, soleSide * 20 * u)),
+        addPt(heel, mulPt(shoePerp, soleSide * 8 * u)),
+        addPt(tip, mulPt(shoePerp, soleSide * 8 * u)),
+        addPt(tip, mulPt(shoePerp, soleSide * 20 * u)),
+      ],
+      pal.white,
+    );
+  };
 
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.1 * dir * w, y - 0.12 * h);
-  ctx.lineTo(posX + 0.55 * dir * w, y);
-  ctx.lineTo(posX + 0.15 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = beak;
-  ctx.fill();
+  const drawArm = (
+    sh: JointPoint,
+    elb: JointPoint,
+    hand: JointPoint,
+    tip: JointPoint,
+  ) => {
+    drawOrientedLimb(
+      ctx,
+      sh,
+      elb,
+      19 * u,
+      17 * u,
+      pal.orange,
+      pal.outline,
+      pal.outlineWidth,
+      torsoFwd,
+      8 * u,
+      6 * u,
+    );
+    drawEllipse(ctx, elb.x, elb.y, 16 * u, 16 * u, pal.orange);
+    drawOrientedLimb(
+      ctx,
+      elb,
+      hand,
+      17 * u,
+      15 * u,
+      pal.orange,
+      pal.outline,
+      pal.outlineWidth,
+      torsoFwd,
+      6 * u,
+      4 * u,
+    );
+    const tipVec = subPt(tip, hand);
+    const tipLen = lenPt(tipVec);
+    const gloveDir =
+      tipLen > 8 * u
+        ? normPt(tipVec, boneBasis(elb, hand, torsoFwd).dir)
+        : torsoFwd;
+    const gloveCenter =
+      tipLen > 8 * u
+        ? addPt(hand, mulPt(gloveDir, Math.min(tipLen * 0.45, 26 * u)))
+        : hand;
+    drawOrientedEllipse(
+      ctx,
+      gloveCenter,
+      Math.max(26 * u, Math.min(44 * u, 18 * u + tipLen * 0.25)),
+      Math.max(22 * u, Math.min(34 * u, 16 * u + tipLen * 0.16)),
+      gloveDir,
+      pal.brown,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
 
-  // Plump Blue Penguin Body & Robe
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.48 * h, 0.48 * w, 0, Math.PI * 2);
-  ctx.fillStyle = robe;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
+  const drawTorso = () => {
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, torsoFwd, torsoUp, -66 * u, 8 * u),
+        basisPt(neck, torsoFwd, torsoUp, 40 * u, 12 * u),
+        basisPt(waist, torsoFwd, torsoUp, 28 * u, -16 * u),
+        basisPt(waist, torsoFwd, torsoUp, -36 * u, -12 * u),
+      ],
+      pal.orange,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Warm golden belly patch
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, torsoFwd, torsoUp, -4 * u, -34 * u),
+        basisPt(neck, torsoFwd, torsoUp, 34 * u, -20 * u),
+        basisPt(waist, torsoFwd, torsoUp, 24 * u, -4 * u),
+        basisPt(waist, torsoFwd, torsoUp, -6 * u, -18 * u),
+      ],
+      pal.belly,
+    );
+    // Blue shorts waist bridge so torso flows into legs cleanly
+    drawPoly(
+      ctx,
+      [
+        basisPt(waist, torsoFwd, torsoUp, -42 * u, -6 * u),
+        basisPt(waist, torsoFwd, torsoUp, 36 * u, -6 * u),
+        basisPt(pelvis, torsoFwd, torsoUp, 40 * u, -24 * u),
+        basisPt(pelvis, torsoFwd, torsoUp, -44 * u, -24 * u),
+      ],
+      pal.shorts,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
 
-  // Fluffy white/gold zigzag trim on robe
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.25 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 0.15 * h);
-  ctx.closePath();
-  ctx.fillStyle = trim;
-  ctx.fill();
+  const drawHead = () => {
+    // Ears on dedicated joints (back ear first)
+    const drawEar = (eb: JointPoint, et: JointPoint) => {
+      const eDir = boneBasis(eb, et, headUp).dir;
+      const ePerp = perpPt(eDir);
+      drawPoly(
+        ctx,
+        [
+          addPt(eb, mulPt(ePerp, -14 * u)),
+          addPt(et, mulPt(eDir, 6 * u)),
+          addPt(eb, mulPt(ePerp, 14 * u)),
+        ],
+        pal.brown,
+        pal.outline,
+        pal.outlineWidth,
+      );
+    };
+    drawEar(lEar, lEarTip);
 
-  // Yellow/gold obi sash
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.35 * h);
-  ctx.lineTo(posX - 0.18 * dir * w, y - 0.35 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#f59e0b";
-  ctx.fill();
+    // Big orange head with signature spiky mohawk
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, headFwd, headUp, -50 * u, -6 * u),
+        basisPt(neck, headFwd, headUp, -8 * u, 60 * u),
+        basisPt(neck, headFwd, headUp, 22 * u, 98 * u),
+        basisPt(neck, headFwd, headUp, 56 * u, 88 * u),
+        basisPt(neck, headFwd, headUp, 78 * u, 134 * u),
+        basisPt(neck, headFwd, headUp, 92 * u, 90 * u),
+        basisPt(neck, headFwd, headUp, 122 * u, 142 * u),
+        basisPt(neck, headFwd, headUp, 128 * u, 90 * u),
+        basisPt(neck, headFwd, headUp, 168 * u, 112 * u),
+        basisPt(neck, headFwd, headUp, 126 * u, 58 * u),
+        basisPt(neck, headFwd, headUp, 112 * u, 10 * u),
+        basisPt(neck, headFwd, headUp, 40 * u, -12 * u),
+      ],
+      pal.orange,
+      pal.outline,
+      pal.outlineWidth,
+    );
 
-  // Blue face
-  ctx.beginPath();
-  ctx.arc(posX + 0.1 * dir * w, y - 0.72 * h, 0.26 * w, 0, Math.PI * 2);
-  ctx.fillStyle = skin;
-  ctx.fill();
+    // Long pinkish-peach snout following snout (7) -> face_front (8)
+    const snoutBase = lerpPt(neck, snout, 0.5);
+    const snoutTip = addPt(faceFront, mulPt(headFwd, -10 * u));
+    drawPoly(
+      ctx,
+      [
+        basisPt(snoutBase, headFwd, headUp, 0, 26 * u),
+        basisPt(snoutTip, headFwd, headUp, 0, 12 * u),
+        basisPt(snoutTip, headFwd, headUp, 4 * u, -14 * u),
+        basisPt(snoutBase, headFwd, headUp, 0, -28 * u),
+      ],
+      pal.muzzle,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Black pointed nose tip
+    drawOrientedEllipse(ctx, snoutTip, 18 * u, 11 * u, headFwd, pal.nose);
 
-  // Dedede Regal Beanie Cap & Crown band
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 0.98 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.82 * h);
-  ctx.closePath();
-  ctx.fillStyle = cap;
-  ctx.fill();
-  // Gold crown band
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.22 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX + 0.36 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX + 0.34 * dir * w, y - 0.76 * h);
-  ctx.lineTo(posX - 0.2 * dir * w, y - 0.76 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#facc15";
-  ctx.fill();
-  // Fluffy white pom-pom ball
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.1 * dir * w,
-    y - 0.98 * h,
-    Math.max(2, 0.08 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = trim;
-  ctx.fill();
+    // Expressive white cartoon eye + green iris
+    const eyePt = basisPt(neck, headFwd, headUp, 78 * u, 54 * u);
+    drawOrientedEllipse(
+      ctx,
+      eyePt,
+      14 * u,
+      24 * u,
+      headFwd,
+      pal.white,
+      pal.outline,
+      0.9,
+    );
+    drawOrientedEllipse(
+      ctx,
+      basisPt(neck, headFwd, headUp, 83 * u, 52 * u),
+      7 * u,
+      11 * u,
+      headFwd,
+      pal.iris,
+    );
 
-  // Big yellow bill / beak
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.05 * dir * w, y - 0.74 * h);
-  ctx.lineTo(posX + 0.48 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.08 * dir * w, y - 0.62 * h);
-  ctx.closePath();
-  ctx.fillStyle = beak;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
+    // Thick dark brown bushy eyebrows anchored to brow joints
+    drawOrientedLimb(
+      ctx,
+      brow1,
+      brow1Tip,
+      13 * u,
+      11 * u,
+      pal.brown,
+      pal.outline,
+      0.9,
+    );
+    drawOrientedLimb(
+      ctx,
+      brow2,
+      brow2Tip,
+      13 * u,
+      11 * u,
+      pal.brown,
+      pal.outline,
+      0.9,
+    );
+    drawEar(rEar, rEarTip);
+  };
 
-  // Eyes
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.15 * dir * w,
-    y - 0.76 * h,
-    Math.max(1.5, 0.035 * h),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#0f172a";
-  ctx.fill();
+  const drawSpinSwirls = () => {
+    // Crisp flat-vector motion arcs on Crash's signature Spin special (0xdf, 0xe0)
+    if (actionStateId !== 0xdf && actionStateId !== 0xe0) return;
+    ctx.save();
+    ctx.strokeStyle = pal.white;
+    ctx.globalAlpha = 0.65;
+    ctx.lineWidth = 4.5 * u;
+    ctx.lineCap = "round";
+    for (const dy of [-28 * u, 26 * u]) {
+      ctx.beginPath();
+      ctx.ellipse(
+        waist.x,
+        waist.y + dy,
+        135 * u,
+        24 * u,
+        0,
+        Math.PI * 0.15,
+        Math.PI * 0.9,
+      );
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(
+        waist.x,
+        waist.y + dy,
+        118 * u,
+        20 * u,
+        0,
+        Math.PI * 1.15,
+        Math.PI * 1.85,
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
 
-  // Player emblem badge
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.48 * h, Math.max(2, 0.08 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
+  const leftIsNear = !facingRight;
+  const farLeg = leftIsNear
+    ? { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe }
+    : { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe };
+  const nearLeg = leftIsNear
+    ? { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe }
+    : { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe };
+  const farArm = leftIsNear
+    ? { sh: rSh, elb: rElb, hand: rHand, tip: rTip }
+    : { sh: lSh, elb: lElb, hand: lHand, tip: lTip };
+  const nearArm = leftIsNear
+    ? { sh: lSh, elb: lElb, hand: lHand, tip: lTip }
+    : { sh: rSh, elb: rElb, hand: rHand, tip: rTip };
 
-  ctx.restore();
-  drawCharacterStateAuras(
-    ctx,
-    posX,
-    y,
-    halfWidth,
-    heightPx,
-    effectiveDir,
-    state,
-  );
+  drawLeg(farLeg.hip, farLeg.knee, farLeg.foot, farLeg.toe);
+  drawArm(farArm.sh, farArm.elb, farArm.hand, farArm.tip);
+  drawTorso();
+  drawHead();
+  drawLeg(nearLeg.hip, nearLeg.knee, nearLeg.foot, nearLeg.toe);
+  drawArm(nearArm.sh, nearArm.elb, nearArm.hand, nearArm.tip);
+  drawSpinSwirls();
 }
 
-/**
- * 18. BANJO & KAZOOIE (0x44):
- * Honey bear with yellow shorts, blue backpack, shark tooth necklace,
- * and Kazooie popping out with red/gold crest feathers.
- */
-export function drawBanjoPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const kazooieFlap =
-      Math.sin(actionFrameCounter * 0.4) * 0.18 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(kazooieFlap);
-    ctx.translate(-posX, -centerY);
-  }
-
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseFur = isMountain ? "#78350f" : isAutumn ? "#451a03" : "#92400e";
-  const baseSnout = isMountain ? "#fef08a" : isAutumn ? "#fde047" : "#fef08a";
-  const baseShorts = isMountain ? "#eab308" : isAutumn ? "#ca8a04" : "#facc15";
-  const basePack = isMountain ? "#1d4ed8" : isAutumn ? "#1e3a8a" : "#2563eb";
-  const baseKazooie = isMountain ? "#dc2626" : isAutumn ? "#b91c1c" : "#ef4444";
-  const baseFeather = isMountain ? "#fbbf24" : isAutumn ? "#f59e0b" : "#facc15";
-
-  let fur = resolveColor(baseFur, isOpponent);
-  const snout = resolveColor(baseSnout, isOpponent);
-  let shorts = resolveColor(baseShorts, isOpponent);
-  const pack = resolveColor(basePack, isOpponent);
-  let kazooie = resolveColor(baseKazooie, isOpponent);
-  const feather = resolveColor(baseFeather, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
-
-  if (taunting) {
-    const flapHue = (actionFrameCounter * 14) % 360;
-    kazooie = resolveColor(`hsl(${flapHue}, 90%, 50%)`, isOpponent);
-  } else if (isRoll) {
-    fur = resolveColor(baseFur, isOpponent, 0.45);
-    kazooie = resolveColor(baseKazooie, isOpponent, 0.45);
-    shorts = resolveColor(baseShorts, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Blue Backpack on back
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.1 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX - 0.48 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX - 0.42 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.05 * dir * w, y - 0.44 * h);
-  ctx.closePath();
-  ctx.fillStyle = pack;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Kazooie head popping out of backpack
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX - 0.4 * dir * w, y - 0.95 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.92 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.72 * h);
-  ctx.closePath();
-  ctx.fillStyle = kazooie;
-  ctx.fill();
-
-  // Kazooie yellow crest feathers
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.95 * h);
-  ctx.lineTo(posX - 0.5 * dir * w, y - 1.05 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.98 * h);
-  ctx.closePath();
-  ctx.fillStyle = feather;
-  ctx.fill();
-
-  // Kazooie beak
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.92 * h);
-  ctx.lineTo(posX + 0.08 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.84 * h);
-  ctx.closePath();
-  ctx.fillStyle = feather;
-  ctx.fill();
-
-  // Banjo Bear Feet & Legs
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX - 0.4 * dir * w, y);
-  ctx.lineTo(posX - 0.15 * dir * w, y);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.25 * h);
-  ctx.closePath();
-  ctx.fillStyle = fur;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.1 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y);
-  ctx.lineTo(posX + 0.4 * dir * w, y);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.25 * h);
-  ctx.closePath();
-  ctx.fillStyle = fur;
-  ctx.fill();
-
-  // Yellow shorts
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.38 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX - 0.38 * dir * w, y - 0.25 * h);
-  ctx.closePath();
-  ctx.fillStyle = shorts;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Black belt & silver buckle
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.36 * dir * w, y - 0.44 * h);
-  ctx.lineTo(posX + 0.34 * dir * w, y - 0.44 * h);
-  ctx.lineTo(posX + 0.34 * dir * w, y - 0.4 * h);
-  ctx.lineTo(posX - 0.36 * dir * w, y - 0.4 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#1e293b";
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.42 * h, Math.max(1.5, 0.04 * w), 0, Math.PI * 2);
-  ctx.fillStyle = "#e2e8f0";
-  ctx.fill();
-
-  // Banjo Bear Torso
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = fur;
-  ctx.fill();
-
-  // Shark tooth necklace
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX, y - 0.58 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 0.65 * h);
-  ctx.strokeStyle = "#475569";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.58 * h);
-  ctx.lineTo(posX, y - 0.52 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 0.58 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#f8fafc";
-  ctx.fill();
-
-  // Banjo Head & Ears
-  ctx.beginPath();
-  ctx.arc(posX + 0.08 * dir * w, y - 0.76 * h, 0.24 * w, 0, Math.PI * 2);
-  ctx.fillStyle = fur;
-  ctx.fill();
-  // Ears
-  ctx.beginPath();
-  ctx.arc(posX - 0.08 * dir * w, y - 0.88 * h, 0.08 * w, 0, Math.PI * 2);
-  ctx.arc(posX + 0.22 * dir * w, y - 0.88 * h, 0.08 * w, 0, Math.PI * 2);
-  ctx.fillStyle = fur;
-  ctx.fill();
-
-  // Snout & black nose
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.22 * dir * w,
-    y - 0.74 * h,
-    0.14 * w,
-    0.09 * h,
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = snout;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.32 * dir * w,
-    y - 0.76 * h,
-    Math.max(1.5, 0.04 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#0f172a";
-  ctx.fill();
-
-  // Player color badge
-  ctx.beginPath();
-  ctx.arc(
-    posX - 0.25 * dir * w,
-    y - 0.55 * h,
-    Math.max(1.5, 0.06 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = playerColor;
-  ctx.fill();
-
-  ctx.restore();
-  drawCharacterStateAuras(
-    ctx,
-    posX,
-    y,
-    halfWidth,
-    heightPx,
-    effectiveDir,
-    state,
-  );
-}
-
-/**
- * 19. CRASH BANDICOOT (0x48):
- * Bright orange marsupial with wild mohawk crest, toothy grin,
- * blue denim shorts, and big red sneakers.
- */
 export function drawCrashPolygons(
   ctx: CanvasRenderingContext2D,
   backgroundTheme: BackgroundTheme,
@@ -650,8 +445,11 @@ export function drawCrashPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
+  attackActionStateId?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -659,150 +457,348 @@ export function drawCrashPolygons(
     inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
   const facingRight = effectiveDir >= 0;
   if (taunting) {
-    // Classic Crash victory dance spin / wobbly pelvis
-    const wobble =
-      Math.sin(actionFrameCounter * 0.3) * 0.15 * (facingRight ? 1 : -1);
+    const spinAngle = actionFrameCounter * 0.125 * (facingRight ? 1 : -1);
     ctx.translate(posX, centerY);
-    ctx.rotate(wobble);
+    ctx.rotate(spinAngle);
     ctx.translate(-posX, -centerY);
   }
 
   const isMountain = backgroundTheme === "mountain";
   const isAutumn = backgroundTheme === "autumn";
 
-  const baseOrange = isMountain ? "#ea580c" : isAutumn ? "#c2410c" : "#f97316";
-  const baseChest = isMountain ? "#fed7aa" : isAutumn ? "#ffedd5" : "#fdba74";
-  const basePants = isMountain ? "#2563eb" : isAutumn ? "#1d4ed8" : "#3b82f6";
-  const baseShoes = isMountain ? "#dc2626" : isAutumn ? "#b91c1c" : "#ef4444";
-  const baseHair = isMountain ? "#78350f" : isAutumn ? "#451a03" : "#92400e";
+  // Colors from crash/palette.json & idle.png
+  const baseOrange = isMountain ? "#ea580c" : isAutumn ? "#c2410c" : "#f33208";
+  const baseBelly = isMountain ? "#fbbf24" : isAutumn ? "#f59e0b" : "#ef9c21";
+  const baseMuzzle = isMountain ? "#fed7aa" : isAutumn ? "#fdba74" : "#ffa296";
+  const baseShorts = isMountain ? "#2563eb" : isAutumn ? "#1d4ed8" : "#2163f7";
+  const baseShoes = isMountain ? "#b91c1c" : isAutumn ? "#991b1b" : "#a81810";
+  const baseBrown = isMountain ? "#451a03" : isAutumn ? "#292524" : "#3b1600";
+  const baseWhite = isMountain ? "#f8fafc" : isAutumn ? "#fefce8" : "#f8fafc";
+  const baseOutline = isMountain
+    ? "rgba(15, 23, 42, 0.85)"
+    : isAutumn
+      ? "rgba(41, 37, 36, 0.85)"
+      : "rgba(0, 0, 0, 0.65)";
 
   let orange = resolveColor(baseOrange, isOpponent);
-  const chest = resolveColor(baseChest, isOpponent);
-  let pants = resolveColor(basePants, isOpponent);
+  let belly = resolveColor(baseBelly, isOpponent);
+  let muzzle = resolveColor(baseMuzzle, isOpponent);
+  let shorts = resolveColor(baseShorts, isOpponent);
   let shoes = resolveColor(baseShoes, isOpponent);
-  const hair = resolveColor(baseHair, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
+  let brown = resolveColor(baseBrown, isOpponent);
+  let white = resolveColor(baseWhite, isOpponent);
+  const outline = resolveColor(baseOutline, isOpponent);
+  const outlineWidth = 1.2;
 
   if (taunting) {
-    const shoeHue = (actionFrameCounter * 16) % 360;
-    shoes = resolveColor(`hsl(${shoeHue}, 85%, 50%)`, isOpponent);
+    const hue = (actionFrameCounter * 16) % 360;
+    shorts = resolveColor(`hsl(${hue}, 90%, 52%)`, isOpponent);
+    shoes = resolveColor(`hsl(${(hue + 140) % 360}, 85%, 45%)`, isOpponent);
   } else if (isRoll) {
     orange = resolveColor(baseOrange, isOpponent, 0.45);
-    pants = resolveColor(basePants, isOpponent, 0.45);
+    belly = resolveColor(baseBelly, isOpponent, 0.45);
+    muzzle = resolveColor(baseMuzzle, isOpponent, 0.45);
+    shorts = resolveColor(baseShorts, isOpponent, 0.45);
+    shoes = resolveColor(baseShoes, isOpponent, 0.45);
+    brown = resolveColor(baseBrown, isOpponent, 0.45);
+    white = resolveColor(baseWhite, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Big Chunky Red Sneakers
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX - 0.1 * dir * w, y);
-  ctx.lineTo(posX - 0.5 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = shoes;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.1 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX + 0.55 * dir * w, y);
-  ctx.lineTo(posX + 0.15 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = shoes;
-  ctx.fill();
-
-  // Blue Denim Shorts
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 0.2 * h);
-  ctx.closePath();
-  ctx.fillStyle = pants;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Torso (slender top V-shape)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y - 0.42 * h);
-  ctx.closePath();
-  ctx.fillStyle = orange;
-  ctx.fill();
-
-  // Light tan chest patch
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 0.44 * h);
-  ctx.lineTo(posX - 0.08 * dir * w, y - 0.44 * h);
-  ctx.closePath();
-  ctx.fillStyle = chest;
-  ctx.fill();
-
-  // Wild spiky mohawk crest
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 1.05 * h);
-  ctx.lineTo(posX - 0.05 * dir * w, y - 0.94 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 1.08 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.9 * h);
-  ctx.closePath();
-  ctx.fillStyle = hair;
-  ctx.fill();
-
-  // Head & Big Cheeks
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.22 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.7 * h);
-  ctx.closePath();
-  ctx.fillStyle = orange;
-  ctx.fill();
-
-  // Big Expressive Muzzle & Toothy Grin
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX + 0.48 * dir * w, y - 0.74 * h);
-  ctx.lineTo(posX + 0.4 * dir * w, y - 0.62 * h);
-  ctx.lineTo(posX, y - 0.64 * h);
-  ctx.closePath();
-  ctx.fillStyle = chest;
-  ctx.fill();
-
-  // Big black triangular nose
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.38 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.74 * h);
-  ctx.lineTo(posX + 0.4 * dir * w, y - 0.71 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#0f172a";
-  ctx.fill();
-
-  // Green cartoon eyes
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.15 * dir * w,
-    y - 0.8 * h,
-    Math.max(1.5, 0.04 * h),
-    0,
-    Math.PI * 2,
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    CRASH_TRUE_HEIGHT,
+    0x48,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = "#22c55e";
-  ctx.fill();
+  if (attackActionStateId !== undefined && idleSkeleton) {
+    drawCrashAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      attackActionStateId,
+      {
+        orange,
+        belly,
+        muzzle,
+        shorts,
+        shoes,
+        brown,
+        white,
+        nose: resolveColor("#0a0a0d", isOpponent, isRoll ? 0.45 : 1),
+        iris: resolveColor("#15803d", isOpponent, isRoll ? 0.45 : 1),
+        outline,
+        outlineWidth,
+      },
+    );
+    drawCharacterStateAuras(
+      ctx,
+      posX,
+      y,
+      halfWidth,
+      heightPx,
+      effectiveDir,
+      state,
+    );
+    ctx.restore();
+    return;
+  }
+  const u = rig.unit;
+  const xs = rig.xScale;
 
-  // Player badge
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.42 * h, Math.max(1.5, 0.06 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
+  // Joint indices (crash 0x48, len=29)
+  // 0 pelvis, 1 waist, 6 neck, 7 snout, 8 face_front
+  // 9..10 brow1, 11..12 brow2; 13..14 l_ear, 15..16 r_ear
+  // left (-1): 2 sh, 3 elb, 4 hand, 5 tip; 21 hip, 22 knee, 23 foot, 24 toe
+  // right (+1): 17 sh, 18 elb, 19 hand, 20 tip; 25 hip, 26 knee, 27 foot, 28 toe
+  const waist = jointPt(rig, 1);
+  const neck = jointPt(rig, 6);
+  const snout = jointPt(rig, 7);
+  const faceFront = jointPt(rig, 8);
+  const browBase = jointPt(rig, 9);
+  const browTip = jointPt(rig, 10);
+  const earBase = jointPt(rig, 15);
+  const earTip = jointPt(rig, 16);
 
-  ctx.restore();
+  const drawLeg = (
+    hipI: number,
+    kneeI: number,
+    footI: number,
+    toeI: number,
+  ) => {
+    const hip = jointPt(rig, hipI);
+    const knee = jointPt(rig, kneeI);
+    const foot = jointPt(rig, footI);
+    const toe = jointPt(rig, toeI);
+    // Blue denim shorts leg
+    drawOrientedLimb(
+      ctx,
+      hip,
+      knee,
+      36 * u * xs,
+      38 * u * xs,
+      shorts,
+      outline,
+      outlineWidth,
+      { x: 0, y: 1 },
+      18 * u,
+      26 * u,
+    );
+    // Big chunky red sneaker + crisp white sole
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, foot, -28 * xs, 44),
+        offsetPt(rig, foot, 12 * xs, 34),
+        offsetPt(rig, toe, 2 * xs, 28),
+        offsetPt(rig, toe, 10 * xs, -2),
+        offsetPt(rig, foot, -38 * xs, -22),
+      ],
+      shoes,
+      outline,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, foot, -38 * xs, -8),
+        offsetPt(rig, toe, 8 * xs, 12),
+        offsetPt(rig, toe, 10 * xs, -2),
+        offsetPt(rig, foot, -38 * xs, -22),
+      ],
+      white,
+    );
+  };
+
+  const drawArm = (shI: number, elbI: number, handI: number) => {
+    const sh = jointPt(rig, shI);
+    const elb = jointPt(rig, elbI);
+    const hand = jointPt(rig, handI);
+    // Skinny orange Crash arm bent at elbow
+    drawOrientedLimb(
+      ctx,
+      sh,
+      elb,
+      20 * u * xs,
+      18 * u * xs,
+      orange,
+      outline,
+      outlineWidth,
+      { x: 0, y: 1 },
+      8 * u,
+      8 * u,
+    );
+    drawOrientedLimb(
+      ctx,
+      elb,
+      hand,
+      17 * u * xs,
+      16 * u * xs,
+      orange,
+      outline,
+      outlineWidth,
+      { x: 0, y: 1 },
+      6 * u,
+      4 * u,
+    );
+    // Dark brown fingerless glove with orange hand edge
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, hand, -28 * xs, 4),
+        offsetPt(rig, hand, 30 * xs, -4),
+        offsetPt(rig, hand, 42 * xs, -68),
+        offsetPt(rig, hand, -14 * xs, -72),
+      ],
+      brown,
+      outline,
+      outlineWidth,
+    );
+  };
+
+  const drawBodyAndHead = () => {
+    // Hunched V-shaped orange torso leaning forward
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -76 * xs, 10),
+        offsetPt(rig, neck, 38 * xs, 16),
+        offsetPt(rig, waist, 24 * xs, -18),
+        offsetPt(rig, waist, -38 * xs, -14),
+      ],
+      orange,
+      outline,
+      outlineWidth,
+    );
+    // Warm golden belly patch
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -2 * xs, -42),
+        offsetPt(rig, neck, 34 * xs, -26),
+        offsetPt(rig, waist, 22 * xs, -6),
+        offsetPt(rig, waist, -6 * xs, -22),
+      ],
+      belly,
+    );
+
+    // Big orange head with signature spiky mohawk reaching y≈499
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -54 * xs, -6),
+        offsetPt(rig, neck, -10 * xs, 64),
+        offsetPt(rig, neck, 24 * xs, 104),
+        offsetPt(rig, neck, 60 * xs, 92),
+        offsetPt(rig, neck, 82 * xs, 140),
+        offsetPt(rig, neck, 98 * xs, 94),
+        offsetPt(rig, neck, 128 * xs, 148),
+        offsetPt(rig, neck, 134 * xs, 94),
+        offsetPt(rig, neck, 180 * xs, 118),
+        offsetPt(rig, neck, 136 * xs, 62),
+        offsetPt(rig, neck, 122 * xs, 10),
+        offsetPt(rig, neck, 44 * xs, -14),
+      ],
+      orange,
+      outline,
+      outlineWidth,
+    );
+
+    // Long pinkish-peach snout reaching face_front
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, 44 * xs, -24),
+        offsetPt(rig, snout, -32 * xs, 34),
+        offsetPt(rig, faceFront, -44 * xs, 0),
+        offsetPt(rig, faceFront, -58 * xs, -14),
+        offsetPt(rig, snout, -18 * xs, -36),
+        offsetPt(rig, neck, 66 * xs, -58),
+      ],
+      muzzle,
+      outline,
+      outlineWidth,
+    );
+    // Bold black pointed nose
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, faceFront, -62 * xs, 0),
+        offsetPt(rig, faceFront, -26 * xs, 12),
+        offsetPt(rig, faceFront, 2 * xs, -2),
+        offsetPt(rig, faceFront, -36 * xs, -18),
+      ],
+      resolveColor("#0a0a0d", isOpponent),
+    );
+
+    // Expressive cartoon eye + green iris
+    if (rig.absDir > 0.15) {
+      drawEllipse(
+        ctx,
+        browBase.x - rig.dir * 34 * u * xs,
+        browBase.y + 42 * u,
+        16 * u * xs,
+        28 * u,
+        white,
+        outline,
+        0.9,
+      );
+      drawEllipse(
+        ctx,
+        browBase.x - rig.dir * 29 * u * xs,
+        browBase.y + 44 * u,
+        7 * u * xs,
+        12 * u,
+        resolveColor("#15803d", isOpponent),
+      );
+    }
+
+    // Thick dark brown bushy eyebrow anchored to brow joints
+    drawOrientedLimb(
+      ctx,
+      browBase,
+      browTip,
+      14 * u * xs,
+      12 * u * xs,
+      brown,
+      outline,
+      0.9,
+    );
+
+    // Small pointed dark-lined ear anchored to ear joints
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, earBase, -22 * xs, -8),
+        offsetPt(rig, earTip, 2 * xs, 4),
+        offsetPt(rig, earBase, 14 * xs, -2),
+        offsetPt(rig, earBase, -6 * xs, -20),
+      ],
+      brown,
+      outline,
+      outlineWidth,
+    );
+  };
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => {
+      drawLeg(21, 22, 23, 24);
+      drawArm(2, 3, 4);
+    },
+    drawBodyAndHead,
+    () => {
+      drawLeg(25, 26, 27, 28);
+      drawArm(17, 18, 19);
+    },
+  );
+
   drawCharacterStateAuras(
     ctx,
     posX,
@@ -812,4 +808,5 @@ export function drawCrashPolygons(
     effectiveDir,
     state,
   );
+  ctx.restore();
 }

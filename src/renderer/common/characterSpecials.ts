@@ -76,6 +76,13 @@ export function isNessCharacter(characterId: number): boolean {
   );
 }
 
+export function isLucasCharacter(characterId: number): boolean {
+  return (
+    characterId === CharacterId.Lucas ||
+    characterId === CharacterId.PolygonLucas
+  );
+}
+
 export function isBowserCharacter(characterId: number): boolean {
   return (
     characterId === CharacterId.Bowser ||

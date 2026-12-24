@@ -1,885 +1,359 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "./common.js";
 import { drawCharacterStateAuras, resolveColor } from "./common.js";
+import {
+  addPt,
+  basisPt,
+  boneBasis,
+  dotPt,
+  drawEllipse,
+  drawOrderedSides,
+  drawOrientedEllipse,
+  drawOrientedLimb,
+  drawPoly,
+  jointPt,
+  lenPt,
+  makeFacingBasis,
+  makeJointRig,
+  midPt,
+  mulPt,
+  normPt,
+  offsetPt,
+  perpPt,
+  subPt,
+  worldPt,
+  type JointPoint,
+} from "../original/jointDraw.js";
 
-/**
- * 23. MARINA LITEYEARS (0x3f):
- * Mischief Makers robotic heroine with silver/purple suit, red belt,
- * yellow antenna ears, visor, and dual-nozzle rocket thrusters.
- */
-export function drawMarinaPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const shake =
-      Math.sin(actionFrameCounter * 0.6) * 0.12 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(shake);
-    ctx.translate(-posX, -centerY);
-  }
+const DR_LUIGI_TRUE_HEIGHT = 510;
+const DR_LUIGI_HEAD_LEN = 219;
 
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseArmor = isMountain ? "#cbd5e1" : isAutumn ? "#94a3b8" : "#e2e8f0";
-  const basePurple = isMountain ? "#6b21a8" : isAutumn ? "#581c87" : "#7e22ce";
-  const baseRed = isMountain ? "#dc2626" : isAutumn ? "#b91c1c" : "#ef4444";
-  const baseYellow = isMountain ? "#f59e0b" : isAutumn ? "#d97706" : "#facc15";
-
-  let armor = resolveColor(baseArmor, isOpponent);
-  let purple = resolveColor(basePurple, isOpponent);
-  const red = resolveColor(baseRed, isOpponent);
-  let yellow = resolveColor(baseYellow, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
-
-  if (taunting) {
-    const flameHue = (actionFrameCounter * 16) % 360;
-    yellow = resolveColor(`hsl(${flameHue}, 95%, 55%)`, isOpponent);
-  } else if (isRoll) {
-    armor = resolveColor(baseArmor, isOpponent, 0.45);
-    purple = resolveColor(basePurple, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Rocket Thruster Pack on back
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX - 0.45 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX - 0.42 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX - 0.12 * dir * w, y - 0.48 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#475569";
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Booster flame exhaust
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.45 * dir * w, y - 0.52 * h);
-  ctx.lineTo(posX - 0.65 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX - 0.42 * dir * w, y - 0.44 * h);
-  ctx.closePath();
-  ctx.fillStyle = yellow;
-  ctx.fill();
-
-  // Silver boots & legs
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.28 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y);
-  ctx.lineTo(posX - 0.38 * dir * w, y);
-  ctx.lineTo(posX - 0.38 * dir * w, y - 0.28 * h);
-  ctx.closePath();
-  ctx.fillStyle = armor;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.08 * dir * w, y - 0.28 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y);
-  ctx.lineTo(posX + 0.45 * dir * w, y);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.28 * h);
-  ctx.closePath();
-  ctx.fillStyle = armor;
-  ctx.fill();
-
-  // Purple robotic torso & suit
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.32 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.32 * h);
-  ctx.closePath();
-  ctx.fillStyle = purple;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Red belt & buckle
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.26 * dir * w, y - 0.36 * h);
-  ctx.lineTo(posX + 0.24 * dir * w, y - 0.36 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.3 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.3 * h);
-  ctx.closePath();
-  ctx.fillStyle = red;
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.33 * h, Math.max(1.5, 0.04 * w), 0, Math.PI * 2);
-  ctx.fillStyle = yellow;
-  ctx.fill();
-
-  // Silver chest plate
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.18 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX - 0.1 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = armor;
-  ctx.fill();
-
-  // Head & Robot Helmet
-  ctx.beginPath();
-  ctx.arc(posX + 0.05 * dir * w, y - 0.76 * h, 0.22 * w, 0, Math.PI * 2);
-  ctx.fillStyle = armor;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Yellow Antennae / Ear Pods
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX - 0.28 * dir * w, y - 0.98 * h);
-  ctx.lineTo(posX - 0.12 * dir * w, y - 0.92 * h);
-  ctx.closePath();
-  ctx.fillStyle = yellow;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.2 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.98 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.92 * h);
-  ctx.closePath();
-  ctx.fillStyle = yellow;
-  ctx.fill();
-
-  // Green Visor / Anime Optics
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.02 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.02 * dir * w, y - 0.73 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#10b981";
-  ctx.fill();
-
-  // Player emblem badge
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.52 * h, Math.max(1.5, 0.06 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
-
-  ctx.restore();
-  drawCharacterStateAuras(
-    ctx,
-    posX,
-    y,
-    halfWidth,
-    heightPx,
-    effectiveDir,
-    state,
-  );
+interface DoctorPalette {
+  coat: string;
+  brown: string;
+  skin: string;
+  tie: string;
+  silver: string;
+  dark: string;
+  outline: string;
+  outlineWidth: number;
 }
 
-/**
- * 24. GOEMON (0x41):
- * Mystical Ninja hero with huge blue spiky hair, white headband,
- * blue haori vest, red kimono, straw sandals, and giant smoking pipe.
- */
-export function drawGoemonPolygons(
+function drawDoctorLuigiAttackPose(
   ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
+  ox: number,
+  oy: number,
+  skeleton: CharacterSkeleton,
+  u: number,
+  dir: number,
+  pal: DoctorPalette,
 ): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const pipeSpin = actionFrameCounter * 0.2 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(pipeSpin);
-    ctx.translate(-posX, -centerY);
-  }
+  const facingRight = dir >= 0;
+  const j = (i: number): JointPoint => {
+    const jt = skeleton[i]!;
+    return worldPt(ox, oy, dir, u, jt.x, jt.y);
+  };
 
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
+  // 0 pelvis | 1 neck | 2 head_top | 3 face_front
+  // 4..7 L arm | 8..11 R arm | 12..15 L leg | 16..19 R leg
+  const pelvis = j(0);
+  const neck = j(1);
+  const headTop = j(2);
+  const faceFront = j(3);
+  const lSh = j(4);
+  const lElb = j(5);
+  const lHand = j(6);
+  const lTip = j(7);
+  const rSh = j(8);
+  const rElb = j(9);
+  const rHand = j(10);
+  const rTip = j(11);
+  const lHip = j(12);
+  const lKnee = j(13);
+  const lFoot = j(14);
+  const lToe = j(15);
+  const rHip = j(16);
+  const rKnee = j(17);
+  const rFoot = j(18);
+  const rToe = j(19);
 
-  const baseHair = isMountain ? "#0284c7" : isAutumn ? "#0369a1" : "#0284c7";
-  const baseVest = isMountain ? "#1e3a8a" : isAutumn ? "#1e293b" : "#2563eb";
-  const baseKimono = isMountain ? "#dc2626" : isAutumn ? "#b91c1c" : "#ef4444";
-  const basePipe = isMountain ? "#b45309" : isAutumn ? "#78350f" : "#d97706";
-  const skin = resolveColor("#fed7aa", isOpponent);
+  const worldUp: JointPoint = { x: 0, y: -1 };
+  const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
 
-  let hair = resolveColor(baseHair, isOpponent);
-  let vest = resolveColor(baseVest, isOpponent);
-  const kimono = resolveColor(baseKimono, isOpponent);
-  let pipe = resolveColor(basePipe, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
-
-  if (taunting) {
-    const coinHue = (actionFrameCounter * 16) % 360;
-    pipe = resolveColor(`hsl(${coinHue}, 90%, 55%)`, isOpponent);
-  } else if (isRoll) {
-    hair = resolveColor(baseHair, isOpponent, 0.45);
-    vest = resolveColor(baseVest, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Giant smoking pipe (kiseru) slung over back / shoulder
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.45 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX - 0.75 * dir * w, y - 0.92 * h);
-  ctx.strokeStyle = pipe;
-  ctx.lineWidth = Math.max(3, 0.08 * w);
-  ctx.stroke();
-  // Pipe bowl & golden tip
-  ctx.beginPath();
-  ctx.arc(
-    posX - 0.78 * dir * w,
-    y - 0.95 * h,
-    Math.max(2, 0.07 * w),
-    0,
-    Math.PI * 2,
+  const headBasis = makeFacingBasis(
+    neck,
+    headTop,
+    faceFront,
+    worldUp,
+    worldFwd,
   );
-  ctx.fillStyle = "#facc15";
-  ctx.fill();
-
-  // White hakama pants & sandals
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.28 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y);
-  ctx.lineTo(posX - 0.42 * dir * w, y);
-  ctx.lineTo(posX - 0.4 * dir * w, y - 0.28 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#f8fafc";
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.08 * dir * w, y - 0.28 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y);
-  ctx.lineTo(posX + 0.48 * dir * w, y);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.28 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#f8fafc";
-  ctx.fill();
-
-  // Blue Haori Vest & Red Kimono
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.28 * h);
-  ctx.lineTo(posX - 0.28 * dir * w, y - 0.28 * h);
-  ctx.closePath();
-  ctx.fillStyle = vest;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Red inner kimono V-neck
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.12 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.12 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX, y - 0.48 * h);
-  ctx.closePath();
-  ctx.fillStyle = kimono;
-  ctx.fill();
-
-  // Head & Face
-  ctx.beginPath();
-  ctx.arc(posX + 0.05 * dir * w, y - 0.72 * h, 0.24 * w, 0, Math.PI * 2);
-  ctx.fillStyle = skin;
-  ctx.fill();
-
-  // White Headband (Hachimaki)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.77 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.77 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX - 0.18 * dir * w, y - 0.72 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#f8fafc";
-  ctx.fill();
-
-  // Giant shock of bright blue spiky hair!
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.25 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX - 0.5 * dir * w, y - 0.95 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 1.05 * h);
-  ctx.lineTo(posX - 0.05 * dir * w, y - 1.15 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 1.08 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.95 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.78 * h);
-  ctx.closePath();
-  ctx.fillStyle = hair;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Expressive eyes
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.15 * dir * w,
-    y - 0.7 * h,
-    Math.max(1.5, 0.035 * h),
-    0,
-    Math.PI * 2,
+  const headUp = headBasis.up;
+  const headFwd = headBasis.fwd;
+  const hs = Math.max(
+    0.85,
+    lenPt(subPt(headTop, neck)) / (u * DR_LUIGI_HEAD_LEN),
   );
-  ctx.fillStyle = "#0f172a";
-  ctx.fill();
 
-  // Player emblem badge
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.42 * h, Math.max(1.5, 0.06 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
+  const torsoUp = normPt(subPt(neck, pelvis), worldUp);
+  const torsoRight = perpPt(torsoUp);
+  const torsoFwdSign = dotPt(headFwd, torsoRight) >= -0.05 ? 1 : -1;
+  const torsoFwd = mulPt(torsoRight, torsoFwdSign);
 
-  ctx.restore();
-  drawCharacterStateAuras(
-    ctx,
-    posX,
-    y,
-    halfWidth,
-    heightPx,
-    effectiveDir,
-    state,
-  );
+  const drawLeg = (
+    hip: JointPoint,
+    knee: JointPoint,
+    foot: JointPoint,
+    toe: JointPoint,
+  ) => {
+    const thigh = boneBasis(hip, knee, mulPt(torsoUp, -1));
+    drawOrientedLimb(
+      ctx,
+      hip,
+      knee,
+      26 * u,
+      23 * u,
+      pal.coat,
+      pal.outline,
+      pal.outlineWidth,
+      thigh.dir,
+    );
+    drawEllipse(ctx, knee.x, knee.y, 22 * u, 22 * u, pal.coat);
+    drawOrientedLimb(
+      ctx,
+      knee,
+      foot,
+      23 * u,
+      21 * u,
+      pal.coat,
+      pal.outline,
+      pal.outlineWidth,
+      thigh.dir,
+    );
+    // Scale shoe up generously for oversized kicks (dsmash, dtilt, ledge!)
+    const footVec = subPt(toe, foot);
+    const footLen = lenPt(footVec);
+    const shoeDir = footLen > 10 * u ? normPt(footVec, torsoFwd) : torsoFwd;
+    const shoeRx = Math.max(46 * u, Math.min(125 * u, 26 * u + footLen * 0.5));
+    const shoeRy = Math.max(22 * u, Math.min(60 * u, 16 * u + footLen * 0.22));
+    const shoeCenter =
+      footLen > 10 * u ? addPt(foot, mulPt(shoeDir, footLen * 0.48)) : foot;
+    drawOrientedEllipse(
+      ctx,
+      shoeCenter,
+      shoeRx,
+      shoeRy,
+      shoeDir,
+      pal.brown,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawArm = (
+    sh: JointPoint,
+    elb: JointPoint,
+    hand: JointPoint,
+    tip: JointPoint,
+  ) => {
+    drawOrientedLimb(
+      ctx,
+      sh,
+      elb,
+      20 * u,
+      18 * u,
+      pal.coat,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawEllipse(ctx, elb.x, elb.y, 17 * u, 17 * u, pal.coat);
+    drawOrientedLimb(
+      ctx,
+      elb,
+      hand,
+      18 * u,
+      16 * u,
+      pal.coat,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Scale fist up generously for oversized punches (jab1/2, fsmash, fair, utilt!)
+    const tipVec = subPt(tip, hand);
+    const tipLen = lenPt(tipVec);
+    const gloveDir =
+      tipLen > 8 * u
+        ? normPt(tipVec, boneBasis(elb, hand, torsoFwd).dir)
+        : torsoFwd;
+    const gloveRx = Math.max(29 * u, Math.min(138 * u, 16 * u + tipLen * 0.48));
+    const gloveRy = Math.max(27 * u, Math.min(96 * u, 16 * u + tipLen * 0.34));
+    const gloveCenter =
+      tipLen > 8 * u ? addPt(hand, mulPt(gloveDir, tipLen * 0.45)) : hand;
+    drawOrientedEllipse(
+      ctx,
+      gloveCenter,
+      gloveRx,
+      gloveRy,
+      gloveDir,
+      pal.coat,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawTorso = () => {
+    const hipMid = midPt(lHip, rHip);
+    const bot = addPt(
+      pelvis,
+      mulPt(
+        torsoUp,
+        Math.min(-34 * u, dotPt(subPt(hipMid, pelvis), torsoUp) * 0.8 - 24 * u),
+      ),
+    );
+    const top = addPt(neck, mulPt(torsoUp, -4 * u));
+
+    // Taller, slimmer white lab coat flaring below hips
+    drawPoly(
+      ctx,
+      [
+        basisPt(top, torsoFwd, torsoUp, -46 * u, 0),
+        basisPt(top, torsoFwd, torsoUp, 48 * u, 0),
+        basisPt(bot, torsoFwd, torsoUp, 78 * u, 0),
+        basisPt(bot, torsoFwd, torsoUp, -82 * u, 0),
+      ],
+      pal.coat,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Bold bright green tie
+    drawPoly(
+      ctx,
+      [
+        basisPt(top, torsoFwd, torsoUp, 22 * u, 0),
+        basisPt(top, torsoFwd, torsoUp, 44 * u, -2 * u),
+        basisPt(pelvis, torsoFwd, torsoUp, 62 * u, 34 * u),
+        basisPt(pelvis, torsoFwd, torsoUp, 44 * u, 38 * u),
+      ],
+      pal.tie,
+    );
+    // Silver stethoscope disc
+    const stethC = basisPt(pelvis, torsoFwd, torsoUp, 62 * u, -8 * u);
+    drawEllipse(
+      ctx,
+      stethC.x,
+      stethC.y,
+      13 * u,
+      13 * u,
+      pal.silver,
+      pal.dark,
+      1.2,
+    );
+  };
+
+  const drawHead = () => {
+    const headCenter = basisPt(neck, headFwd, headUp, 12 * u * hs, 84 * u * hs);
+    drawOrientedEllipse(
+      ctx,
+      headCenter,
+      72 * u * hs,
+      90 * u * hs,
+      headFwd,
+      pal.skin,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Big round nose
+    const noseC = basisPt(neck, headFwd, headUp, 96 * u * hs, 64 * u * hs);
+    drawOrientedEllipse(
+      ctx,
+      noseC,
+      31 * u * hs,
+      23 * u * hs,
+      headFwd,
+      pal.skin,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Curved Luigi mustache
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, headFwd, headUp, 26 * u * hs, 48 * u * hs),
+        basisPt(neck, headFwd, headUp, 88 * u * hs, 52 * u * hs),
+        basisPt(neck, headFwd, headUp, 84 * u * hs, 20 * u * hs),
+        basisPt(neck, headFwd, headUp, 38 * u * hs, 22 * u * hs),
+      ],
+      pal.dark,
+    );
+    // Oval eye
+    const eyeC = basisPt(neck, headFwd, headUp, 52 * u * hs, 102 * u * hs);
+    drawOrientedEllipse(ctx, eyeC, 9 * u * hs, 17 * u * hs, headFwd, pal.dark);
+    // Taller peaked brown hair hugging head up to headTop matching approved Idle peak
+    const capTop = Math.max(
+      214 * u * hs,
+      Math.min(238 * u * hs, dotPt(subPt(headTop, neck), headUp)),
+    );
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, headFwd, headUp, -76 * u * hs, 130 * u * hs),
+        basisPt(neck, headFwd, headUp, -92 * u * hs, 30 * u * hs),
+        basisPt(neck, headFwd, headUp, -42 * u * hs, 32 * u * hs),
+        basisPt(neck, headFwd, headUp, -20 * u * hs, 82 * u * hs),
+        basisPt(neck, headFwd, headUp, 66 * u * hs, 140 * u * hs),
+        basisPt(neck, headFwd, headUp, 48 * u * hs, capTop - 8 * u * hs),
+        basisPt(neck, headFwd, headUp, -24 * u * hs, capTop - 30 * u * hs),
+      ],
+      pal.brown,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Silver head mirror band flush along hairline & reflector disc
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, headFwd, headUp, -82 * u * hs, 82 * u * hs),
+        basisPt(neck, headFwd, headUp, 70 * u * hs, 144 * u * hs),
+        basisPt(neck, headFwd, headUp, 72 * u * hs, 128 * u * hs),
+        basisPt(neck, headFwd, headUp, -78 * u * hs, 66 * u * hs),
+      ],
+      pal.silver,
+      pal.dark,
+      1,
+    );
+    const mirrorC = basisPt(neck, headFwd, headUp, 74 * u * hs, 156 * u * hs);
+    drawOrientedEllipse(
+      ctx,
+      mirrorC,
+      9 * u * hs,
+      28 * u * hs,
+      headFwd,
+      pal.silver,
+      pal.dark,
+      1.2,
+    );
+  };
+
+  const leftIsNear = !facingRight;
+  const farLeg = leftIsNear
+    ? { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe }
+    : { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe };
+  const nearLeg = leftIsNear
+    ? { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe }
+    : { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe };
+  const farArm = leftIsNear
+    ? { sh: rSh, elb: rElb, hand: rHand, tip: rTip }
+    : { sh: lSh, elb: lElb, hand: lHand, tip: lTip };
+  const nearArm = leftIsNear
+    ? { sh: lSh, elb: lElb, hand: lHand, tip: lTip }
+    : { sh: rSh, elb: rElb, hand: rHand, tip: rTip };
+
+  drawLeg(farLeg.hip, farLeg.knee, farLeg.foot, farLeg.toe);
+  drawArm(farArm.sh, farArm.elb, farArm.hand, farArm.tip);
+  drawTorso();
+  drawHead();
+  drawLeg(nearLeg.hip, nearLeg.knee, nearLeg.foot, nearLeg.toe);
+  drawArm(nearArm.sh, nearArm.elb, nearArm.hand, nearArm.tip);
 }
 
-/**
- * 25. PEPPY HARE (0x42):
- * Veteran Star Fox hare with long upright ears, flight suit,
- * pilot vest, communicator headset, and wise moustache.
- */
-export function drawPeppyPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const earTwitch =
-      Math.sin(actionFrameCounter * 0.4) * 0.15 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(earTwitch);
-    ctx.translate(-posX, -centerY);
-  }
-
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseFur = isMountain ? "#d4d4d8" : isAutumn ? "#a1a1aa" : "#e2e8f0";
-  const baseVest = isMountain ? "#dc2626" : isAutumn ? "#b91c1c" : "#f1f5f9";
-  const basePants = isMountain ? "#4d7c0f" : isAutumn ? "#3f6212" : "#65a30d";
-  const baseBoots = isMountain ? "#94a3b8" : isAutumn ? "#64748b" : "#cbd5e1";
-  const basePink = isMountain ? "#f472b6" : isAutumn ? "#db2777" : "#f472b6";
-
-  let fur = resolveColor(baseFur, isOpponent);
-  let vest = resolveColor(baseVest, isOpponent);
-  const pants = resolveColor(basePants, isOpponent);
-  const boots = resolveColor(baseBoots, isOpponent);
-  let pink = resolveColor(basePink, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
-
-  if (taunting) {
-    const comHue = (actionFrameCounter * 14) % 360;
-    pink = resolveColor(`hsl(${comHue}, 85%, 60%)`, isOpponent);
-  } else if (isRoll) {
-    fur = resolveColor(baseFur, isOpponent, 0.45);
-    vest = resolveColor(baseVest, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Pilot boots
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX - 0.12 * dir * w, y);
-  ctx.lineTo(posX - 0.4 * dir * w, y);
-  ctx.lineTo(posX - 0.38 * dir * w, y - 0.25 * h);
-  ctx.closePath();
-  ctx.fillStyle = boots;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.08 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y);
-  ctx.lineTo(posX + 0.48 * dir * w, y);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.25 * h);
-  ctx.closePath();
-  ctx.fillStyle = boots;
-  ctx.fill();
-
-  // Green flight suit trousers
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX - 0.28 * dir * w, y - 0.22 * h);
-  ctx.closePath();
-  ctx.fillStyle = pants;
-  ctx.fill();
-
-  // White flight vest with red trim
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = vest;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Red shoulder pads
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX - 0.15 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.6 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#ef4444";
-  ctx.fill();
-
-  // Peppy Head & Muzzle
-  ctx.beginPath();
-  ctx.arc(posX + 0.05 * dir * w, y - 0.76 * h, 0.22 * w, 0, Math.PI * 2);
-  ctx.fillStyle = fur;
-  ctx.fill();
-
-  // Long upright rabbit ears
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.12 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 1.15 * h);
-  ctx.lineTo(posX - 0.02 * dir * w, y - 1.15 * h);
-  ctx.lineTo(posX, y - 0.82 * h);
-  ctx.closePath();
-  ctx.fillStyle = fur;
-  ctx.fill();
-  // Pink inner ear
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.1 * dir * w, y - 0.86 * h);
-  ctx.lineTo(posX - 0.2 * dir * w, y - 1.1 * h);
-  ctx.lineTo(posX - 0.05 * dir * w, y - 1.1 * h);
-  ctx.closePath();
-  ctx.fillStyle = pink;
-  ctx.fill();
-
-  // Front ear
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.08 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 1.18 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 1.12 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.82 * h);
-  ctx.closePath();
-  ctx.fillStyle = fur;
-  ctx.fill();
-  // Pink inner ear front
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.12 * dir * w, y - 0.86 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 1.12 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 1.08 * h);
-  ctx.closePath();
-  ctx.fillStyle = pink;
-  ctx.fill();
-
-  // Headset band & communicator earpiece
-  ctx.beginPath();
-  ctx.arc(
-    posX - 0.05 * dir * w,
-    y - 0.78 * h,
-    Math.max(2, 0.06 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#facc15";
-  ctx.fill();
-  // Microphone arm
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.7 * h);
-  ctx.strokeStyle = "#475569";
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-
-  // Veteran Moustache & Muzzle
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.05 * dir * w, y - 0.74 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 0.65 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#cbd5e1";
-  ctx.fill();
-
-  // Player emblem badge
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.55 * h, Math.max(1.5, 0.06 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
-
-  ctx.restore();
-  drawCharacterStateAuras(
-    ctx,
-    posX,
-    y,
-    halfWidth,
-    heightPx,
-    effectiveDir,
-    state,
-  );
-}
-
-/**
- * 26. SLIPPY TOAD (0x43):
- * Star Fox amphibian mechanic with bulbous frog eyes, blue cap,
- * red vest over beige suit, and wrench holster.
- */
-export function drawSlippyPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  if (taunting) {
-    const frogHop =
-      Math.abs(Math.sin(actionFrameCounter * 0.35)) * 0.08 * heightPx;
-    ctx.translate(0, -frogHop);
-  }
-
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseSkin = isMountain ? "#15803d" : isAutumn ? "#166534" : "#22c55e";
-  const baseCap = isMountain ? "#1e40af" : isAutumn ? "#1e3a8a" : "#2563eb";
-  const baseVest = isMountain ? "#dc2626" : isAutumn ? "#b91c1c" : "#ef4444";
-  const baseSuit = isMountain ? "#d4d4d8" : isAutumn ? "#a1a1aa" : "#e2e8f0";
-
-  let skin = resolveColor(baseSkin, isOpponent);
-  let cap = resolveColor(baseCap, isOpponent);
-  let vest = resolveColor(baseVest, isOpponent);
-  const suit = resolveColor(baseSuit, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
-
-  if (taunting) {
-    const eyeHue = (actionFrameCounter * 16) % 360;
-    cap = resolveColor(`hsl(${eyeHue}, 85%, 50%)`, isOpponent);
-  } else if (isRoll) {
-    skin = resolveColor(baseSkin, isOpponent, 0.45);
-    vest = resolveColor(baseVest, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Frog webbed feet
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.32 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.12 * dir * w, y);
-  ctx.lineTo(posX - 0.45 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = skin;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.08 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX + 0.48 * dir * w, y);
-  ctx.lineTo(posX + 0.15 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = skin;
-  ctx.fill();
-
-  // Chubby body & suit
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.45 * h, 0.42 * w, 0, Math.PI * 2);
-  ctx.fillStyle = suit;
-  ctx.fill();
-
-  // Red flight vest
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.35 * h);
-  ctx.lineTo(posX - 0.28 * dir * w, y - 0.35 * h);
-  ctx.closePath();
-  ctx.fillStyle = vest;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Frog Head & Wide Mouth
-  ctx.beginPath();
-  ctx.arc(posX + 0.05 * dir * w, y - 0.7 * h, 0.3 * w, 0, Math.PI * 2);
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Wide smiling frog mouth line
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.1 * dir * w, y - 0.62 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.64 * h);
-  ctx.strokeStyle = "#14532d";
-  ctx.lineWidth = 2.0;
-  ctx.stroke();
-
-  // Blue mechanic flight cap
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.25 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.76 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y - 0.76 * h);
-  ctx.closePath();
-  ctx.fillStyle = cap;
-  ctx.fill();
-
-  // Big bulbous frog eyes popping above head
-  ctx.beginPath();
-  ctx.arc(posX - 0.08 * dir * w, y - 0.88 * h, 0.1 * w, 0, Math.PI * 2);
-  ctx.arc(posX + 0.18 * dir * w, y - 0.88 * h, 0.1 * w, 0, Math.PI * 2);
-  ctx.fillStyle = "#facc15";
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Horizontal frog pupils
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.14 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX - 0.02 * dir * w, y - 0.88 * h);
-  ctx.moveTo(posX + 0.12 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX + 0.24 * dir * w, y - 0.88 * h);
-  ctx.strokeStyle = "#0f172a";
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
-
-  // Player emblem badge
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.45 * h, Math.max(1.5, 0.06 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
-
-  ctx.restore();
-  drawCharacterStateAuras(
-    ctx,
-    posX,
-    y,
-    halfWidth,
-    heightPx,
-    effectiveDir,
-    state,
-  );
-}
-
-/**
- * 27. METAL LUIGI (0x45):
- * Full reflective polished chrome/steel polygon finish with Luigi's
- * tall slender proportions and specular steel facets.
- */
-export function drawMetalLuigiPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.0 : -1.0) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const shineSpin = actionFrameCounter * 0.15 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(shineSpin);
-    ctx.translate(-posX, -centerY);
-  }
-
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  // Polished chrome faceted tones
-  const chromeLight = isMountain ? "#f1f5f9" : isAutumn ? "#fef3c7" : "#f8fafc";
-  const chromeMid = isMountain ? "#cbd5e1" : isAutumn ? "#d4d4d8" : "#cbd5e1";
-  const chromeDark = isMountain ? "#64748b" : isAutumn ? "#52525b" : "#475569";
-  const chromeDeep = isMountain ? "#334155" : isAutumn ? "#27272a" : "#1e293b";
-
-  let light = resolveColor(chromeLight, isOpponent);
-  let mid = resolveColor(chromeMid, isOpponent);
-  const dark = resolveColor(chromeDark, isOpponent);
-  const deep = resolveColor(chromeDeep, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.85)", isOpponent);
-
-  if (taunting) {
-    const sparkle = (actionFrameCounter * 20) % 360;
-    light = resolveColor(`hsl(${sparkle}, 80%, 80%)`, isOpponent);
-  } else if (isRoll) {
-    mid = resolveColor(chromeMid, isOpponent, 0.45);
-    light = resolveColor(chromeLight, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Metal Boots
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX - 0.12 * dir * w, y);
-  ctx.lineTo(posX - 0.38 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = dark;
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.08 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX + 0.42 * dir * w, y);
-  ctx.lineTo(posX + 0.15 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = mid;
-  ctx.fill();
-
-  // Metal Overalls (taller, leaner Luigi frame)
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.25 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.22 * h);
-  ctx.lineTo(posX - 0.22 * dir * w, y - 0.22 * h);
-  ctx.closePath();
-  ctx.fillStyle = deep;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Specular reflection band across torso
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.22 * dir * w, y - 0.58 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX - 0.05 * dir * w, y - 0.42 * h);
-  ctx.closePath();
-  ctx.fillStyle = light;
-  ctx.fill();
-
-  // Metal Luigi Head & Cap
-  ctx.beginPath();
-  ctx.arc(posX + 0.04 * dir * w, y - 0.76 * h, 0.22 * w, 0, Math.PI * 2);
-  ctx.fillStyle = mid;
-  ctx.fill();
-
-  // Luigi's tall cap
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 1.02 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.78 * h);
-  ctx.closePath();
-  ctx.fillStyle = dark;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Cap peak visor
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.08 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.42 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.76 * h);
-  ctx.closePath();
-  ctx.fillStyle = light;
-  ctx.fill();
-
-  // Metallic 'L' emblem on cap
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.12 * dir * w,
-    y - 0.88 * h,
-    Math.max(1.5, 0.06 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = light;
-  ctx.fill();
-
-  // Metal Moustache
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.02 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.66 * h);
-  ctx.closePath();
-  ctx.fillStyle = deep;
-  ctx.fill();
-
-  // Player emblem badge
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.48 * h, Math.max(1.5, 0.06 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
-
-  ctx.restore();
-  drawCharacterStateAuras(
-    ctx,
-    posX,
-    y,
-    halfWidth,
-    heightPx,
-    effectiveDir,
-    state,
-  );
-}
-
-/**
- * 28. DR. LUIGI (0x4b):
- * Luigi in a white lab doctor's coat, green tie, head mirror reflector,
- * and holding an iconic "L"-shaped megavitamin capsule.
- */
 export function drawDrLuigiPolygons(
   ctx: CanvasRenderingContext2D,
   backgroundTheme: BackgroundTheme,
@@ -890,183 +364,318 @@ export function drawDrLuigiPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
+  attackActionStateId?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
   const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.0 : -1.0) : x;
+    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
   const facingRight = effectiveDir >= 0;
   if (taunting) {
-    const pillToss =
-      Math.sin(actionFrameCounter * 0.4) * 0.15 * (facingRight ? 1 : -1);
+    const spinAngle = actionFrameCounter * 0.125 * (facingRight ? 1 : -1);
     ctx.translate(posX, centerY);
-    ctx.rotate(pillToss);
+    ctx.rotate(spinAngle);
     ctx.translate(-posX, -centerY);
   }
 
   const isMountain = backgroundTheme === "mountain";
   const isAutumn = backgroundTheme === "autumn";
 
-  const baseCoat = isMountain ? "#f1f5f9" : isAutumn ? "#fef3c7" : "#ffffff";
-  const baseGreen = isMountain ? "#15803d" : isAutumn ? "#166534" : "#16a34a";
-  const baseMirror = isMountain ? "#94a3b8" : isAutumn ? "#cbd5e1" : "#e2e8f0";
-  const basePillCyan = isMountain
-    ? "#06b6d4"
+  const baseCoat = isMountain ? "#f8fafc" : isAutumn ? "#fffbeb" : "#f0f0f8";
+  const baseBrown = isMountain ? "#7c2d12" : isAutumn ? "#78350f" : "#7d2900";
+  const baseSkin = isMountain ? "#fde68a" : isAutumn ? "#fed7aa" : "#ffe199";
+  const baseTie = isMountain ? "#22c55e" : isAutumn ? "#16a34a" : "#10c600";
+  const baseSilver = isMountain ? "#cbd5e1" : isAutumn ? "#d6d3d1" : "#d9d9da";
+  const baseDark = isMountain ? "#0f172a" : isAutumn ? "#1c1917" : "#18181b";
+  const baseOutline = isMountain
+    ? "rgba(15, 23, 42, 0.85)"
     : isAutumn
-      ? "#0891b2"
-      : "#06b6d4";
-  const basePillYellow = isMountain
-    ? "#eab308"
-    : isAutumn
-      ? "#ca8a04"
-      : "#facc15";
-  const skin = resolveColor("#fed7aa", isOpponent);
+      ? "rgba(41, 37, 36, 0.85)"
+      : "rgba(0, 0, 0, 0.65)";
 
   let coat = resolveColor(baseCoat, isOpponent);
-  let green = resolveColor(baseGreen, isOpponent);
-  const mirror = resolveColor(baseMirror, isOpponent);
-  let pillCyan = resolveColor(basePillCyan, isOpponent);
-  const pillYellow = resolveColor(basePillYellow, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.8)", isOpponent);
+  let brown = resolveColor(baseBrown, isOpponent);
+  let skin = resolveColor(baseSkin, isOpponent);
+  let tie = resolveColor(baseTie, isOpponent);
+  let silver = resolveColor(baseSilver, isOpponent);
+  let dark = resolveColor(baseDark, isOpponent);
+  const outline = resolveColor(baseOutline, isOpponent);
+  const outlineWidth = 1.2;
 
   if (taunting) {
-    const pVal = (actionFrameCounter * 15) % 360;
-    pillCyan = resolveColor(`hsl(${pVal}, 90%, 55%)`, isOpponent);
+    const hue = (actionFrameCounter * 10) % 360;
+    tie = resolveColor(`hsl(${hue}, 90%, 48%)`, isOpponent);
+    brown = resolveColor(`hsl(${(hue + 40) % 360}, 70%, 30%)`, isOpponent);
   } else if (isRoll) {
     coat = resolveColor(baseCoat, isOpponent, 0.45);
-    green = resolveColor(baseGreen, isOpponent, 0.45);
+    brown = resolveColor(baseBrown, isOpponent, 0.45);
+    skin = resolveColor(baseSkin, isOpponent, 0.45);
+    tie = resolveColor(baseTie, isOpponent, 0.45);
+    silver = resolveColor(baseSilver, isOpponent, 0.45);
+    dark = resolveColor(baseDark, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Holding "L"-shaped megavitamin capsule floating beside hand
-  ctx.beginPath();
-  // Vertical stem of L
-  ctx.moveTo(posX + 0.35 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.48 * h);
-  ctx.closePath();
-  ctx.fillStyle = pillCyan;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-  // Horizontal foot of L
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.52 * dir * w, y - 0.6 * h);
-  ctx.lineTo(posX + 0.72 * dir * w, y - 0.6 * h);
-  ctx.lineTo(posX + 0.72 * dir * w, y - 0.48 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.48 * h);
-  ctx.closePath();
-  ctx.fillStyle = pillYellow;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Dark shoes
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX - 0.12 * dir * w, y);
-  ctx.lineTo(posX - 0.38 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = "#334155";
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.08 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y);
-  ctx.lineTo(posX + 0.15 * dir * w, y);
-  ctx.closePath();
-  ctx.fillStyle = "#334155";
-  ctx.fill();
-
-  // Dark trousers under coat
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.22 * dir * w, y - 0.35 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.35 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.18 * h);
-  ctx.lineTo(posX - 0.2 * dir * w, y - 0.18 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#1e293b";
-  ctx.fill();
-
-  // White Lab Doctor's Coat
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX - 0.32 * dir * w, y - 0.25 * h);
-  ctx.closePath();
-  ctx.fillStyle = coat;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Green tie & collar
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.06 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX + 0.06 * dir * w, y - 0.68 * h);
-  ctx.lineTo(posX, y - 0.48 * h);
-  ctx.closePath();
-  ctx.fillStyle = green;
-  ctx.fill();
-
-  // Head & Face
-  ctx.beginPath();
-  ctx.arc(posX + 0.05 * dir * w, y - 0.76 * h, 0.22 * w, 0, Math.PI * 2);
-  ctx.fillStyle = skin;
-  ctx.fill();
-
-  // Head Mirror reflector
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.22 * dir * w,
-    y - 0.85 * h,
-    Math.max(2, 0.07 * w),
-    0,
-    Math.PI * 2,
+  const rig = makeJointRig(
+    posX,
+    y,
+    effectiveDir,
+    heightPx,
+    DR_LUIGI_TRUE_HEIGHT,
+    0x4b,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = mirror;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-  // Headband for mirror
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.84 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.84 * h);
-  ctx.strokeStyle = "#475569";
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
 
-  // Doctor Luigi hair & moustache
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.18 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 0.98 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.88 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#451a03";
-  ctx.fill();
+  if (attackActionStateId !== undefined && idleSkeleton) {
+    drawDoctorLuigiAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      {
+        coat,
+        brown,
+        skin,
+        tie,
+        silver,
+        dark,
+        outline,
+        outlineWidth,
+      },
+    );
+    drawCharacterStateAuras(
+      ctx,
+      posX,
+      y,
+      halfWidth,
+      heightPx,
+      effectiveDir,
+      state,
+    );
+    ctx.restore();
+    return;
+  }
 
-  // Moustache
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.02 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.28 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.66 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#451a03";
-  ctx.fill();
+  const u = rig.unit;
+  const xs = rig.xScale;
 
-  // Player emblem badge
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.48 * h, Math.max(1.5, 0.06 * w), 0, Math.PI * 2);
-  ctx.fillStyle = playerColor;
-  ctx.fill();
+  // 0 pelvis | 1 neck | 2 head_top | 3 face_front
+  // 4..7 L arm | 8..11 R arm | 12..15 L leg | 16..19 R leg
+  const pelvis = jointPt(rig, 0);
+  const neck = jointPt(rig, 1);
+  const headTop = jointPt(rig, 2);
+  const faceFront = jointPt(rig, 3);
 
-  ctx.restore();
+  const drawLeg = (
+    hipI: number,
+    kneeI: number,
+    footI: number,
+    toeI: number,
+  ) => {
+    const hip = jointPt(rig, hipI);
+    const knee = jointPt(rig, kneeI);
+    const foot = jointPt(rig, footI);
+    const toe = jointPt(rig, toeI);
+    drawOrientedLimb(
+      ctx,
+      hip,
+      knee,
+      28 * u,
+      25 * u,
+      coat,
+      outline,
+      outlineWidth,
+    );
+    drawOrientedLimb(
+      ctx,
+      knee,
+      foot,
+      25 * u,
+      22 * u,
+      coat,
+      outline,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, foot, -32, 24),
+        offsetPt(rig, foot, 30, 22),
+        { x: toe.x + rig.dir * 6 * u, y },
+        { x: foot.x - rig.dir * 42 * u, y },
+      ],
+      brown,
+      outline,
+      outlineWidth,
+    );
+  };
+
+  const drawArm = (shI: number, elbI: number, handI: number, tipI: number) => {
+    const sh = jointPt(rig, shI);
+    const elb = jointPt(rig, elbI);
+    const hand = jointPt(rig, handI);
+    const tip = jointPt(rig, tipI);
+    drawOrientedLimb(ctx, sh, elb, 22 * u, 19 * u, coat, outline, outlineWidth);
+    drawOrientedLimb(
+      ctx,
+      elb,
+      hand,
+      19 * u,
+      17 * u,
+      coat,
+      outline,
+      outlineWidth,
+    );
+    drawEllipse(
+      ctx,
+      (hand.x + tip.x) * 0.5,
+      (hand.y + tip.y) * 0.5,
+      29 * u * xs,
+      29 * u,
+      coat,
+      outline,
+      outlineWidth,
+    );
+  };
+
+  const drawBodyAndHead = () => {
+    // Taller, slimmer white lab coat flaring cleanly below pelvis
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -46, 2),
+        offsetPt(rig, neck, 48, 0),
+        offsetPt(rig, pelvis, 78, -68),
+        offsetPt(rig, pelvis, -82, -68),
+      ],
+      coat,
+      outline,
+      outlineWidth,
+    );
+    // Bold bright green tie + stethoscope disc
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, 22, 0),
+        offsetPt(rig, neck, 44, -2),
+        offsetPt(rig, pelvis, 62, 34),
+        offsetPt(rig, pelvis, 44, 38),
+      ],
+      tie,
+    );
+    drawEllipse(
+      ctx,
+      pelvis.x + rig.dir * 66 * u,
+      pelvis.y - 12 * u,
+      14 * u * xs,
+      14 * u,
+      silver,
+      dark,
+      1.2,
+    );
+
+    // Taller peach head base
+    drawEllipse(
+      ctx,
+      neck.x + rig.dir * 12 * u,
+      neck.y - 84 * u,
+      74 * u * xs,
+      92 * u,
+      skin,
+      outline,
+      outlineWidth,
+    );
+    // Big round nose nestled smoothly on face
+    drawEllipse(
+      ctx,
+      faceFront.x - rig.dir * 34 * u,
+      faceFront.y,
+      32 * u * xs,
+      24 * u,
+      skin,
+      outline,
+      outlineWidth,
+    );
+    // Oval eye + curved taller Luigi mustache
+    drawEllipse(
+      ctx,
+      neck.x + rig.dir * 52 * u,
+      neck.y - 102 * u,
+      9 * u * xs,
+      17 * u,
+      dark,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, 26, 48),
+        offsetPt(rig, neck, 88, 52),
+        offsetPt(rig, neck, 84, 20),
+        offsetPt(rig, neck, 38, 22),
+      ],
+      dark,
+    );
+
+    // Taller peaked brown hair hugging head cleanly up to head_top
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -76, 130),
+        offsetPt(rig, neck, -94, 30),
+        offsetPt(rig, neck, -42, 32),
+        offsetPt(rig, neck, -20, 82),
+        offsetPt(rig, neck, 66, 140),
+        offsetPt(rig, headTop, 36, -16),
+        offsetPt(rig, headTop, -42, -44),
+      ],
+      brown,
+      outline,
+      outlineWidth,
+    );
+    // Silver head mirror band flush along hairline & reflector disc
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, neck, -82, 82),
+        offsetPt(rig, neck, 70, 144),
+        offsetPt(rig, neck, 72, 128),
+        offsetPt(rig, neck, -78, 66),
+      ],
+      silver,
+      dark,
+      1,
+    );
+    drawEllipse(
+      ctx,
+      neck.x + rig.dir * 74 * u,
+      neck.y - 156 * u,
+      9 * u * xs,
+      28 * u,
+      silver,
+      dark,
+      1.2,
+    );
+  };
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => {
+      drawLeg(12, 13, 14, 15);
+      drawArm(4, 5, 6, 7);
+    },
+    drawBodyAndHead,
+    () => {
+      drawLeg(16, 17, 18, 19);
+      drawArm(8, 9, 10, 11);
+    },
+  );
+
   drawCharacterStateAuras(
     ctx,
     posX,
@@ -1076,4 +685,5 @@ export function drawDrLuigiPolygons(
     effectiveDir,
     state,
   );
+  ctx.restore();
 }
