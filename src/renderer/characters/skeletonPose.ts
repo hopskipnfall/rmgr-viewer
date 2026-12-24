@@ -272,6 +272,25 @@ function findPose(
     );
 }
 
+/** Whether a fighter has a custom art pose for this action state on any frame. */
+export function hasArtPoseForState(
+  characterId: number,
+  actionStateId: number,
+): boolean {
+  return (
+    Boolean(
+      attacks
+        .get(actionStateId)
+        ?.some((entry) => entry.characterIds.includes(characterId)),
+    ) ||
+    Boolean(
+      actions
+        .get(actionStateId)
+        ?.some((entry) => entry.characterIds.includes(characterId)),
+    )
+  );
+}
+
 /**
  * The pose the fighters' art is drawn in: an original fighter's ledge hang, grab, throw or special
  * (actionSkeletons.ts), falling back to getSkeletonPose for attacks, Fox's blaster and standing.

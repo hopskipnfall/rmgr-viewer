@@ -823,4 +823,29 @@ describe("drawPlayer posed attack drawings (all 12 fighters)", () => {
       arcSpy.mockRestore();
     }
   });
+
+  it("skips legacy dash-attack slant/skew across all frames for the 12 original fighters", () => {
+    for (let id = 0; id < 12; id++) {
+      // Frame 0 (startup, before posed hitbox onset) and frame 40 (recovery with Hold Pose off)
+      for (const frame of [0, 40]) {
+        const rec = renderFighter({
+          characterId: id,
+          actionStateId: 0xc0,
+          actionFrameCounter: frame,
+          holdAttackPoseUntilEnd: false,
+        });
+        expect(rec.hasRotate()).toBe(false);
+        expect(rec.saveCount()).toBe(rec.restoreCount());
+      }
+    }
+
+    // Remix fighter without a custom dash-attack pose (Falco 0x1d) still gets the legacy lean
+    const falcoDash = renderFighter({
+      characterId: 0x1d,
+      actionStateId: 0xc0,
+      actionFrameCounter: 2,
+    });
+    expect(falcoDash.hasRotate()).toBe(true);
+    expect(falcoDash.saveCount()).toBe(falcoDash.restoreCount());
+  });
 });
