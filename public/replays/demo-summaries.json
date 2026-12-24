@@ -1,5 +1,5 @@
 {
-  "analysisVersion": 23,
+  "analysisVersion": 24,
   "games": [
     {
       "id": "g_mt9qi5yw_4sx",
@@ -866,16 +866,18 @@
               "fthrow": 1,
               "usmash": 1,
               "nair": 1,
-              "uair": 2
+              "uair": 1
             },
             "finisher": {
-              "bair": 1
+              "nair": 1,
+              "bair": 1,
+              "uair": 1
             },
             "other": {
               "special-hi": 12,
               "usmash": 1,
               "bair": 4,
-              "nair": 5,
+              "nair": 4,
               "uair": 11,
               "jab": 2,
               "fair": 4,
@@ -4073,14 +4075,14 @@
               "fthrow": 1
             },
             "finisher": {
-              "dsmash": 1,
-              "fair": 1
+              "fair": 2,
+              "dsmash": 1
             },
             "other": {
               "uair": 15,
               "fsmash": 1,
               "special-hi": 12,
-              "fair": 11,
+              "fair": 10,
               "utilt": 3,
               "special-lw": 4,
               "dair": 6,

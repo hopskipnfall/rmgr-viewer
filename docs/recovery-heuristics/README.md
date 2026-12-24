@@ -109,7 +109,7 @@ page's own coverage note.
 | -------------- | ------------------------------------------------ | ------------------------------------------- | ------------------------------------------------------ | ------------------------------ |
 | Mario          | Super Jump Punch (+ optional Mario Tornado)      | Decomp physics                              | Assumes unexpended Tornado (unobservable flag)         | [mario.md](mario.md)           |
 | Luigi          | Super Jump Punch (+ optional Luigi Tornado)      | Decomp physics                              | Assumes unexpended Tornado (unobservable flag)         | [luigi.md](luigi.md)           |
-| Captain Falcon | Falcon Dive (+ optional Falcon Punch reposition) | Decomp physics                              | Dead verdicts gated on underside wall collision        | [falcon.md](falcon.md)         |
+| Captain Falcon | Falcon Dive (+ optional Falcon Punch reposition) | Decomp physics                              | None known                                             | [falcon.md](falcon.md)         |
 | Kirby          | Final Cutter                                     | Decomp physics                              | No ledge-only verdict at 0 jumps facing away           | [kirby.md](kirby.md)           |
 | Fox            | Firefox                                          | Decomp physics                              | None known                                             | [fox.md](fox.md)               |
 | Donkey Kong    | Spinning Kong                                    | Decomp physics (known gap, JP)              | No verdict facing away from the stage                  | [dk.md](dk.md)                 |
