@@ -49,7 +49,13 @@ function hold(
 
 function makeReplay(
   script: (readonly [Fighter, Fighter])[],
-  options: { stageId?: number; seated?: number; characters?: number[] } = {},
+  options: {
+    stageId?: number;
+    seated?: number;
+    characters?: number[];
+    /** -1 for a fighter who lost their last stock. */
+    placements?: number[];
+  } = {},
 ): Replay {
   const characters = options.characters ?? [1, 0, 0, 0];
   const seated = options.seated ?? 2;
@@ -94,7 +100,7 @@ function makeReplay(
       },
       items: [],
     })),
-    matchResult: null,
+    matchResult: options.placements ? { placements: options.placements } : null,
   } as unknown as Replay;
 }
 
@@ -189,7 +195,32 @@ describe("analyzeMatch events", () => {
     ]);
   });
 
-  it("leaves an edge guard unresolved when the replay ends first", () => {
+  it("settles an edge guard that ends the match by who lost their last stock", () => {
+    const outcome = (placements: number[]) =>
+      ofKind(makeReplay(knockedOff, { placements }), "edge-guard")[0]?.outcome;
+    expect(outcome([1, -1, 0, 0])).toBe("recovery-failure");
+    expect(outcome([-1, 1, 0, 0])).toBe("recovery-success");
+  });
+
+  it("reports the stock that ends the match once", () => {
+    const lost = { placements: [1, -1, 0, 0] };
+    const last = [...hold(20, {}, { stocks: 0 })];
+    const expected = [{ startFrameIndex: 19, port: 1, opponentPort: 0 }];
+    expect(ofKind(makeReplay(last, lost), "stock-loss")).toMatchObject(
+      expected,
+    );
+    expect(ofKind(makeReplay(last), "stock-loss")).toEqual([]);
+    const counted = [
+      ...hold(19, {}, { stocks: 0 }),
+      ...hold(1, {}, { stocks: -1 }),
+    ];
+    expect(ofKind(makeReplay(counted, lost), "stock-loss")).toMatchObject(
+      expected,
+    );
+    expect(ofKind(makeReplay(counted, lost), "stock-loss")).toHaveLength(1);
+  });
+
+  it("leaves an edge guard unresolved when the match ends some other way", () => {
     const [edgeGuard] = ofKind(makeReplay(knockedOff), "edge-guard");
     expect(edgeGuard?.outcome).toBe("unresolved");
     expect(edgeGuard).not.toHaveProperty("missedLedgeHog");
@@ -213,7 +244,14 @@ describe("analyzeMatch events", () => {
     ]);
   });
 
-  it("leaves a ledge trap unresolved when the replay ends first", () => {
+  it("settles a ledge trap that ends the match by who lost their last stock", () => {
+    const outcome = (placements: number[]) =>
+      ofKind(makeReplay(onLedge, { placements }), "ledge-trap")[0]?.outcome;
+    expect(outcome([1, -1, 0, 0])).toBe("getup-failure");
+    expect(outcome([-1, 1, 0, 0])).toBe("getup-success");
+  });
+
+  it("leaves a ledge trap unresolved when the match ends some other way", () => {
     expect(ofKind(makeReplay(onLedge), "ledge-trap")).toMatchObject([
       { outcome: "unresolved", endFrameIndex: 19 },
     ]);
@@ -363,12 +401,17 @@ describe("analyzeMatch on the bundled replays", () => {
       );
 
       const [first, second] = getSeatedPorts(replay) as [PortIndex, PortIndex];
-      expect(of("stock-loss").map((e) => [e.startFrameIndex, e.port])).toEqual(
-        findStockLossFrames(replay, first, second).map((m) => [
+      // The stock that ends the match is known only from the match result.
+      const placements = replay.matchResult?.placements ?? [];
+      expect(of("stock-loss").map((e) => [e.startFrameIndex, e.port])).toEqual([
+        ...findStockLossFrames(replay, first, second).map((m) => [
           m.frameIndex,
           m.side === "perspective" ? first : second,
         ]),
-      );
+        ...[first, second]
+          .filter((port) => placements[port] === -1)
+          .map((port) => [replay.frames.length - 1, port]),
+      ]);
 
       const comboGaps = computeComboEscapeGaps(replay);
       expect(of("combo-gap")).toHaveLength(

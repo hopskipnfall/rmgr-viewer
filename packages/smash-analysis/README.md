@@ -181,11 +181,16 @@ trading hits, die at low percent or with nobody to cause it, and so on.
 a warning, not proof. The constants in `desyncHeuristic.ts` come from a frozen, scored version and
 are not to be tuned here.
 
-## Unresolved situations
+## How a match ends
 
-A recording can stop in the middle of an edge guard or ledge trap, typically when the last stock
-is taken. Its event has `outcome: "unresolved"`. The `stats` counters still count such a situation
-as they always have: an edge guard by the match result, a ledge trap as a failed getup.
+A recording stops the moment the last stock is lost, before the stock count shows it. The match
+result says who lost it, so that stock gets its `stock-loss` event on the last frame, and an edge
+guard or ledge trap still going on is settled by it.
+
+If the match ended some other way in the middle of one, such as on time, its `outcome` is
+`"unresolved"`. The `stats` counters have no such case: they count it as a failed recovery or
+getup. They also count any ledge trap still going on at the end as a failed getup, even when it was
+the trapping player who lost the last stock.
 
 ## What is supported
 

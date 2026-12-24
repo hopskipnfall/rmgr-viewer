@@ -100,7 +100,7 @@ export interface EdgeGuardPlay extends EventSpan {
   readonly kind: "edge-guard";
   readonly recoveringPort: PortIndex;
   readonly edgeGuardingPort: PortIndex;
-  /** From the recovering player's side. "unresolved": the replay ended first. */
+  /** From the recovering player's side. "unresolved": the match ended with neither losing a stock. */
   readonly outcome: "recovery-success" | "recovery-failure" | "unresolved";
   readonly category: SituationCategory;
   /** Whether the stage or ledge could be reached from the start. Absent if not computed. */
@@ -122,7 +122,7 @@ export interface LedgeTrapPlay extends EventSpan {
   readonly kind: "ledge-trap";
   readonly ledgePort: PortIndex;
   readonly trapPort: PortIndex;
-  /** From the ledge player's side. "unresolved": the replay ended first. */
+  /** From the ledge player's side. "unresolved": the match ended with neither losing a stock. */
   readonly outcome: "getup-success" | "getup-failure" | "unresolved";
   readonly damageAtEntry: number;
   readonly isUnder100: boolean;
@@ -283,11 +283,23 @@ function comboPlays(replay: Replay): ComboPlay[] {
   }));
 }
 
+/**
+ * Whether the match ended with this port losing its last stock. The recording stops at that
+ * moment, before the stock count or the action state shows it, so only the match result tells.
+ */
+function lostLastStock(replay: Replay, port: PortIndex): boolean {
+  return replay.matchResult?.placements[port] === -1;
+}
+
 function edgeGuardPlays(replay: Replay): EdgeGuardPlay[] {
   const { openAtEnd } = traceEdgeGuardEvents(replay);
   const situations = computeClassifiedSituations(replay);
   return situations.map((s, i) => {
-    const unresolved = openAtEnd && i === situations.length - 1;
+    const unresolved =
+      openAtEnd &&
+      i === situations.length - 1 &&
+      !lostLastStock(replay, s.recoveringPort) &&
+      !lostLastStock(replay, s.edgeGuardingPort);
     const verdict = (v: RecoveryVerdict | null) =>
       v === null || v === "not-implemented" ? undefined : v;
     return {
@@ -316,18 +328,25 @@ function ledgeTrapPlays(replay: Replay): LedgeTrapPlay[] {
   for (let i = 0; i + 1 < events.length; i += 2) {
     const entered = events[i]!;
     const resolution = events[i + 1]!;
+    const { ledgePort, trapPort } = entered;
+    let outcome: LedgeTrapPlay["outcome"] =
+      resolution.kind === "ledge-getup-success"
+        ? "getup-success"
+        : "getup-failure";
+    if (openAtEnd && i + 2 === events.length) {
+      outcome = lostLastStock(replay, ledgePort)
+        ? "getup-failure"
+        : lostLastStock(replay, trapPort)
+          ? "getup-success"
+          : "unresolved";
+    }
     plays.push({
       kind: "ledge-trap",
       startFrameIndex: entered.frameIndex,
       endFrameIndex: resolution.frameIndex,
-      ledgePort: entered.ledgePort,
-      trapPort: entered.trapPort,
-      outcome:
-        openAtEnd && i + 2 === events.length
-          ? "unresolved"
-          : resolution.kind === "ledge-getup-success"
-            ? "getup-success"
-            : "getup-failure",
+      ledgePort,
+      trapPort,
+      outcome,
       damageAtEntry: entered.damageAtEntry,
       isUnder100: entered.isUnder100,
     });
@@ -339,13 +358,29 @@ function stockLossPlays(replay: Replay): StockLossPlay[] {
   const seated = getSeatedPorts(replay) as PortIndex[];
   if (seated.length !== 2) return [];
   const [first, second] = seated as [PortIndex, PortIndex];
-  return findStockLossFrames(replay, first, second).map((marker) => ({
+  const stockLoss = (port: PortIndex, frameIndex: number): StockLossPlay => ({
     kind: "stock-loss",
-    startFrameIndex: marker.frameIndex,
-    endFrameIndex: marker.frameIndex,
-    port: marker.side === "perspective" ? first : second,
-    opponentPort: marker.side === "perspective" ? second : first,
-  }));
+    startFrameIndex: frameIndex,
+    endFrameIndex: frameIndex,
+    port,
+    opponentPort: port === first ? second : first,
+  });
+  const lastFrameIndex = replay.frames.length - 1;
+  const lastStocks = [first, second].filter(
+    (port) =>
+      lostLastStock(replay, port) &&
+      // Still the last stock on the last frame: its loss was not recorded.
+      replay.frames[lastFrameIndex]?.ports[port]?.state?.stocksRemaining === 0,
+  );
+  return [
+    ...findStockLossFrames(replay, first, second).map((marker) =>
+      stockLoss(
+        marker.side === "perspective" ? first : second,
+        marker.frameIndex,
+      ),
+    ),
+    ...lastStocks.map((port) => stockLoss(port, lastFrameIndex)),
+  ];
 }
 
 function comboGapPlays(replay: Replay): ComboGapPlay[] {
