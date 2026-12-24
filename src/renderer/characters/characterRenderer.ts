@@ -120,6 +120,7 @@ import {
   getCharacterSkeleton,
   getArtPose,
   getSkeletonModePose,
+  hasArtPoseForState,
   type CharacterSkeleton,
 } from "./skeletonPose.js";
 import { getAttackAnimationAngle } from "./attackAnimation.js";
@@ -894,8 +895,15 @@ export function drawPlayer(
     ctx.translate(x, y);
     ctx.rotate(runLean);
     ctx.translate(-x, -y + runBounce);
-  } else if (isDashAttackState(post.actionStateId)) {
+  } else if (
+    isDashAttackState(post.actionStateId) &&
+    !(
+      supportsArtAttackPose(post.characterId) &&
+      hasArtPoseForState(post.characterId, post.actionStateId)
+    )
+  ) {
     // Dash attack: aggressive low sliding lunge / tackle along the ground
+    // (only for fighters without custom dash-attack pose drawings).
     const dir = facingRight ? 1 : -1;
     const f = post.actionFrameCounter;
     // Strong forward lean during initial slide (frames 0..15), easing as friction slows the fighter (frames 16..30)
