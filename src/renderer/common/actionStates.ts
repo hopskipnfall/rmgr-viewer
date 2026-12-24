@@ -129,6 +129,18 @@ export function isSleepState(actionStateId: number): boolean {
   return actionStateId === ActionStateId.Sleep;
 }
 
+export function isClangState(actionStateId: number): boolean {
+  return actionStateId === ActionStateId.Clang;
+}
+
+export function isClangRecoilState(actionStateId: number): boolean {
+  return actionStateId === ActionStateId.ClangRecoil;
+}
+
+export function isAnyClangState(actionStateId: number): boolean {
+  return isClangState(actionStateId) || isClangRecoilState(actionStateId);
+}
+
 export function isIdleState(actionStateId: number): boolean {
   return actionStateId === ActionStateId.Idle;
 }
