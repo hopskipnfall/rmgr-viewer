@@ -242,6 +242,14 @@ export const COMMON_STATES: StateOption[] = [
     visualized: true,
     visualizedDesc: "Enclosing Yoshi Egg Shell Trap",
   }),
+  makeStateOption(ActionStateId.Clang, "damage", {
+    visualized: true,
+    visualizedDesc: "Violet Clash Silhouette & Impact Shudder",
+  }),
+  makeStateOption(ActionStateId.ClangRecoil, "damage", {
+    visualized: true,
+    visualizedDesc: "Violet Recoil Silhouette & Backward Stagger",
+  }),
 
   // Attacks
   makeStateOption(ActionStateId.Jab1, "attack"),

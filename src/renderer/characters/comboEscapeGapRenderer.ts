@@ -142,6 +142,29 @@ export function getInvincibleSilhouetteColors(
 }
 
 /**
+ * Resolves electric violet silhouette colors for fighters locked in Clang (0x052)
+ * or ClangRecoil (0x053) after a hitbox clank, distinct from red hitstun, yellow
+ * combo-escape gaps, and silver invincibility.
+ */
+export function getClangSilhouetteColors(
+  _theme: BackgroundTheme,
+  isLight: boolean,
+): ComboEscapeSilhouetteColors {
+  if (isLight) {
+    return {
+      fill: "rgba(147, 51, 234, 0.95)",
+      stroke: "rgba(88, 28, 135, 0.95)",
+      glow: "rgba(147, 51, 234, 0.65)",
+    };
+  }
+  return {
+    fill: "rgba(168, 85, 247, 0.95)",
+    stroke: "rgba(233, 213, 255, 0.95)",
+    glow: "#a855f7",
+  };
+}
+
+/**
  * Creates a transparent proxy around CanvasRenderingContext2D that intercepts all fillStyle
  * and strokeStyle mutations, locking them to the active silhouette colors.
  * This turns all drawn polygon geometry for any character model into a solid, crisp silhouette.
