@@ -1,5 +1,5 @@
 /**
- * Profiles every single classify() call (packages/smash-analysis/src/recoveryHeuristics.ts) triggered by processing the
+ * Profiles every single classify() call (recoveryHeuristics.ts in @hopskipnfall/rmgr-analysis) triggered by processing the
  * ENTIRE replay corpus under replays/ -- exactly the workload real import would produce, since
  * this drives the exact same entry point data/gameSummary.ts's summarizeReplay() calls at import
  * time: computeClassifiedSituations(replay), once per file (memoized internally, so calling it
@@ -35,7 +35,7 @@ import {
   stopClassifyProfiling,
   type ClassifyCallRecord,
   computeClassifiedSituations,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { characterName } from "../src/lookups.js";
 
 const REPLAYS_ROOT = "/Users/ness/workspaces/rmgr-viewer/replays";

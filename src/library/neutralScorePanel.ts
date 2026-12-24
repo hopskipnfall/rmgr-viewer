@@ -1,5 +1,5 @@
 import { t } from "../i18n.js";
-import type { NeutralOpeningReason } from "../../packages/smash-analysis/src/index.js";
+import type { NeutralOpeningReason } from "@hopskipnfall/rmgr-analysis";
 import {
   computeReasonDifferentials,
   ratesToMinutes,

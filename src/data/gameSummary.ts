@@ -3,7 +3,7 @@ import {
   recordedRules,
   romRegion,
   type RawCounters,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { getSeatedPorts, type PortIndex } from "@hopskipnfall/rmgr";
 import type { ReplayFileSource } from "./replayFileSource.js";
 import type { LoadedReplay } from "../replaySource.js";
@@ -20,7 +20,7 @@ export interface GameSummary {
   /** Runtime projection of StoredGame.analysisVersion. Missing on samples and fresh summaries. */
   analysisVersion?: number;
   romRegion?: "J" | "U";
-  rules?: import("../../packages/smash-analysis/src/index.js").Rules;
+  rules?: import("@hopskipnfall/rmgr-analysis").Rules;
   id: string;
   sourceName: string;
   recordedAt: Date;

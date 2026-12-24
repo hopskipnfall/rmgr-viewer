@@ -4,7 +4,7 @@ import {
   DREAM_LAND_STAGE_ID,
   stageBlastZone,
   stageLedges,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import {
   cameraBounds,
   dropPoint,

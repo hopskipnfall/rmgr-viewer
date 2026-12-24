@@ -1,5 +1,5 @@
 import type { Replay } from "@hopskipnfall/rmgr";
-import { readReplay } from "../packages/smash-analysis/src/index.js";
+import { readReplay } from "@hopskipnfall/rmgr-analysis";
 import type { ReplayFileSource } from "./data/replayFileSource.js";
 
 export interface LoadedReplay {

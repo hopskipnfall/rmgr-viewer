@@ -8,7 +8,7 @@ import {
   type Identity,
 } from "./identity.js";
 import type { GameSummary } from "./gameSummary.js";
-import type { RawCounters } from "../../packages/smash-analysis/src/index.js";
+import type { RawCounters } from "@hopskipnfall/rmgr-analysis";
 
 function dummyCounters(): RawCounters {
   return {

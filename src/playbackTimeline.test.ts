@@ -35,7 +35,7 @@ import {
   computeJigglypuffFThrowStats,
   computeShieldPressureEvents,
   computeShieldPressureStats,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { extractEdgeGuardSituations } from "./workshop/edgeGuardData.js";
 import {
   loadVideoLink,

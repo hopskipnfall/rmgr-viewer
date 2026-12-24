@@ -5,7 +5,7 @@ import type { DerivedRates } from "../data/aggregate.js";
 import {
   edgeGuardEffectivenessGrade,
   type MicroStatId,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 
 function fmtPooled(successes: number, total: number): string {
   if (total === 0) return "—";

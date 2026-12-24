@@ -12,7 +12,7 @@ import type {
   RemixSettingField,
   RemixStageSettings,
 } from "@hopskipnfall/rmgr";
-import { DREAM_LAND_STAGE_ID } from "../packages/smash-analysis/src/index.js";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis";
 
 export const REMIX_GAMEPLAY_SETTING_FIELD_ORDER: readonly (keyof RemixGameplaySettings)[] =
   [

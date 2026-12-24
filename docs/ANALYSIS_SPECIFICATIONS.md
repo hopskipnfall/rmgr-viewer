@@ -26,7 +26,7 @@ This document defines the mathematical models, action state taxonomies, state ma
 
 - **Tick Rate**: 60 Hz (1 frame = 16.666 ms).
 - **Coordinate Space**: Units are standard N64 world units. Origin $(0, 0)$ is the stage center at ground level on neutral stages (e.g. Dream Land main platform surface).
-- **Stage Scope**: Neutral analysis (openings, edge guards, recoveries, ledge traps) runs on Dream Land, the Smash Remix stages whose fixed collision and blast zone equal Dream Land's (`hasDreamLandLayout` in [`packages/smash-analysis/src/stageGeometry.ts`](../packages/smash-analysis/src/stageGeometry.ts)), and the omega stages with Dream Land's ground, ledges and blast zone but no platforms (`hasDreamLandGround`). "Dream Land" below includes them; on omega stages nothing that needs a platform applies (no side- or top-platform opening zones, no PK Thunder platform collisions).
+- **Stage Scope**: Neutral analysis (openings, edge guards, recoveries, ledge traps) runs on Dream Land, the Smash Remix stages whose fixed collision and blast zone equal Dream Land's (`hasDreamLandLayout` in [`stageGeometry.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/stageGeometry.ts)), and the omega stages with Dream Land's ground, ledges and blast zone but no platforms (`hasDreamLandGround`). "Dream Land" below includes them; on omega stages nothing that needs a platform applies (no side- or top-platform opening zones, no PK Thunder platform collisions).
 - **Replay Ingestion**: Replays provide sequential `PostFrameUpdate` structures containing:
   - `actionStateId` (uint16)
   - `positionX`, `positionY`, `positionZ` (float32)
@@ -40,7 +40,7 @@ This document defines the mathematical models, action state taxonomies, state ma
 
 ## 2. Edge Guarding & Offstage Recovery
 
-Implemented in [`packages/smash-analysis/src/edgeGuard.ts`](file:///Users/ness/workspaces/rmgr-viewer/packages/smash-analysis/src/edgeGuard.ts).
+Implemented in [`edgeGuard.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/edgeGuard.ts).
 
 ### 2.1 Danger Zone Geometry (Dream Land)
 
@@ -77,7 +77,7 @@ _Hitstun Gating Rule_: If a player is launched offstage in hitstun and dies with
 
 ## 3. Ledge Trapping & Ledge Getup
 
-Implemented in [`packages/smash-analysis/src/ledgeTrap.ts`](file:///Users/ness/workspaces/rmgr-viewer/packages/smash-analysis/src/ledgeTrap.ts).
+Implemented in [`ledgeTrap.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/ledgeTrap.ts).
 
 ### 3.1 Entry Conditions
 
@@ -109,7 +109,7 @@ Initiated when a player enters:
 
 ## 4. Neutral Analysis & Opening Classification
 
-Implemented in [`packages/smash-analysis/src/neutralHits.ts`](../packages/smash-analysis/src/neutralHits.ts) and [`packages/smash-analysis/src/neutralMoves.ts`](../packages/smash-analysis/src/neutralMoves.ts).
+Implemented in [`neutralHits.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/neutralHits.ts) and [`neutralMoves.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/neutralMoves.ts).
 
 ### 4.1 Advantage Hierarchy & Neutral Interaction Chains
 
@@ -161,7 +161,7 @@ Every neutral opening is attributed to a canonical move (`attackerMove`, e.g. `n
 - **Active melee & 1-frame trade fallback**: Inspects the attacker's action state on the hit frame `i` and `i - 1` (plus `i - 2` within melee range for late aerial landings), using `@rmg-k/rmgr`'s `getActionStateName` for character-specific specials and Kirby copy abilities (excluding spawn `Appear*` and multi-jump `JumpAerialF*` states).
 - **Character-filtered projectiles & items**: Because `ItemUpdate` has no owner port, candidate projectiles are restricted to recognized `WPKind`/`ITKind` projectile types that the attacker's character family can actually spawn (Kirby additionally allows copyable neutral-B projectiles), ignoring stage items and unmapped kinds. When the attacker is distant (`> 900` units) or no melee attack is active, checks matching projectiles within `700` units on `i`/`i - 1` (with a `1200`-unit `0..3` frame lookback for exploding bombs/eggs and Pikachu Thunder) and records `attackerProjectileKind` for display labels.
 
-Stage zones (`victimZone`) and corner pressure (`victimCornered`) are derived dynamically from [`packages/smash-analysis/src/stageGeometry.ts`](../packages/smash-analysis/src/stageGeometry.ts):
+Stage zones (`victimZone`) and corner pressure (`victimCornered`) are derived dynamically from [`stageGeometry.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/stageGeometry.ts):
 
 - Airborne victims receive `victimZone: "air"` and `victimCornered: false`.
 - Grounded victims on platforms receive `"top-platform"` or `"side-platform"` (`victimCornered: false`).
@@ -205,7 +205,7 @@ Every neutral or advantage interaction lifecycle concludes with one of three ter
 
 ## 5. Directional Influence (DI) Measurement & Physics
 
-Implemented in [`packages/smash-analysis/src/di.ts`](file:///Users/ness/workspaces/rmgr-viewer/packages/smash-analysis/src/di.ts).
+Implemented in [`di.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/di.ts).
 
 ### 5.1 Smash 64 DI Engine Mechanics
 
@@ -246,11 +246,11 @@ Displacement angle $\theta = \operatorname{atan2}(\Delta y, \Delta x)$:
 
 ## 6. Kill Combos Engine
 
-Implemented in [`packages/smash-analysis/src/combos.ts`](file:///Users/ness/workspaces/rmgr-viewer/packages/smash-analysis/src/combos.ts).
+Implemented in [`combos.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/combos.ts).
 
 ### 6.0 Combo Meter
 
-The original game zeroes a fighter's combo count on every frame its hitstun flag is clear, which includes wall bounces and grabs. Smash Remix's improved combo meter keeps counting there, and its recordings already contain that count. For every other game, `readReplay` ([`packages/smash-analysis/src/comboMeter.ts`](../packages/smash-analysis/src/comboMeter.ts)) rebuilds `comboHitCount` and `comboDamage` with Remix's rule before anything else sees the replay. A combo survives while its victim is:
+The original game zeroes a fighter's combo count on every frame its hitstun flag is clear, which includes wall bounces and grabs. Smash Remix's improved combo meter keeps counting there, and its recordings already contain that count. For every other game, `readReplay` ([`comboMeter.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/comboMeter.ts)) rebuilds `comboHitCount` and `comboDamage` with Remix's rule before anything else sees the replay. A combo survives while its victim is:
 
 - in hitstun, including the hitstun after a wall bounce (`0x038`);
 - grabbed, held, carried or thrown (`0x0AB`, `0x0AC`, `0x0B1`, `0x0B3`–`0x0BC`);
@@ -275,7 +275,7 @@ A sequence is classified as a **Kill Combo** if:
 
 ## 7. Angel Invincibility (Respawn Platform)
 
-Implemented in [`packages/smash-analysis/src/angelInvincibility.ts`](file:///Users/ness/workspaces/rmgr-viewer/packages/smash-analysis/src/angelInvincibility.ts).
+Implemented in [`angelInvincibility.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/angelInvincibility.ts).
 
 ### 7.1 Lifecycle
 
@@ -288,7 +288,7 @@ Implemented in [`packages/smash-analysis/src/angelInvincibility.ts`](file:///Use
 
 ## 8. Character-Specific Analytical Modules
 
-Implemented in [`packages/smash-analysis/src/characterMeta.ts`](file:///Users/ness/workspaces/rmgr-viewer/packages/smash-analysis/src/characterMeta.ts).
+Implemented in [`characterMeta.ts`](https://github.com/hopskipnfall/rmgr-analysis-ts/blob/master/src/characterMeta.ts).
 
 ### 8.1 Pikachu Quick Attack (Up-B) Trajectory
 

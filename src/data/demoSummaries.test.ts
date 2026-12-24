@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readReplay } from "../../packages/smash-analysis/src/index.js";
+import { readReplay } from "@hopskipnfall/rmgr-analysis";
 import {
   serializeGameSummary,
   summarizeReplay,
@@ -15,9 +15,9 @@ import { DEMO_REPLAY_FILENAMES } from "./demoReplayFiles.js";
 /**
  * The analysis-version guard: `public/replays/demo-summaries.json` doubles
  * as a snapshot of summarizeReplay()'s output over the bundled demo
- * replays. If this fails after an analysis change, bump ANALYSIS_VERSION in
- * analysisVersion.ts and run `npm run generate:demo-summaries` - that
- * marks every user's cached summaries stale so they get recomputed.
+ * replays. If this fails after upgrading @hopskipnfall/rmgr-analysis, run
+ * `npm run generate:demo-summaries`. The package's new ANALYSIS_VERSION marks
+ * every user's cached summaries stale so they get recomputed.
  */
 const replaysDir = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -52,7 +52,7 @@ describe("demo-summaries.json analysis snapshot", () => {
     }
     expect(
       JSON.parse(JSON.stringify(fresh)),
-      "analysis output changed: bump ANALYSIS_VERSION and run `npm run generate:demo-summaries`",
+      "analysis output changed: run `npm run generate:demo-summaries`",
     ).toEqual(file.games);
   }, 120_000);
 });

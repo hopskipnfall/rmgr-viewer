@@ -4,7 +4,7 @@ import type { GameSummary } from "../data/gameSummary";
 import {
   stageGeometry,
   supportsNeutralAnalysis,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { t } from "../i18n";
 import "./player.css";
 import { analyze, sessionsFor, type Entry, type Moment } from "./model";

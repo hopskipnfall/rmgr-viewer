@@ -5,10 +5,7 @@ import {
   GoodName,
 } from "@hopskipnfall/rmgr";
 import { describe, expect, it } from "vitest";
-import {
-  DREAM_LAND_STAGE_ID,
-  type Combo,
-} from "../packages/smash-analysis/src/index.js";
+import { DREAM_LAND_STAGE_ID, type Combo } from "@hopskipnfall/rmgr-analysis";
 import { computeComboClips, type ComboSearchCriteria } from "./playlist.js";
 
 function makeMockReplay(frames: Frame[]): Replay {

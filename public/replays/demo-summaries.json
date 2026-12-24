@@ -1,5 +1,5 @@
 {
-  "analysisVersion": 22,
+  "analysisVersion": 23,
   "games": [
     {
       "id": "g_mt9qi5yw_4sx",
@@ -42,9 +42,15 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
           "neutralHitsLanded": 8,
-          "stocksTaken": 3,
-          "killCombos": 0,
-          "combosList": [],
+          "stocksTaken": 4,
+          "killCombos": 1,
+          "combosList": [
+            {
+              "hitCount": 5,
+              "startDamage": 0,
+              "endDamage": 72
+            }
+          ],
           "openingsWon": 8,
           "openingsLost": 6,
           "openingsWonByReason": {
@@ -74,6 +80,42 @@
           "damageDealtOnOpenings": 411,
           "damageLeakOnOpenings": 0,
           "openingsConvertedToKill": 5,
+          "zCancelAttempts": 5,
+          "zCancelSuccesses": 4,
+          "attacks": {
+            "neutral": {
+              "uair": 15,
+              "special-n": 2,
+              "bair": 4,
+              "dair": 9,
+              "fair": 1,
+              "utilt": 1
+            },
+            "combo": {
+              "uair": 8,
+              "fair": 1,
+              "grab": 1,
+              "fthrow": 1,
+              "dair": 1,
+              "usmash": 1,
+              "nair": 1
+            },
+            "finisher": {
+              "dsmash": 1,
+              "dair": 2,
+              "fthrow": 1
+            },
+            "other": {
+              "utilt": 2,
+              "grab": 5,
+              "uair": 11,
+              "dair": 12,
+              "special-hi": 2,
+              "bair": 1,
+              "nair": 2,
+              "fair": 1
+            }
+          },
           "microStats": {
             "utilt-ness": 1
           }
@@ -122,6 +164,37 @@
           "damageDealtOnOpenings": 127,
           "damageLeakOnOpenings": 47,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 21,
+          "zCancelSuccesses": 17,
+          "attacks": {
+            "neutral": {
+              "dair": 3,
+              "grab": 3,
+              "fair": 4,
+              "nair": 2,
+              "bair": 9,
+              "uair": 2,
+              "special-lw": 2
+            },
+            "combo": {
+              "bthrow": 2,
+              "uair": 1
+            },
+            "finisher": {},
+            "other": {
+              "nair": 5,
+              "grab": 5,
+              "special-hi": 1,
+              "ftilt": 1,
+              "jab": 1,
+              "bair": 3,
+              "dair": 2,
+              "uair": 3,
+              "fair": 1,
+              "special-lw": 1,
+              "special-n": 1
+            }
+          },
           "microStats": {}
         }
       },
@@ -216,6 +289,46 @@
           "damageDealtOnOpenings": 289,
           "damageLeakOnOpenings": 70,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 15,
+          "zCancelSuccesses": 12,
+          "attacks": {
+            "neutral": {
+              "dsmash": 1,
+              "fair": 5,
+              "usmash": 3,
+              "bair": 14,
+              "grab": 2,
+              "utilt": 5,
+              "uair": 3,
+              "dair": 2,
+              "jab": 1,
+              "special-hi": 1
+            },
+            "combo": {
+              "fthrow": 4,
+              "nair": 2,
+              "utilt": 1,
+              "grab": 1,
+              "bthrow": 1
+            },
+            "finisher": {
+              "bair": 1,
+              "nair": 1
+            },
+            "other": {
+              "grab": 8,
+              "bair": 9,
+              "usmash": 3,
+              "utilt": 6,
+              "dair": 2,
+              "uair": 5,
+              "fair": 8,
+              "special-hi": 7,
+              "special-n": 1,
+              "nair": 1,
+              "dsmash": 1
+            }
+          },
           "microStats": {
             "smash-up": 2,
             "utilt-pikachu": 2
@@ -233,7 +346,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
           "neutralHitsLanded": 15,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 15,
@@ -275,6 +388,48 @@
           "damageDealtOnOpenings": 454,
           "damageLeakOnOpenings": 42,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 34,
+          "zCancelSuccesses": 28,
+          "attacks": {
+            "neutral": {
+              "bair": 8,
+              "utilt": 6,
+              "fair": 7,
+              "special-lw": 2,
+              "nair": 3,
+              "uair": 1,
+              "special-n": 2,
+              "dair": 4,
+              "dash-attack": 1,
+              "ftilt": 1
+            },
+            "combo": {
+              "dair": 1,
+              "utilt": 2,
+              "fair": 3,
+              "bair": 1,
+              "uair": 1,
+              "nair": 1
+            },
+            "finisher": {
+              "special-lw": 2,
+              "bair": 1,
+              "uair": 1
+            },
+            "other": {
+              "nair": 5,
+              "grab": 1,
+              "fair": 13,
+              "special-hi": 4,
+              "jab": 6,
+              "uair": 3,
+              "dair": 7,
+              "bair": 7,
+              "utilt": 9,
+              "ftilt": 2,
+              "dash-attack": 2
+            }
+          },
           "microStats": {}
         }
       },
@@ -363,6 +518,44 @@
           "damageDealtOnOpenings": 270,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 3,
+          "zCancelAttempts": 11,
+          "zCancelSuccesses": 9,
+          "attacks": {
+            "neutral": {
+              "dair": 2,
+              "bair": 5,
+              "grab": 4,
+              "utilt": 2,
+              "special-hi": 2,
+              "uair": 1,
+              "fair": 3,
+              "jab": 2
+            },
+            "combo": {
+              "fthrow": 2,
+              "bthrow": 2,
+              "bair": 2,
+              "grab": 1,
+              "utilt": 1,
+              "usmash": 1,
+              "special-lw": 1
+            },
+            "finisher": {
+              "bair": 1
+            },
+            "other": {
+              "grab": 7,
+              "nair": 3,
+              "uair": 7,
+              "fair": 12,
+              "bair": 14,
+              "special-hi": 14,
+              "utilt": 10,
+              "usmash": 2,
+              "dair": 3,
+              "fsmash": 1
+            }
+          },
           "microStats": {
             "smash-forward": 1,
             "smash-up": 1,
@@ -381,7 +574,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 2,
           "neutralHitsLanded": 14,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 2,
           "combosList": [
             {
@@ -434,6 +627,46 @@
           "damageDealtOnOpenings": 426,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 21,
+          "zCancelSuccesses": 18,
+          "attacks": {
+            "neutral": {
+              "special-n": 9,
+              "uair": 6,
+              "bair": 5,
+              "dair": 1,
+              "dash-attack": 1,
+              "jab": 1
+            },
+            "combo": {
+              "uair": 3,
+              "fair": 6,
+              "nair": 1,
+              "usmash": 1,
+              "utilt": 1,
+              "bair": 1,
+              "jab": 1
+            },
+            "finisher": {
+              "usmash": 2,
+              "bair": 1
+            },
+            "other": {
+              "jab": 14,
+              "special-hi": 8,
+              "fair": 8,
+              "uair": 10,
+              "bair": 12,
+              "dair": 7,
+              "utilt": 7,
+              "special-lw": 5,
+              "special-n": 13,
+              "ftilt": 1,
+              "dtilt": 1,
+              "dash-attack": 2,
+              "usmash": 1
+            }
+          },
           "microStats": {}
         }
       },
@@ -522,6 +755,39 @@
           "damageDealtOnOpenings": 330,
           "damageLeakOnOpenings": 42,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 41,
+          "zCancelSuccesses": 38,
+          "attacks": {
+            "neutral": {
+              "bair": 12,
+              "grab": 2,
+              "fair": 10,
+              "dair": 6,
+              "usmash": 1,
+              "uair": 4
+            },
+            "combo": {
+              "fthrow": 4,
+              "uair": 3,
+              "dair": 3,
+              "grab": 1,
+              "fair": 1
+            },
+            "finisher": {
+              "special-hi": 2
+            },
+            "other": {
+              "grab": 5,
+              "dair": 11,
+              "fair": 5,
+              "special-hi": 9,
+              "nair": 6,
+              "uair": 6,
+              "usmash": 1,
+              "bair": 3,
+              "dtilt": 1
+            }
+          },
           "microStats": {
             "smash-up": 1
           }
@@ -538,7 +804,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
           "neutralHitsLanded": 12,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 12,
@@ -580,6 +846,46 @@
           "damageDealtOnOpenings": 322,
           "damageLeakOnOpenings": 44,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 18,
+          "zCancelSuccesses": 17,
+          "attacks": {
+            "neutral": {
+              "bair": 14,
+              "grab": 9,
+              "special-hi": 4,
+              "uair": 15,
+              "utilt": 5,
+              "nair": 1,
+              "dair": 2
+            },
+            "combo": {
+              "utilt": 1,
+              "jab": 2,
+              "grab": 2,
+              "bthrow": 1,
+              "fthrow": 1,
+              "usmash": 1,
+              "nair": 1,
+              "uair": 2
+            },
+            "finisher": {
+              "bair": 1
+            },
+            "other": {
+              "special-hi": 12,
+              "usmash": 1,
+              "bair": 4,
+              "nair": 5,
+              "uair": 11,
+              "jab": 2,
+              "fair": 4,
+              "utilt": 2,
+              "grab": 1,
+              "ftilt": 3,
+              "special-n": 1,
+              "dtilt": 1
+            }
+          },
           "microStats": {}
         }
       },
@@ -626,7 +932,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 2,
           "neutralHitsLanded": 14,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 14,
@@ -667,6 +973,46 @@
           "damageDealtOnOpenings": 358,
           "damageLeakOnOpenings": 28,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 13,
+          "zCancelSuccesses": 11,
+          "attacks": {
+            "neutral": {
+              "special-lw": 1,
+              "special-n": 4,
+              "nair": 2,
+              "bair": 4,
+              "uair": 4,
+              "utilt": 5,
+              "dash-attack": 3,
+              "usmash": 1,
+              "fair": 1,
+              "special-hi": 1
+            },
+            "combo": {
+              "utilt": 4,
+              "fthrow": 1,
+              "uair": 1
+            },
+            "finisher": {
+              "dash-attack": 1,
+              "special-hi": 1
+            },
+            "other": {
+              "utilt": 7,
+              "dtilt": 1,
+              "grab": 1,
+              "special-lw": 4,
+              "special-hi": 6,
+              "fair": 1,
+              "special-n": 7,
+              "bair": 3,
+              "dair": 2,
+              "nair": 2,
+              "usmash": 2,
+              "uair": 4,
+              "fsmash": 1
+            }
+          },
           "microStats": {
             "smash-forward": 1,
             "utilt-link": 3
@@ -725,6 +1071,38 @@
           "damageDealtOnOpenings": 260,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 3,
+          "zCancelAttempts": 15,
+          "zCancelSuccesses": 6,
+          "attacks": {
+            "neutral": {
+              "fair": 5,
+              "bair": 7,
+              "dair": 6,
+              "utilt": 5,
+              "special-hi": 4
+            },
+            "combo": {
+              "utilt": 3,
+              "dair": 2
+            },
+            "finisher": {
+              "dair": 2,
+              "special-hi": 1
+            },
+            "other": {
+              "special-hi": 10,
+              "utilt": 10,
+              "special-n": 3,
+              "dair": 4,
+              "bair": 5,
+              "grab": 3,
+              "special-lw": 1,
+              "fair": 2,
+              "dash-attack": 2,
+              "uair": 1,
+              "nair": 1
+            }
+          },
           "microStats": {
             "utilt-link": 5
           }
@@ -805,6 +1183,38 @@
           "damageDealtOnOpenings": 187,
           "damageLeakOnOpenings": 10,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 14,
+          "zCancelSuccesses": 12,
+          "attacks": {
+            "neutral": {
+              "special-n": 2,
+              "usmash": 1,
+              "bair": 3,
+              "nair": 1,
+              "utilt": 2,
+              "fair": 2
+            },
+            "combo": {
+              "special-hi": 1
+            },
+            "finisher": {
+              "fair": 1
+            },
+            "other": {
+              "utilt": 4,
+              "special-hi": 4,
+              "special-lw": 3,
+              "special-n": 7,
+              "fair": 4,
+              "bair": 5,
+              "uair": 1,
+              "dash-attack": 1,
+              "usmash": 1,
+              "grab": 1,
+              "dair": 2,
+              "nair": 1
+            }
+          },
           "microStats": {
             "smash-up": 1,
             "utilt-link": 2
@@ -822,7 +1232,7 @@
           "angelAvoidSituations": 0,
           "angelAvoidSuccesses": 0,
           "neutralHitsLanded": 5,
-          "stocksTaken": 0,
+          "stocksTaken": 1,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 5,
@@ -854,6 +1264,30 @@
           "damageDealtOnOpenings": 85,
           "damageLeakOnOpenings": 23,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 2,
+          "zCancelSuccesses": 0,
+          "attacks": {
+            "neutral": {
+              "fair": 2,
+              "grab": 7,
+              "fthrow": 1,
+              "special-hi": 1,
+              "bair": 2
+            },
+            "combo": {
+              "bthrow": 1,
+              "fthrow": 2
+            },
+            "finisher": {
+              "bthrow": 1
+            },
+            "other": {
+              "grab": 5,
+              "special-hi": 7,
+              "bair": 1,
+              "nair": 2
+            }
+          },
           "microStats": {}
         }
       },
@@ -900,7 +1334,7 @@
           "angelAvoidSituations": 1,
           "angelAvoidSuccesses": 1,
           "neutralHitsLanded": 4,
-          "stocksTaken": 1,
+          "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 4,
@@ -929,6 +1363,29 @@
           "damageDealtOnOpenings": 140,
           "damageLeakOnOpenings": 14,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 3,
+          "zCancelSuccesses": 3,
+          "attacks": {
+            "neutral": {
+              "special-n": 1,
+              "dair": 1
+            },
+            "combo": {
+              "nair": 1,
+              "grab": 1,
+              "bthrow": 1
+            },
+            "finisher": {
+              "special-hi": 2
+            },
+            "other": {
+              "fair": 4,
+              "uair": 4,
+              "bair": 1,
+              "special-n": 2,
+              "nair": 2
+            }
+          },
           "microStats": {}
         },
         "1": {
@@ -972,6 +1429,24 @@
           "damageDealtOnOpenings": 32,
           "damageLeakOnOpenings": 32,
           "openingsConvertedToKill": 0,
+          "zCancelAttempts": 1,
+          "zCancelSuccesses": 1,
+          "attacks": {
+            "neutral": {
+              "grab": 2,
+              "bair": 1,
+              "uair": 1
+            },
+            "combo": {
+              "bthrow": 1
+            },
+            "finisher": {},
+            "other": {
+              "fair": 2,
+              "special-hi": 5,
+              "usmash": 1
+            }
+          },
           "microStats": {
             "smash-up": 1
           }
@@ -1020,7 +1495,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
           "neutralHitsLanded": 23,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 23,
@@ -1071,6 +1546,48 @@
           "damageDealtOnOpenings": 406,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 5,
+          "zCancelAttempts": 21,
+          "zCancelSuccesses": 18,
+          "attacks": {
+            "neutral": {
+              "special-n": 1,
+              "grab": 3,
+              "fair": 2,
+              "dair": 10,
+              "bair": 8,
+              "uair": 7,
+              "usmash": 1,
+              "dash-attack": 1,
+              "dsmash": 2,
+              "nair": 1,
+              "special-hi": 1
+            },
+            "combo": {
+              "uair": 1,
+              "bthrow": 5,
+              "grab": 1,
+              "special-hi": 2
+            },
+            "finisher": {
+              "special-hi": 2
+            },
+            "other": {
+              "jab": 4,
+              "special-n": 21,
+              "special-lw": 5,
+              "fair": 16,
+              "special-hi": 14,
+              "uair": 21,
+              "usmash": 1,
+              "dtilt": 1,
+              "dair": 9,
+              "grab": 3,
+              "nair": 3,
+              "bair": 4,
+              "utilt": 1,
+              "fsmash": 2
+            }
+          },
           "microStats": {
             "smash-forward": 1,
             "smash-up": 2
@@ -1139,6 +1656,40 @@
           "damageDealtOnOpenings": 292,
           "damageLeakOnOpenings": 98,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 19,
+          "zCancelSuccesses": 13,
+          "attacks": {
+            "neutral": {
+              "dair": 9,
+              "fair": 6,
+              "bair": 13,
+              "uair": 2,
+              "grab": 13,
+              "nair": 1,
+              "usmash": 3
+            },
+            "combo": {
+              "fthrow": 5,
+              "bthrow": 1
+            },
+            "finisher": {
+              "fsmash": 1,
+              "special-lw": 1
+            },
+            "other": {
+              "grab": 17,
+              "nair": 5,
+              "special-n": 15,
+              "dair": 6,
+              "special-lw": 7,
+              "special-hi": 8,
+              "uair": 5,
+              "fair": 5,
+              "usmash": 3,
+              "dsmash": 4,
+              "bair": 3
+            }
+          },
           "microStats": {
             "smash-up": 3,
             "smash-down": 1
@@ -1233,6 +1784,38 @@
           "damageDealtOnOpenings": 240,
           "damageLeakOnOpenings": 49,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 13,
+          "zCancelSuccesses": 10,
+          "attacks": {
+            "neutral": {
+              "dair": 4,
+              "grab": 1,
+              "fair": 1,
+              "jab": 1,
+              "special-hi": 1,
+              "bair": 1
+            },
+            "combo": {
+              "bthrow": 3,
+              "utilt": 2,
+              "uair": 1
+            },
+            "finisher": {
+              "special-hi": 2
+            },
+            "other": {
+              "nair": 3,
+              "uair": 10,
+              "fair": 5,
+              "special-hi": 7,
+              "dair": 5,
+              "special-n": 2,
+              "grab": 5,
+              "bair": 2,
+              "jab": 1,
+              "special-lw": 1
+            }
+          },
           "microStats": {}
         },
         "1": {
@@ -1247,7 +1830,7 @@
           "angelAvoidSituations": 0,
           "angelAvoidSuccesses": 0,
           "neutralHitsLanded": 8,
-          "stocksTaken": 0,
+          "stocksTaken": 1,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 8,
@@ -1286,6 +1869,36 @@
           "damageDealtOnOpenings": 131,
           "damageLeakOnOpenings": 46,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 4,
+          "zCancelSuccesses": 0,
+          "attacks": {
+            "neutral": {
+              "fair": 4,
+              "utilt": 2,
+              "bair": 1,
+              "getup-attack": 1,
+              "grab": 1,
+              "dash-attack": 2
+            },
+            "combo": {
+              "nair": 1,
+              "bair": 1
+            },
+            "finisher": {},
+            "other": {
+              "bair": 4,
+              "jab": 2,
+              "uair": 1,
+              "dash-attack": 3,
+              "fair": 2,
+              "utilt": 3,
+              "special-hi": 2,
+              "fsmash": 3,
+              "nair": 2,
+              "grab": 2,
+              "special-lw": 1
+            }
+          },
           "microStats": {
             "smash-forward": 2,
             "utilt-yoshi": 1
@@ -1335,7 +1948,7 @@
           "angelAvoidSituations": 1,
           "angelAvoidSuccesses": 1,
           "neutralHitsLanded": 4,
-          "stocksTaken": 1,
+          "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 4,
@@ -1367,6 +1980,35 @@
           "damageDealtOnOpenings": 174,
           "damageLeakOnOpenings": 11,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 3,
+          "zCancelSuccesses": 3,
+          "attacks": {
+            "neutral": {
+              "dair": 8,
+              "uair": 2,
+              "grab": 2,
+              "nair": 1
+            },
+            "combo": {
+              "utilt": 3,
+              "dair": 3,
+              "fair": 1
+            },
+            "finisher": {
+              "uair": 1
+            },
+            "other": {
+              "fair": 1,
+              "dair": 13,
+              "special-hi": 2,
+              "grab": 2,
+              "jab": 1,
+              "uair": 2,
+              "nair": 1,
+              "usmash": 2,
+              "bair": 1
+            }
+          },
           "microStats": {}
         },
         "1": {
@@ -1413,6 +2055,31 @@
           "damageDealtOnOpenings": 92,
           "damageLeakOnOpenings": 0,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 4,
+          "zCancelSuccesses": 0,
+          "attacks": {
+            "neutral": {
+              "bair": 4,
+              "fair": 2,
+              "grab": 1,
+              "dair": 1
+            },
+            "combo": {
+              "fthrow": 1
+            },
+            "finisher": {
+              "fair": 1
+            },
+            "other": {
+              "getup-attack": 1,
+              "nair": 2,
+              "dash-attack": 4,
+              "usmash": 1,
+              "ftilt": 2,
+              "bair": 1,
+              "utilt": 1
+            }
+          },
           "microStats": {}
         }
       },
@@ -1496,6 +2163,38 @@
           "damageDealtOnOpenings": 319,
           "damageLeakOnOpenings": 3,
           "openingsConvertedToKill": 3,
+          "zCancelAttempts": 15,
+          "zCancelSuccesses": 14,
+          "attacks": {
+            "neutral": {
+              "dair": 8,
+              "bair": 5,
+              "uair": 6,
+              "usmash": 1,
+              "grab": 1
+            },
+            "combo": {
+              "dair": 4,
+              "nair": 1,
+              "bthrow": 1,
+              "fair": 1
+            },
+            "finisher": {
+              "uair": 2,
+              "dair": 1
+            },
+            "other": {
+              "dair": 21,
+              "dsmash": 1,
+              "uair": 5,
+              "jab": 6,
+              "special-hi": 3,
+              "bair": 4,
+              "grab": 6,
+              "fair": 3,
+              "nair": 5
+            }
+          },
           "microStats": {}
         },
         "1": {
@@ -1510,7 +2209,7 @@
           "angelAvoidSituations": 1,
           "angelAvoidSuccesses": 1,
           "neutralHitsLanded": 12,
-          "stocksTaken": 1,
+          "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 12,
@@ -1547,6 +2246,33 @@
           "damageDealtOnOpenings": 238,
           "damageLeakOnOpenings": 67,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 3,
+          "zCancelSuccesses": 2,
+          "attacks": {
+            "neutral": {
+              "dair": 9,
+              "fair": 2,
+              "nair": 3,
+              "bair": 2,
+              "grab": 4,
+              "uair": 1
+            },
+            "combo": {
+              "fair": 1,
+              "fthrow": 1
+            },
+            "finisher": {
+              "bthrow": 2
+            },
+            "other": {
+              "grab": 12,
+              "dair": 5,
+              "fair": 5,
+              "bair": 2,
+              "nair": 2,
+              "special-n": 1
+            }
+          },
           "microStats": {}
         }
       },
@@ -1593,7 +2319,7 @@
           "angelAvoidSituations": 0,
           "angelAvoidSuccesses": 0,
           "neutralHitsLanded": 5,
-          "stocksTaken": 0,
+          "stocksTaken": 1,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 5,
@@ -1624,6 +2350,27 @@
           "damageDealtOnOpenings": 104,
           "damageLeakOnOpenings": 27,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 2,
+          "zCancelSuccesses": 1,
+          "attacks": {
+            "neutral": {
+              "fsmash": 1,
+              "dair": 1,
+              "grab": 1
+            },
+            "combo": {},
+            "finisher": {
+              "bair": 1
+            },
+            "other": {
+              "dair": 9,
+              "bair": 2,
+              "special-hi": 1,
+              "fair": 2,
+              "jab": 1,
+              "special-n": 1
+            }
+          },
           "microStats": {}
         },
         "1": {
@@ -1669,6 +2416,29 @@
           "damageDealtOnOpenings": 55,
           "damageLeakOnOpenings": 27,
           "openingsConvertedToKill": 0,
+          "zCancelAttempts": 2,
+          "zCancelSuccesses": 2,
+          "attacks": {
+            "neutral": {
+              "fair": 1,
+              "dair": 1,
+              "grab": 3,
+              "uair": 1,
+              "bair": 1
+            },
+            "combo": {
+              "bthrow": 2
+            },
+            "finisher": {},
+            "other": {
+              "nair": 3,
+              "grab": 3,
+              "dair": 1,
+              "getup-attack": 1,
+              "bair": 2,
+              "fair": 1
+            }
+          },
           "microStats": {}
         }
       },
@@ -1756,6 +2526,47 @@
           "damageDealtOnOpenings": 303,
           "damageLeakOnOpenings": 74,
           "openingsConvertedToKill": 3,
+          "zCancelAttempts": 9,
+          "zCancelSuccesses": 9,
+          "attacks": {
+            "neutral": {
+              "bair": 7,
+              "special-hi": 1,
+              "fsmash": 3,
+              "fair": 2,
+              "dair": 4,
+              "dash-attack": 1,
+              "special-lw": 1,
+              "grab": 2,
+              "special-n": 1
+            },
+            "combo": {
+              "jab": 1,
+              "special-lw": 1,
+              "fthrow": 1,
+              "bthrow": 2
+            },
+            "finisher": {
+              "bair": 1,
+              "fsmash": 1,
+              "dtilt": 1
+            },
+            "other": {
+              "bair": 5,
+              "nair": 3,
+              "dair": 11,
+              "fair": 7,
+              "special-hi": 7,
+              "special-n": 14,
+              "special-lw": 1,
+              "jab": 5,
+              "dash-attack": 1,
+              "grab": 2,
+              "fsmash": 1,
+              "ftilt": 3,
+              "dsmash": 1
+            }
+          },
           "microStats": {}
         },
         "1": {
@@ -1770,7 +2581,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 2,
           "neutralHitsLanded": 10,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 10,
@@ -1811,6 +2622,39 @@
           "damageDealtOnOpenings": 242,
           "damageLeakOnOpenings": 44,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 0,
+          "zCancelSuccesses": 0,
+          "attacks": {
+            "neutral": {
+              "uair": 15,
+              "utilt": 2,
+              "ftilt": 1,
+              "bair": 5,
+              "fair": 1,
+              "dair": 1,
+              "grab": 3,
+              "fthrow": 1
+            },
+            "combo": {
+              "fthrow": 2,
+              "utilt": 1,
+              "bthrow": 2
+            },
+            "finisher": {
+              "dsmash": 1,
+              "dair": 1
+            },
+            "other": {
+              "dair": 15,
+              "uair": 26,
+              "grab": 10,
+              "dsmash": 3,
+              "bair": 2,
+              "special-hi": 7,
+              "utilt": 1,
+              "ledge-attack": 1
+            }
+          },
           "microStats": {
             "utilt-ness": 1
           }
@@ -1859,7 +2703,7 @@
           "angelAvoidSituations": 0,
           "angelAvoidSuccesses": 0,
           "neutralHitsLanded": 2,
-          "stocksTaken": 0,
+          "stocksTaken": 1,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 2,
@@ -1883,6 +2727,34 @@
           "damageDealtOnOpenings": 99,
           "damageLeakOnOpenings": 0,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 2,
+          "zCancelSuccesses": 2,
+          "attacks": {
+            "neutral": {
+              "dair": 2,
+              "nair": 1,
+              "grab": 2,
+              "utilt": 1
+            },
+            "combo": {
+              "grab": 1,
+              "uair": 1,
+              "fair": 1,
+              "bair": 1
+            },
+            "finisher": {},
+            "other": {
+              "fthrow": 1,
+              "fair": 1,
+              "jab": 1,
+              "dair": 2,
+              "special-n": 4,
+              "bair": 1,
+              "dsmash": 1,
+              "nair": 3,
+              "utilt": 1
+            }
+          },
           "microStats": {
             "smash-down": 1
           }
@@ -1923,6 +2795,30 @@
           "damageDealtOnOpenings": 65,
           "damageLeakOnOpenings": 9,
           "openingsConvertedToKill": 0,
+          "zCancelAttempts": 0,
+          "zCancelSuccesses": 0,
+          "attacks": {
+            "neutral": {
+              "uair": 3,
+              "utilt": 1,
+              "grab": 1,
+              "dair": 1
+            },
+            "combo": {
+              "dair": 1,
+              "grab": 1,
+              "bthrow": 2
+            },
+            "finisher": {},
+            "other": {
+              "uair": 2,
+              "utilt": 1,
+              "bair": 3,
+              "grab": 3,
+              "dair": 2,
+              "special-hi": 1
+            }
+          },
           "microStats": {}
         }
       },
@@ -1969,7 +2865,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
           "neutralHitsLanded": 19,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 1,
           "combosList": [
             {
@@ -2014,6 +2910,47 @@
           "damageDealtOnOpenings": 501,
           "damageLeakOnOpenings": 28,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 14,
+          "zCancelSuccesses": 13,
+          "attacks": {
+            "neutral": {
+              "dair": 2,
+              "uair": 1,
+              "fair": 5,
+              "nair": 9,
+              "jab": 1,
+              "grab": 5,
+              "bair": 3,
+              "usmash": 2,
+              "dsmash": 1
+            },
+            "combo": {
+              "utilt": 2,
+              "usmash": 1,
+              "fthrow": 2,
+              "bair": 1,
+              "grab": 1
+            },
+            "finisher": {
+              "usmash": 1,
+              "bthrow": 1,
+              "special-lw": 1
+            },
+            "other": {
+              "utilt": 4,
+              "uair": 4,
+              "fair": 8,
+              "dair": 8,
+              "dsmash": 2,
+              "special-n": 2,
+              "bair": 4,
+              "nair": 10,
+              "fsmash": 2,
+              "jab": 1,
+              "dtilt": 1,
+              "usmash": 1
+            }
+          },
           "microStats": {
             "smash-forward": 1,
             "smash-up": 1,
@@ -2071,6 +3008,35 @@
           "damageDealtOnOpenings": 181,
           "damageLeakOnOpenings": 17,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 10,
+          "zCancelSuccesses": 5,
+          "attacks": {
+            "neutral": {
+              "bair": 8,
+              "nair": 2,
+              "dair": 8,
+              "grab": 2,
+              "dash-attack": 4,
+              "fair": 2,
+              "ftilt": 1,
+              "fsmash": 1
+            },
+            "combo": {
+              "fthrow": 1
+            },
+            "finisher": {
+              "bair": 1
+            },
+            "other": {
+              "dair": 8,
+              "bair": 3,
+              "grab": 7,
+              "special-hi": 13,
+              "nair": 2,
+              "fair": 4,
+              "special-lw": 2
+            }
+          },
           "microStats": {
             "smash-forward": 1
           }
@@ -2119,9 +3085,15 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
           "neutralHitsLanded": 11,
-          "stocksTaken": 3,
-          "killCombos": 0,
-          "combosList": [],
+          "stocksTaken": 4,
+          "killCombos": 1,
+          "combosList": [
+            {
+              "hitCount": 8,
+              "startDamage": 139,
+              "endDamage": 176
+            }
+          ],
           "openingsWon": 11,
           "openingsLost": 7,
           "openingsWonByReason": {
@@ -2150,6 +3122,42 @@
           "damageDealtOnOpenings": 411,
           "damageLeakOnOpenings": 18,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 10,
+          "zCancelSuccesses": 10,
+          "attacks": {
+            "neutral": {
+              "special-n": 1,
+              "bair": 2,
+              "nair": 6,
+              "grab": 7,
+              "dair": 1
+            },
+            "combo": {
+              "fthrow": 6,
+              "uair": 3,
+              "utilt": 1,
+              "grab": 2,
+              "special-lw": 1,
+              "jab": 1
+            },
+            "finisher": {
+              "nair": 1,
+              "dsmash": 2
+            },
+            "other": {
+              "bair": 4,
+              "dair": 13,
+              "grab": 8,
+              "fair": 5,
+              "uair": 2,
+              "utilt": 1,
+              "fsmash": 1,
+              "nair": 7,
+              "dsmash": 2,
+              "special-n": 2,
+              "jab": 2
+            }
+          },
           "microStats": {
             "smash-down": 1
           }
@@ -2197,6 +3205,36 @@
           "damageDealtOnOpenings": 206,
           "damageLeakOnOpenings": 6,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 6,
+          "zCancelSuccesses": 5,
+          "attacks": {
+            "neutral": {
+              "special-n": 2,
+              "grab": 16,
+              "dash-attack": 1,
+              "bair": 1
+            },
+            "combo": {
+              "fthrow": 5,
+              "uair": 1,
+              "grab": 1,
+              "bthrow": 1
+            },
+            "finisher": {
+              "bthrow": 1,
+              "bair": 1
+            },
+            "other": {
+              "grab": 13,
+              "bair": 4,
+              "uair": 7,
+              "fair": 4,
+              "nair": 3,
+              "special-hi": 5,
+              "dair": 1,
+              "special-n": 10
+            }
+          },
           "microStats": {}
         }
       },
@@ -2270,6 +3308,29 @@
           "damageDealtOnOpenings": 105,
           "damageLeakOnOpenings": 21,
           "openingsConvertedToKill": 0,
+          "zCancelAttempts": 2,
+          "zCancelSuccesses": 2,
+          "attacks": {
+            "neutral": {
+              "dair": 1,
+              "grab": 4,
+              "nair": 2
+            },
+            "combo": {
+              "grab": 1,
+              "fthrow": 1,
+              "uair": 1
+            },
+            "finisher": {},
+            "other": {
+              "nair": 5,
+              "bair": 4,
+              "dair": 3,
+              "grab": 1,
+              "uair": 1,
+              "dash-attack": 1
+            }
+          },
           "microStats": {}
         },
         "1": {
@@ -2284,7 +3345,7 @@
           "angelAvoidSituations": 0,
           "angelAvoidSuccesses": 0,
           "neutralHitsLanded": 3,
-          "stocksTaken": 0,
+          "stocksTaken": 1,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 3,
@@ -2311,6 +3372,25 @@
           "damageDealtOnOpenings": 60,
           "damageLeakOnOpenings": 9,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 2,
+          "zCancelSuccesses": 2,
+          "attacks": {
+            "neutral": {
+              "grab": 5
+            },
+            "combo": {
+              "fthrow": 2
+            },
+            "finisher": {},
+            "other": {
+              "fair": 2,
+              "grab": 5,
+              "bair": 2,
+              "nair": 1,
+              "fsmash": 2,
+              "special-hi": 2
+            }
+          },
           "microStats": {}
         }
       },
@@ -2357,7 +3437,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 2,
           "neutralHitsLanded": 13,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 2,
           "combosList": [
             {
@@ -2407,6 +3487,45 @@
           "damageDealtOnOpenings": 403,
           "damageLeakOnOpenings": 17,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 21,
+          "zCancelSuccesses": 21,
+          "attacks": {
+            "neutral": {
+              "fair": 4,
+              "dair": 2,
+              "utilt": 6,
+              "bair": 4,
+              "nair": 3,
+              "dash-attack": 3,
+              "special-n": 1
+            },
+            "combo": {
+              "uair": 2,
+              "fair": 2,
+              "utilt": 3,
+              "ftilt": 1,
+              "special-hi": 1
+            },
+            "finisher": {
+              "uair": 2,
+              "fair": 2
+            },
+            "other": {
+              "fair": 14,
+              "utilt": 9,
+              "dair": 8,
+              "uair": 4,
+              "special-hi": 1,
+              "bair": 5,
+              "special-lw": 2,
+              "nair": 4,
+              "dash-attack": 3,
+              "ftilt": 2,
+              "jab": 1,
+              "usmash": 1,
+              "special-n": 1
+            }
+          },
           "microStats": {
             "utilt-yoshi": 4
           }
@@ -2462,6 +3581,35 @@
           "damageDealtOnOpenings": 279,
           "damageLeakOnOpenings": 69,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 15,
+          "zCancelSuccesses": 8,
+          "attacks": {
+            "neutral": {
+              "uair": 7,
+              "grab": 8,
+              "fair": 4
+            },
+            "combo": {
+              "bthrow": 5,
+              "fthrow": 3
+            },
+            "finisher": {
+              "bair": 1
+            },
+            "other": {
+              "fair": 11,
+              "grab": 14,
+              "dair": 1,
+              "bair": 6,
+              "nair": 5,
+              "uair": 8,
+              "usmash": 2,
+              "fsmash": 1,
+              "ledge-attack": 1,
+              "dsmash": 1,
+              "special-hi": 1
+            }
+          },
           "microStats": {
             "smash-down": 1
           }
@@ -2510,7 +3658,7 @@
           "angelAvoidSituations": 3,
           "angelAvoidSuccesses": 3,
           "neutralHitsLanded": 9,
-          "stocksTaken": 3,
+          "stocksTaken": 4,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 9,
@@ -2545,6 +3693,40 @@
           "damageDealtOnOpenings": 375,
           "damageLeakOnOpenings": 25,
           "openingsConvertedToKill": 4,
+          "zCancelAttempts": 25,
+          "zCancelSuccesses": 24,
+          "attacks": {
+            "neutral": {
+              "bair": 5,
+              "dair": 1,
+              "special-lw": 1,
+              "utilt": 1,
+              "fair": 1,
+              "nair": 3
+            },
+            "combo": {
+              "ftilt": 2,
+              "uair": 2,
+              "bair": 1,
+              "utilt": 2,
+              "dash-attack": 1
+            },
+            "finisher": {
+              "fair": 2,
+              "bair": 1
+            },
+            "other": {
+              "bair": 5,
+              "nair": 7,
+              "ftilt": 2,
+              "utilt": 3,
+              "fair": 5,
+              "fsmash": 2,
+              "dair": 6,
+              "special-hi": 1,
+              "jab": 3
+            }
+          },
           "microStats": {
             "utilt-yoshi": 2
           }
@@ -2596,6 +3778,31 @@
           "damageDealtOnOpenings": 84,
           "damageLeakOnOpenings": 48,
           "openingsConvertedToKill": 0,
+          "zCancelAttempts": 7,
+          "zCancelSuccesses": 5,
+          "attacks": {
+            "neutral": {
+              "dair": 3,
+              "bair": 3,
+              "grab": 5,
+              "dash-attack": 1
+            },
+            "combo": {
+              "bthrow": 1
+            },
+            "finisher": {},
+            "other": {
+              "bair": 1,
+              "usmash": 1,
+              "nair": 5,
+              "dair": 4,
+              "grab": 8,
+              "fair": 5,
+              "special-n": 4,
+              "special-lw": 2,
+              "special-hi": 1
+            }
+          },
           "microStats": {
             "smash-up": 1
           }
@@ -2676,6 +3883,28 @@
           "damageDealtOnOpenings": 125,
           "damageLeakOnOpenings": 0,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 1,
+          "zCancelSuccesses": 1,
+          "attacks": {
+            "neutral": {
+              "fair": 1,
+              "nair": 1
+            },
+            "combo": {
+              "utilt": 1,
+              "uair": 2,
+              "nair": 1
+            },
+            "finisher": {
+              "fair": 1
+            },
+            "other": {
+              "utilt": 4,
+              "bair": 1,
+              "ftilt": 1,
+              "dair": 1
+            }
+          },
           "microStats": {
             "utilt-yoshi": 1
           }
@@ -2692,7 +3921,7 @@
           "angelAvoidSituations": 0,
           "angelAvoidSuccesses": 0,
           "neutralHitsLanded": 2,
-          "stocksTaken": 0,
+          "stocksTaken": 1,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 2,
@@ -2718,6 +3947,26 @@
           "damageDealtOnOpenings": 66,
           "damageLeakOnOpenings": 4,
           "openingsConvertedToKill": 1,
+          "zCancelAttempts": 0,
+          "zCancelSuccesses": 0,
+          "attacks": {
+            "neutral": {
+              "uair": 2,
+              "grab": 1
+            },
+            "combo": {
+              "fthrow": 1,
+              "fair": 1,
+              "bthrow": 1
+            },
+            "finisher": {
+              "fsmash": 1
+            },
+            "other": {
+              "uair": 1,
+              "grab": 2
+            }
+          },
           "microStats": {}
         }
       },
@@ -2764,7 +4013,7 @@
           "angelAvoidSituations": 2,
           "angelAvoidSuccesses": 2,
           "neutralHitsLanded": 17,
-          "stocksTaken": 2,
+          "stocksTaken": 3,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 17,
@@ -2809,6 +4058,39 @@
           "damageDealtOnOpenings": 320,
           "damageLeakOnOpenings": 61,
           "openingsConvertedToKill": 3,
+          "zCancelAttempts": 9,
+          "zCancelSuccesses": 8,
+          "attacks": {
+            "neutral": {
+              "fair": 1,
+              "bair": 1,
+              "uair": 4,
+              "grab": 1
+            },
+            "combo": {
+              "uair": 3,
+              "grab": 1,
+              "fthrow": 1
+            },
+            "finisher": {
+              "dsmash": 1,
+              "fair": 1
+            },
+            "other": {
+              "uair": 15,
+              "fsmash": 1,
+              "special-hi": 12,
+              "fair": 11,
+              "utilt": 3,
+              "special-lw": 4,
+              "dair": 6,
+              "nair": 5,
+              "bair": 2,
+              "usmash": 1,
+              "special-n": 8,
+              "dsmash": 1
+            }
+          },
           "microStats": {
             "smash-forward": 1
           }
@@ -2870,6 +4152,36 @@
           "damageDealtOnOpenings": 347,
           "damageLeakOnOpenings": 82,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 10,
+          "zCancelSuccesses": 5,
+          "attacks": {
+            "neutral": {
+              "uair": 2,
+              "grab": 6,
+              "bair": 1,
+              "fair": 1
+            },
+            "combo": {
+              "fthrow": 5,
+              "fair": 1,
+              "bthrow": 3
+            },
+            "finisher": {
+              "uair": 1
+            },
+            "other": {
+              "uair": 14,
+              "dair": 5,
+              "grab": 14,
+              "dtilt": 3,
+              "nair": 4,
+              "special-lw": 1,
+              "usmash": 3,
+              "special-hi": 7,
+              "fsmash": 2,
+              "fair": 1
+            }
+          },
           "microStats": {}
         }
       },
@@ -2957,6 +4269,40 @@
           "damageDealtOnOpenings": 279,
           "damageLeakOnOpenings": 45,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 14,
+          "zCancelSuccesses": 14,
+          "attacks": {
+            "neutral": {
+              "special-n": 4,
+              "dair": 4,
+              "fair": 3,
+              "nair": 1,
+              "uair": 4,
+              "dsmash": 2,
+              "bair": 1
+            },
+            "combo": {
+              "special-hi": 1,
+              "utilt": 1,
+              "uair": 2
+            },
+            "finisher": {
+              "dsmash": 1,
+              "bair": 1
+            },
+            "other": {
+              "nair": 3,
+              "special-hi": 6,
+              "uair": 5,
+              "bair": 2,
+              "fair": 16,
+              "special-n": 5,
+              "dair": 6,
+              "special-lw": 4,
+              "ledge-attack": 1,
+              "usmash": 1
+            }
+          },
           "microStats": {
             "smash-up": 1,
             "smash-down": 1
@@ -2974,7 +4320,7 @@
           "angelAvoidSituations": 1,
           "angelAvoidSuccesses": 1,
           "neutralHitsLanded": 11,
-          "stocksTaken": 1,
+          "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 11,
@@ -3015,6 +4361,38 @@
           "damageDealtOnOpenings": 199,
           "damageLeakOnOpenings": 12,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 12,
+          "zCancelSuccesses": 7,
+          "attacks": {
+            "neutral": {
+              "dair": 8,
+              "grab": 4,
+              "fair": 3,
+              "bair": 3,
+              "nair": 1,
+              "utilt": 1
+            },
+            "combo": {
+              "fthrow": 2,
+              "utilt": 2,
+              "bair": 1,
+              "nair": 1
+            },
+            "finisher": {},
+            "other": {
+              "grab": 6,
+              "dair": 9,
+              "getup-attack": 1,
+              "nair": 4,
+              "uair": 1,
+              "fair": 9,
+              "dash-attack": 2,
+              "special-hi": 3,
+              "fsmash": 2,
+              "utilt": 3,
+              "bair": 2
+            }
+          },
           "microStats": {}
         }
       },
@@ -3061,7 +4439,7 @@
           "angelAvoidSituations": 1,
           "angelAvoidSuccesses": 1,
           "neutralHitsLanded": 7,
-          "stocksTaken": 1,
+          "stocksTaken": 2,
           "killCombos": 0,
           "combosList": [],
           "openingsWon": 7,
@@ -3099,6 +4477,38 @@
           "damageDealtOnOpenings": 131,
           "damageLeakOnOpenings": 18,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 11,
+          "zCancelSuccesses": 11,
+          "attacks": {
+            "neutral": {
+              "bair": 3,
+              "dair": 5,
+              "fair": 2,
+              "uair": 2,
+              "jab": 1,
+              "grab": 2,
+              "nair": 1
+            },
+            "combo": {
+              "fthrow": 2,
+              "bair": 1
+            },
+            "finisher": {
+              "bthrow": 1,
+              "fair": 1
+            },
+            "other": {
+              "grab": 4,
+              "utilt": 1,
+              "bair": 4,
+              "dair": 3,
+              "jab": 2,
+              "special-hi": 6,
+              "fair": 4,
+              "uair": 1,
+              "dtilt": 1
+            }
+          },
           "microStats": {}
         },
         "1": {
@@ -3151,6 +4561,36 @@
           "damageDealtOnOpenings": 275,
           "damageLeakOnOpenings": 71,
           "openingsConvertedToKill": 2,
+          "zCancelAttempts": 9,
+          "zCancelSuccesses": 5,
+          "attacks": {
+            "neutral": {
+              "bair": 2,
+              "uair": 1,
+              "utilt": 2,
+              "fair": 3,
+              "dair": 6,
+              "grab": 3,
+              "nair": 2
+            },
+            "combo": {
+              "fthrow": 6,
+              "bthrow": 1,
+              "grab": 1
+            },
+            "finisher": {
+              "bair": 2
+            },
+            "other": {
+              "dair": 4,
+              "usmash": 1,
+              "bair": 5,
+              "nair": 3,
+              "fair": 9,
+              "grab": 10,
+              "utilt": 9
+            }
+          },
           "microStats": {}
         }
       },

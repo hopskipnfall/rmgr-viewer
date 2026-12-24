@@ -5,7 +5,7 @@ import {
   stageLedges,
   type PlatformSpec,
   LEDGE_GRAB_ZONE_WIDTH,
-} from "../../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import {
   stageData,
   stageShape,

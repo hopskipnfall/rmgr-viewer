@@ -126,4 +126,4 @@ export {
   type EggExplosionEvent,
   isEggThrowObject,
   extractEggExplosions,
-} from "../../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";

@@ -12,7 +12,7 @@ import { hasVideoLink } from "../video/youtubeSync.js";
 import {
   supportsNeutralAnalysis,
   edgeGuardEffectivenessGrade,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { groupGamesIntoSessions, type SessionGroup } from "../data/session.js";
 
 function formatDuration(frames: number): string {

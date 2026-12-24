@@ -2,7 +2,7 @@ import { getCharacterFamily, type CharacterFamily } from "@hopskipnfall/rmgr";
 import type {
   DICardinalDirection,
   NeutralMoveId,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { getLanguage, type Language } from "./i18n.js";
 
 /** Display text for the ids the analysis library returns. */

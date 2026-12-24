@@ -42,7 +42,7 @@ import {
   type RecoveryVerdictFrame,
   extractAllHitsWithDI,
   type HitDIResult,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import {
   drawPikachuPolygons,
   drawFalconPolygons,

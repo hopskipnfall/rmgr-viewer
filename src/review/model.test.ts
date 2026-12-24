@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createDefaultIdentity } from "../data/identity";
-import { createEmptyCounters } from "../../packages/smash-analysis/src/index.js";
+import { createEmptyCounters } from "@hopskipnfall/rmgr-analysis";
 import {
   serializeGameSummary,
   deserializeGameSummary,

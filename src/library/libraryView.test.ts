@@ -4,7 +4,7 @@ import type { GameSummary } from "../data/gameSummary.js";
 import {
   type RawCounters,
   DREAM_LAND_STAGE_ID,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 
 interface FakeEl {
   hidden: boolean;

@@ -4,7 +4,7 @@ import {
   stageBlastZone,
   DREAM_LAND_STAGE_ID,
   recoveryZoneBoundary,
-} from "../../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import type { BackgroundTheme } from "../common/index.js";
 
 // Whispy Woods wind-affected box on Dream Land, in world units

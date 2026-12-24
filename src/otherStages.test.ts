@@ -27,7 +27,7 @@ import {
   stageHeatmapBounds,
   stageLedges,
   stageSlopes,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { summarizeReplay, type GameSummary } from "./data/gameSummary.js";
 import { stageName } from "./lookups.js";
 import { STAGE_CAMERA_VALUES } from "./originalCameraData.js";

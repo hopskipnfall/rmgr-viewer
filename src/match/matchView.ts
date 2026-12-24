@@ -43,7 +43,7 @@ import {
   getShieldPressureSituations,
   type JigglypuffFThrowEvent,
   type ShieldPressureEvent,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import {
   getSeatedPorts,
   getRemixSettingValueName,

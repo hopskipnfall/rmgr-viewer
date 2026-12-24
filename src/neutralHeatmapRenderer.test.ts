@@ -4,7 +4,7 @@ import {
   HEATMAP_ME_COLOR,
   HEATMAP_OPPONENT_COLOR,
 } from "./neutralHeatmapRenderer.js";
-import { DREAM_LAND_STAGE_ID } from "../packages/smash-analysis/src/index.js";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis";
 
 describe("renderNeutralHeatmap", () => {
   it("draws using blue (HEATMAP_ME_COLOR) when target is me and ignores opponent points", () => {

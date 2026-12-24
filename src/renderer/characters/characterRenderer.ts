@@ -4,7 +4,7 @@ import {
   type RecoveryVerdictFrame,
   selectDisplayedInput,
   VARIANT_TO_BASE_ID,
-} from "../../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 export interface RecoveryJumpMark {
   readonly frame: number;
   readonly worldX: number;
