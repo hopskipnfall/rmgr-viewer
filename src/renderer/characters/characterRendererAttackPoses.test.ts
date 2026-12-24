@@ -839,13 +839,25 @@ describe("drawPlayer posed attack drawings (all 12 fighters)", () => {
       }
     }
 
-    // Remix fighter without a custom dash-attack pose (Falco 0x1d) still gets the legacy lean
+    // Remix fighter with a custom dash-attack pose (Falco 0x1d) skips the legacy lean
     const falcoDash = renderFighter({
       characterId: 0x1d,
       actionStateId: 0xc0,
       actionFrameCounter: 2,
+      holdAttackPoseUntilEnd: false,
     });
-    expect(falcoDash.hasRotate()).toBe(true);
+    expect(falcoDash.hasRotate()).toBe(false);
     expect(falcoDash.saveCount()).toBe(falcoDash.restoreCount());
+
+    // Mad Piano (0x36) and Remix polygons (0x55) without custom art poses keep the legacy lean
+    for (const id of [0x36, 0x55]) {
+      const legacyDash = renderFighter({
+        characterId: id,
+        actionStateId: 0xc0,
+        actionFrameCounter: 2,
+      });
+      expect(legacyDash.hasRotate()).toBe(true);
+      expect(legacyDash.saveCount()).toBe(legacyDash.restoreCount());
+    }
   });
 });

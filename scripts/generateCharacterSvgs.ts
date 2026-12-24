@@ -469,7 +469,7 @@ const CHARACTERS: CharacterDef[] = [
     name: "Bowser",
     methodName: "drawBowserPolygons",
     playerColor: "#ef4444",
-    heightPx: 94,
+    heightPx: 80,
     halfWidth: 46,
   },
   {
@@ -541,7 +541,7 @@ const CHARACTERS: CharacterDef[] = [
     name: "Giga Bowser",
     methodName: "drawGigaBowserPolygons",
     playerColor: "#b91c1c",
-    heightPx: 98,
+    heightPx: 90,
     halfWidth: 48,
   },
   {

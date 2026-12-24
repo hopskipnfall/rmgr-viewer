@@ -272,11 +272,57 @@ function findPose(
     );
 }
 
+/**
+ * The 31 Smash Remix fighters whose custom vector art follows their real
+ * skeletons and poses (excludes Mad Piano 0x36 and Remix polygons 0x4d..0x60).
+ */
+export const REMIX_ART_IDS: ReadonlySet<number> = new Set([
+  0x1d, // Falco
+  0x1e, // Ganondorf
+  0x1f, // Young Link
+  0x20, // Dr. Mario
+  0x21, // Wario
+  0x22, // Dark Samus
+  0x26, // Lucas
+  0x34, // Bowser
+  0x35, // Giga Bowser
+  0x37, // Wolf
+  0x38, // Conker
+  0x39, // Mewtwo
+  0x3a, // Marth
+  0x3b, // Sonic
+  0x3c, // Sandbag
+  0x3d, // Super Sonic
+  0x3e, // Sheik
+  0x3f, // Marina
+  0x40, // King Dedede
+  0x41, // Goemon
+  0x42, // Peppy
+  0x43, // Slippy
+  0x44, // Banjo
+  0x45, // Metal Luigi
+  0x46, // Ebisumaru
+  0x47, // Dragon King
+  0x48, // Crash
+  0x49, // Peach
+  0x4a, // Roy
+  0x4b, // Dr. Luigi
+  0x4c, // Lanky Kong
+]);
+
 /** Whether a fighter has a custom art pose for this action state on any frame. */
 export function hasArtPoseForState(
   characterId: number,
   actionStateId: number,
 ): boolean {
+  if (
+    REMIX_ART_IDS.has(characterId) &&
+    remixPoses
+      .get(actionStateId)
+      ?.some((entry) => entry.characterIds.includes(characterId))
+  ) {
+    return true;
+  }
   return (
     Boolean(
       attacks
@@ -292,18 +338,23 @@ export function hasArtPoseForState(
 }
 
 /**
- * The pose the fighters' art is drawn in: an original fighter's ledge hang, grab, throw or special
- * (actionSkeletons.ts), falling back to getSkeletonPose for attacks, Fox's blaster and standing.
- * When holdUntilAttackEnd is true, both attacks and windowed action poses (grabs, specials) hold
- * from their onset frame until the state ends.
+ * The pose the fighters' art is drawn in: the 31 Smash Remix fighters' poses
+ * (remixSkeletons.ts), plus the original twelve fighters' ledge hang, grab,
+ * throw, special, attack and Fox blaster poses, falling back to standing.
+ * When holdUntilAttackEnd is true, both attacks and windowed action poses
+ * (grabs, specials) hold from their onset frame until the state ends.
  *
- * Smash Remix's own fighters' poses are left out: their art is drawn standing only.
+ * Remix polygons (0x4d..0x60) remain on standing art.
  */
 export function getArtPose(
   state: Parameters<typeof getSkeletonPose>[0],
   goodName?: string,
   holdUntilAttackEnd?: boolean,
 ): SkeletonPose | null {
+  if (REMIX_ART_IDS.has(state.characterId)) {
+    const remix = findPose(remixPoses, state, holdUntilAttackEnd);
+    if (remix) return remix.pose(false);
+  }
   const action = findPose(actions, state, holdUntilAttackEnd);
   if (!action) return getSkeletonPose(state, goodName, holdUntilAttackEnd);
   return action.pose(usesJapanese(state.characterId, goodName));

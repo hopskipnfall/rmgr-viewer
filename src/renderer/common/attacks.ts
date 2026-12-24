@@ -4,6 +4,7 @@ import {
   isFalconCharacter,
   isSamusCharacter,
   isLinkCharacter,
+  isLucasCharacter,
 } from "./characterSpecials.js";
 
 export type AttackType =
@@ -57,14 +58,16 @@ export function getAttackInfo(
   }
 
   // Grabs (Grab / GrabPull / GrabWait)
-  // Note: Link and Samus in GrabWait are holding an opponent; grapple/hookshot is retracted
+  // Note: Link, Samus, and Lucas in GrabWait are holding an opponent; tether is retracted
   if (
     actionStateId === ActionStateId.Grab ||
     actionStateId === ActionStateId.GrabPull ||
     (actionStateId === ActionStateId.GrabWait &&
       !(
         characterId !== undefined &&
-        (isLinkCharacter(characterId) || isSamusCharacter(characterId))
+        (isLinkCharacter(characterId) ||
+          isSamusCharacter(characterId) ||
+          isLucasCharacter(characterId))
       ))
   ) {
     return { type: "grab", direction: "forward" };

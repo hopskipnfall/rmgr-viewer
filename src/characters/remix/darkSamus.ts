@@ -1,861 +1,396 @@
+import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "./common.js";
 import { drawCharacterStateAuras, resolveColor } from "./common.js";
+import {
+  addPt,
+  basisPt,
+  boneBasis,
+  dotPt,
+  drawEllipse,
+  drawOrderedSides,
+  drawOrientedEllipse,
+  drawOrientedLimb,
+  drawPoly,
+  jointPt,
+  lenPt,
+  makeJointRig,
+  midPt,
+  mulPt,
+  normPt,
+  offsetPt,
+  perpPt,
+  subPt,
+  worldPt,
+  type JointPoint,
+} from "../original/jointDraw.js";
 
-/**
- * 1. FALCO (0x1D): Blue avian ace pilot, sleek feathers, sharp beak,
- * white/red Star Fox pilot jacket, gold boots, communicator headset.
- */
-export function drawFalcoPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const spinAngle = actionFrameCounter * 0.125 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(spinAngle);
-    ctx.translate(-posX, -centerY);
-  }
+const DARK_SAMUS_TRUE_HEIGHT = 573;
 
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseFeathers = isMountain
-    ? "#38bdf8"
-    : isAutumn
-      ? "#0284c7"
-      : "#2563eb";
-  const baseFeathersDark = isMountain
-    ? "#1e40af"
-    : isAutumn
-      ? "#0369a1"
-      : "#1d4ed8";
-  const baseBeak = isMountain ? "#fde047" : isAutumn ? "#f59e0b" : "#eab308";
-  const baseJacket = isMountain ? "#e2e8f0" : isAutumn ? "#fed7aa" : "#f8fafc";
-  const baseVest = isMountain ? "#f43f5e" : isAutumn ? "#dc2626" : "#ef4444";
-  const basePants = isMountain ? "#334155" : isAutumn ? "#475569" : "#1e293b";
-  const baseBoots = isMountain ? "#facc15" : isAutumn ? "#ea580c" : "#eab308";
-  const baseHeadset = isMountain ? "#94a3b8" : isAutumn ? "#78716c" : "#64748b";
-
-  let feathers = resolveColor(baseFeathers, isOpponent);
-  let feathersDark = resolveColor(baseFeathersDark, isOpponent);
-  const beak = resolveColor(baseBeak, isOpponent);
-  let jacket = resolveColor(baseJacket, isOpponent);
-  let vest = resolveColor(baseVest, isOpponent);
-  let pants = resolveColor(basePants, isOpponent);
-  let boots = resolveColor(baseBoots, isOpponent);
-  const headset = resolveColor(baseHeadset, isOpponent);
-  const outline = resolveColor("rgba(15, 23, 42, 0.7)", isOpponent);
-
-  if (taunting) {
-    const hue = (actionFrameCounter * 10) % 360;
-    feathers = resolveColor(`hsl(${hue}, 80%, 50%)`, isOpponent);
-    jacket = resolveColor(`hsl(${(hue + 120) % 360}, 80%, 60%)`, isOpponent);
-  } else if (isRoll) {
-    feathers = resolveColor(baseFeathers, isOpponent, 0.45);
-    feathersDark = resolveColor(baseFeathersDark, isOpponent, 0.45);
-    jacket = resolveColor(baseJacket, isOpponent, 0.45);
-    vest = resolveColor(baseVest, isOpponent, 0.45);
-    pants = resolveColor(basePants, isOpponent, 0.45);
-    boots = resolveColor(baseBoots, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Tail feathers
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.35 * h);
-  ctx.lineTo(posX - 0.7 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX - 0.4 * dir * w, y - 0.28 * h);
-  ctx.closePath();
-  ctx.fillStyle = feathersDark;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Legs & Boots
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.15 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 0.15 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 0.38 * h);
-  ctx.closePath();
-  ctx.fillStyle = pants;
-  ctx.fill();
-  ctx.stroke();
-
-  // High boots
-  ctx.beginPath();
-  ctx.rect(posX - 0.3 * dir * w, y - 0.15 * h, 0.2 * dir * w, 0.15 * h);
-  ctx.rect(posX + 0.05 * dir * w, y - 0.15 * h, 0.2 * dir * w, 0.15 * h);
-  ctx.fillStyle = boots;
-  ctx.fill();
-  ctx.stroke();
-
-  // Torso / Star Fox Pilot Jacket
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.22 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.38 * h);
-  ctx.closePath();
-  ctx.fillStyle = jacket;
-  ctx.fill();
-  ctx.stroke();
-
-  // Red vest inside jacket
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.05 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 0.4 * h);
-  ctx.lineTo(posX - 0.05 * dir * w, y - 0.4 * h);
-  ctx.closePath();
-  ctx.fillStyle = vest;
-  ctx.fill();
-
-  // Head & Crest feathers
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX - 0.5 * dir * w, y - 0.95 * h); // Swept back feather crest
-  ctx.lineTo(posX - 0.1 * dir * w, y - 0.92 * h);
-  ctx.lineTo(posX + 0.18 * dir * w, y - 0.9 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.68 * h);
-  ctx.closePath();
-  ctx.fillStyle = feathers;
-  ctx.fill();
-  ctx.stroke();
-
-  // Sharp avian beak
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.15 * dir * w, y - 0.82 * h);
-  ctx.lineTo(posX + 0.65 * dir * w, y - 0.78 * h); // Beak tip
-  ctx.lineTo(posX + 0.15 * dir * w, y - 0.7 * h);
-  ctx.closePath();
-  ctx.fillStyle = beak;
-  ctx.fill();
-  ctx.stroke();
-
-  // Headset on temple
-  ctx.beginPath();
-  ctx.arc(
-    posX - 0.05 * dir * w,
-    y - 0.8 * h,
-    Math.max(1, 0.08 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = headset;
-  ctx.fill();
-  ctx.stroke();
-
-  // Fierce avian eye
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.12 * dir * w,
-    y - 0.82 * h,
-    Math.max(1, 0.035 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#ffffff";
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.14 * dir * w,
-    y - 0.82 * h,
-    Math.max(0.5, 0.02 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#0f172a";
-  ctx.fill();
-
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
-  ctx.restore();
+interface DarkSamusPalette {
+  armor: string;
+  mid: string;
+  light: string;
+  cyan: string;
+  glow: string;
+  outline: string;
+  outlineWidth: number;
 }
 
-/**
- * 2. GANONDORF (0x1E): Gerudo King of Evil, heavy dark bronze armor,
- * gold forehead crest with jewel, fiery red-orange hair, high collar cape.
- */
-export function drawGanondorfPolygons(
+function drawDarkSamusAttackPose(
   ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
+  ox: number,
+  oy: number,
+  skeleton: CharacterSkeleton,
+  u: number,
+  dir: number,
+  actionStateId: number,
+  pal: DarkSamusPalette,
 ): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const spinAngle = actionFrameCounter * 0.125 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(spinAngle);
-    ctx.translate(-posX, -centerY);
+  const facingRight = dir >= 0;
+  const dirSign = facingRight ? 1 : -1;
+  const j = (i: number): JointPoint => {
+    const jt = skeleton[i]!;
+    return worldPt(ox, oy, dir, u, jt.x, jt.y);
+  };
+
+  // Dark Samus joint order:
+  // 0 pelvis | 1..5 L arm (2 sh, 3 elb, 4 hand, 5 tip) | 6 head, 7 head_back
+  // 8..11 R arm (9 sh, 10 cannon, 11 cannon_tip) | 12..15 L leg | 16..19 R leg
+  const pelvis = j(0);
+  const lSh = j(2);
+  const lElb = j(3);
+  const lHand = j(4);
+  const lTip = j(5);
+  const head = j(6);
+  const headBack = j(7);
+  const rSh = j(9);
+  const cannon = j(10);
+  const cannonTip = j(11);
+  const lHip = j(12);
+  const lKnee = j(13);
+  const lFoot = j(14);
+  const lToe = j(15);
+  const rHip = j(16);
+  const rKnee = j(17);
+  const rFoot = j(18);
+  const rToe = j(19);
+
+  const worldUp: JointPoint = { x: 0, y: -1 };
+  const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
+
+  const torsoUp = normPt(subPt(head, pelvis), worldUp);
+  const headLook = subPt(head, headBack);
+  const headFwd =
+    lenPt(headLook) > 10 * u
+      ? normPt(headLook, worldFwd)
+      : mulPt(perpPt(torsoUp), dirSign);
+  // In canvas coords (+y down), rotating headFwd CCW by 90 deg gives up when facing right
+  const headUp = mulPt(perpPt(headFwd), -dirSign);
+
+  const torsoRight = perpPt(torsoUp);
+  const torsoFwdSign = dotPt(headFwd, torsoRight) >= -0.05 ? 1 : -1;
+  const torsoFwd = mulPt(torsoRight, torsoFwdSign);
+
+  const drawLeg = (
+    hip: JointPoint,
+    knee: JointPoint,
+    foot: JointPoint,
+    toe: JointPoint,
+  ) => {
+    const thigh = boneBasis(hip, knee, mulPt(torsoUp, -1));
+    const shin = boneBasis(knee, foot, thigh.dir);
+    drawOrientedLimb(
+      ctx,
+      hip,
+      knee,
+      32 * u,
+      25 * u,
+      pal.mid,
+      pal.outline,
+      pal.outlineWidth,
+      thigh.dir,
+      8 * u,
+      4 * u,
+    );
+    drawOrientedLimb(
+      ctx,
+      knee,
+      foot,
+      26 * u,
+      18 * u,
+      pal.armor,
+      pal.outline,
+      pal.outlineWidth,
+      shin.dir,
+    );
+    // Glowing Phazon knee node
+    drawOrientedEllipse(
+      ctx,
+      knee,
+      13 * u,
+      17 * u,
+      shin.dir,
+      pal.glow,
+      pal.cyan,
+      1.2,
+    );
+    // Angular armored foot
+    const footVec = subPt(toe, foot);
+    const fl = lenPt(footVec);
+    const fDir = fl > 10 * u ? normPt(footVec, torsoFwd) : torsoFwd;
+    const fPerp = perpPt(fDir);
+    const reach = fl > 10 * u ? Math.max(fl + 8 * u, 56 * u) : 56 * u;
+    const heel = addPt(foot, mulPt(fDir, -24 * u));
+    const tip = addPt(foot, mulPt(fDir, reach));
+    drawPoly(
+      ctx,
+      [
+        addPt(heel, mulPt(fPerp, -19 * u)),
+        addPt(tip, mulPt(fPerp, -10 * u)),
+        addPt(tip, mulPt(fPerp, 10 * u)),
+        addPt(heel, mulPt(fPerp, 19 * u)),
+      ],
+      pal.armor,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawPauldron = (sh: JointPoint) => {
+    drawOrientedEllipse(
+      ctx,
+      sh,
+      36 * u,
+      32 * u,
+      torsoFwd,
+      pal.armor,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawOrientedEllipse(
+      ctx,
+      addPt(sh, mulPt(torsoUp, 4 * u)),
+      13 * u,
+      9 * u,
+      torsoFwd,
+      pal.cyan,
+    );
+    drawEllipse(
+      ctx,
+      sh.x - torsoFwd.x * 16 * u,
+      sh.y - torsoFwd.y * 16 * u,
+      8 * u,
+      7 * u,
+      pal.glow,
+    );
+  };
+
+  const drawLeftArm = () => {
+    const upper = boneBasis(lSh, lElb, torsoFwd);
+    const fore = boneBasis(lElb, lHand, upper.dir);
+    drawOrientedLimb(
+      ctx,
+      lSh,
+      lElb,
+      20 * u,
+      17 * u,
+      pal.mid,
+      pal.outline,
+      pal.outlineWidth,
+      upper.dir,
+    );
+    drawOrientedLimb(
+      ctx,
+      lElb,
+      lHand,
+      17 * u,
+      14 * u,
+      pal.armor,
+      pal.outline,
+      pal.outlineWidth,
+      fore.dir,
+    );
+    drawPauldron(lSh);
+    const tipVec = subPt(lTip, lHand);
+    const tl = lenPt(tipVec);
+    const gDir = tl > 6 * u ? normPt(tipVec, fore.dir) : fore.dir;
+    const gPerp = perpPt(gDir);
+    const tipPt = addPt(lHand, mulPt(gDir, Math.max(28 * u, tl + 10 * u)));
+    drawPoly(
+      ctx,
+      [
+        addPt(lHand, mulPt(gPerp, -14 * u)),
+        tipPt,
+        addPt(lHand, mulPt(gPerp, 14 * u)),
+      ],
+      pal.armor,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawRightArmAndCannon = () => {
+    const upper = boneBasis(rSh, cannon, torsoFwd);
+    drawOrientedLimb(
+      ctx,
+      rSh,
+      cannon,
+      22 * u,
+      19 * u,
+      pal.mid,
+      pal.outline,
+      pal.outlineWidth,
+      upper.dir,
+    );
+    drawPauldron(rSh);
+
+    const cannonVec = subPt(cannonTip, cannon);
+    const cLen = lenPt(cannonVec);
+    const cDir = cLen > 24 * u ? normPt(cannonVec, upper.dir) : upper.dir;
+    const cNorm = perpPt(cDir);
+    const back = addPt(cannon, mulPt(cDir, -14 * u));
+    const muzzle =
+      cLen > 24 * u ? cannonTip : addPt(cannon, mulPt(cDir, 118 * u));
+
+    // Chunky tapered Phazon arm cannon
+    drawPoly(
+      ctx,
+      [
+        addPt(back, mulPt(cNorm, -30 * u)),
+        addPt(addPt(muzzle, mulPt(cDir, -28 * u)), mulPt(cNorm, -22 * u)),
+        muzzle,
+        addPt(addPt(muzzle, mulPt(cDir, -28 * u)), mulPt(cNorm, 22 * u)),
+        addPt(back, mulPt(cNorm, 30 * u)),
+      ],
+      pal.mid,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Glowing cyan muzzle tip & energy vein strip
+    drawPoly(
+      ctx,
+      [
+        addPt(addPt(muzzle, mulPt(cDir, -48 * u)), mulPt(cNorm, -15 * u)),
+        muzzle,
+        addPt(addPt(muzzle, mulPt(cDir, -48 * u)), mulPt(cNorm, 15 * u)),
+      ],
+      pal.glow,
+      pal.cyan,
+      1.2,
+    );
+    drawOrientedLimb(
+      ctx,
+      addPt(cannon, mulPt(cDir, 22 * u)),
+      addPt(muzzle, mulPt(cDir, -46 * u)),
+      4.5 * u,
+      4.5 * u,
+      pal.cyan,
+      undefined,
+      0,
+      cDir,
+    );
+  };
+
+  const drawTorso = () => {
+    const hipMid = midPt(lHip, rHip);
+    const waist = addPt(
+      pelvis,
+      mulPt(
+        torsoUp,
+        Math.min(-26 * u, dotPt(subPt(hipMid, pelvis), torsoUp) * 0.8),
+      ),
+    );
+    // Sleek dark pelvis core
+    drawPoly(
+      ctx,
+      [
+        basisPt(pelvis, torsoFwd, torsoUp, -44 * u, 16 * u),
+        basisPt(pelvis, torsoFwd, torsoUp, 26 * u, 12 * u),
+        basisPt(waist, torsoFwd, torsoUp, 22 * u, -10 * u),
+        basisPt(waist, torsoFwd, torsoUp, -42 * u, -8 * u),
+      ],
+      pal.armor,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Forward-angled Phazon chest armor
+    drawPoly(
+      ctx,
+      [
+        basisPt(head, torsoFwd, torsoUp, -40 * u, -24 * u),
+        basisPt(head, torsoFwd, torsoUp, 56 * u, -46 * u),
+        basisPt(pelvis, torsoFwd, torsoUp, 28 * u, 14 * u),
+        basisPt(pelvis, torsoFwd, torsoUp, -44 * u, 16 * u),
+      ],
+      pal.mid,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Subtle chest Phazon core dot
+    const core = basisPt(
+      midPt(head, pelvis),
+      torsoFwd,
+      torsoUp,
+      20 * u,
+      10 * u,
+    );
+    drawEllipse(ctx, core.x, core.y, 8 * u, 8 * u, pal.cyan);
+  };
+
+  const drawHead = () => {
+    // Sleek dark domed helmet anchored along headBack -> head
+    drawPoly(
+      ctx,
+      [
+        basisPt(head, headFwd, headUp, -76 * u, 18 * u),
+        basisPt(head, headFwd, headUp, -24 * u, 56 * u),
+        basisPt(head, headFwd, headUp, 32 * u, 38 * u),
+        basisPt(head, headFwd, headUp, 48 * u, -24 * u),
+        basisPt(head, headFwd, headUp, -32 * u, -34 * u),
+        basisPt(head, headFwd, headUp, -72 * u, -24 * u),
+      ],
+      pal.light,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Glowing cyan visor slit
+    drawPoly(
+      ctx,
+      [
+        basisPt(head, headFwd, headUp, -2 * u, 18 * u),
+        basisPt(head, headFwd, headUp, 42 * u, -18 * u),
+        basisPt(head, headFwd, headUp, 26 * u, -26 * u),
+        basisPt(head, headFwd, headUp, -8 * u, 6 * u),
+      ],
+      pal.cyan,
+    );
+  };
+
+  const leftIsNear = !facingRight;
+  const farLeg = leftIsNear
+    ? { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe }
+    : { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe };
+  const nearLeg = leftIsNear
+    ? { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe }
+    : { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe };
+
+  if (facingRight) {
+    drawLeg(farLeg.hip, farLeg.knee, farLeg.foot, farLeg.toe);
+    drawLeftArm();
+    drawTorso();
+    drawHead();
+    drawLeg(nearLeg.hip, nearLeg.knee, nearLeg.foot, nearLeg.toe);
+    drawRightArmAndCannon();
+  } else {
+    drawLeg(farLeg.hip, farLeg.knee, farLeg.foot, farLeg.toe);
+    drawRightArmAndCannon();
+    drawTorso();
+    drawHead();
+    drawLeg(nearLeg.hip, nearLeg.knee, nearLeg.foot, nearLeg.toe);
+    drawLeftArm();
   }
-
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseArmor = isMountain ? "#1e1b4b" : isAutumn ? "#292524" : "#1e293b";
-  const baseTrim = isMountain ? "#c084fc" : isAutumn ? "#f59e0b" : "#eab308";
-  const baseSkin = isMountain ? "#64748b" : isAutumn ? "#78716c" : "#52525b";
-  const baseHair = isMountain ? "#ea580c" : isAutumn ? "#c2410c" : "#dc2626";
-  const baseCape = isMountain ? "#4a044e" : isAutumn ? "#7f1d1d" : "#581c87";
-
-  let armor = resolveColor(baseArmor, isOpponent);
-  let trim = resolveColor(baseTrim, isOpponent);
-  let skin = resolveColor(baseSkin, isOpponent);
-  let hair = resolveColor(baseHair, isOpponent);
-  let cape = resolveColor(baseCape, isOpponent);
-  const outline = resolveColor("rgba(0, 0, 0, 0.8)", isOpponent);
-
-  if (taunting) {
-    const hue = (actionFrameCounter * 10) % 360;
-    hair = resolveColor(`hsl(${hue}, 90%, 55%)`, isOpponent);
-    cape = resolveColor(`hsl(${(hue + 180) % 360}, 75%, 35%)`, isOpponent);
-  } else if (isRoll) {
-    armor = resolveColor(baseArmor, isOpponent, 0.45);
-    trim = resolveColor(baseTrim, isOpponent, 0.45);
-    skin = resolveColor(baseSkin, isOpponent, 0.45);
-    hair = resolveColor(baseHair, isOpponent, 0.45);
-    cape = resolveColor(baseCape, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Flowing dark cape behind body
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX - 0.75 * dir * w, y - 0.2 * h);
-  ctx.lineTo(posX - 0.4 * dir * w, y - 0.15 * h);
-  ctx.lineTo(posX - 0.05 * dir * w, y - 0.7 * h);
-  ctx.closePath();
-  ctx.fillStyle = cape;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Heavy armored legs & greaves
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.4 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y);
-  ctx.lineTo(posX + 0.35 * dir * w, y);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.4 * h);
-  ctx.closePath();
-  ctx.fillStyle = armor;
-  ctx.fill();
-  ctx.stroke();
-
-  // Gold knee trim
-  ctx.beginPath();
-  ctx.arc(
-    posX - 0.12 * dir * w,
-    y - 0.22 * h,
-    Math.max(1, 0.08 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.arc(
-    posX + 0.15 * dir * w,
-    y - 0.22 * h,
-    Math.max(1, 0.08 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = trim;
-  ctx.fill();
-
-  // Muscular armored torso
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.45 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.38 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 0.38 * h);
-  ctx.closePath();
-  ctx.fillStyle = armor;
-  ctx.fill();
-  ctx.stroke();
-
-  // Gold chestplate medallion
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.55 * h, Math.max(1, 0.12 * w), 0, Math.PI * 2);
-  ctx.fillStyle = trim;
-  ctx.fill();
-
-  // Head, Gerudo nose & jaw
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.45 * dir * w, y - 0.85 * h); // Aquiline nose
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.95 * h);
-  ctx.lineTo(posX - 0.2 * dir * w, y - 0.95 * h);
-  ctx.closePath();
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.stroke();
-
-  // Fiery spiky Gerudo hair
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.95 * h);
-  ctx.lineTo(posX - 0.45 * dir * w, y - 1.08 * h);
-  ctx.lineTo(posX - 0.2 * dir * w, y - 1.15 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 1.02 * h);
-  ctx.closePath();
-  ctx.fillStyle = hair;
-  ctx.fill();
-  ctx.stroke();
-
-  // Gold forehead crown jewel
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.15 * dir * w,
-    y - 0.9 * h,
-    Math.max(1, 0.05 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = trim;
-  ctx.fill();
-
-  // Glowing evil eye
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.22 * dir * w,
-    y - 0.85 * h,
-    Math.max(1, 0.03 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#fbbf24";
-  ctx.fill();
-
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
-  ctx.restore();
 }
 
-/**
- * 3. YOUNG LINK (0x1F): Kokiri youth, green tunic, floppy cap,
- * pointed elf ears, wooden Deku shield on back.
- */
-export function drawYoungLinkPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const spinAngle = actionFrameCounter * 0.125 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(spinAngle);
-    ctx.translate(-posX, -centerY);
-  }
-
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseTunic = isMountain ? "#6366f1" : isAutumn ? "#dc2626" : "#65a30d";
-  const baseHair = isMountain ? "#fef08a" : isAutumn ? "#fbbf24" : "#facc15";
-  const baseSkin = isMountain ? "#fed7aa" : isAutumn ? "#fde68a" : "#fed7aa";
-  const baseShield = isMountain ? "#78350f" : isAutumn ? "#451a03" : "#92400e";
-  const baseBoots = isMountain ? "#475569" : isAutumn ? "#78350f" : "#854d0e";
-
-  let tunic = resolveColor(baseTunic, isOpponent);
-  let hair = resolveColor(baseHair, isOpponent);
-  let skin = resolveColor(baseSkin, isOpponent);
-  let shield = resolveColor(baseShield, isOpponent);
-  const boots = resolveColor(baseBoots, isOpponent);
-  const outline = resolveColor("rgba(20, 83, 45, 0.7)", isOpponent);
-
-  if (taunting) {
-    const hue = (actionFrameCounter * 10) % 360;
-    tunic = resolveColor(`hsl(${hue}, 80%, 45%)`, isOpponent);
-  } else if (isRoll) {
-    tunic = resolveColor(baseTunic, isOpponent, 0.45);
-    hair = resolveColor(baseHair, isOpponent, 0.45);
-    skin = resolveColor(baseSkin, isOpponent, 0.45);
-    shield = resolveColor(baseShield, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Deku Shield on back
-  ctx.beginPath();
-  ctx.ellipse(
-    posX - 0.35 * dir * w,
-    y - 0.5 * h,
-    Math.max(1, 0.28 * w),
-    Math.max(1, 0.22 * h),
-    -0.15 * dir,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = shield;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // White tights & boots
-  ctx.beginPath();
-  ctx.rect(posX - 0.2 * dir * w, y - 0.25 * h, 0.15 * dir * w, 0.25 * h);
-  ctx.rect(posX + 0.05 * dir * w, y - 0.25 * h, 0.15 * dir * w, 0.25 * h);
-  ctx.fillStyle = boots;
-  ctx.fill();
-  ctx.stroke();
-
-  // Kokiri Tunic & brown belt
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.3 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.38 * dir * w, y - 0.25 * h);
-  ctx.lineTo(posX - 0.28 * dir * w, y - 0.25 * h);
-  ctx.closePath();
-  ctx.fillStyle = tunic;
-  ctx.fill();
-  ctx.stroke();
-
-  // Head & Boyish Face
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.05 * dir * w,
-    y - 0.75 * h,
-    Math.max(1, 0.25 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = skin;
-  ctx.fill();
-
-  // Pointed Elf Ear
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.1 * dir * w, y - 0.78 * h);
-  ctx.lineTo(posX - 0.4 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX - 0.1 * dir * w, y - 0.72 * h);
-  ctx.closePath();
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.stroke();
-
-  // Blonde hair bangs
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.15 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX + 0.15 * dir * w, y - 0.72 * h);
-  ctx.closePath();
-  ctx.fillStyle = hair;
-  ctx.fill();
-
-  // Floppy Green Cap
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.85 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.85 * h);
-  ctx.quadraticCurveTo(
-    posX - 0.2 * dir * w,
-    y - 1.15 * h,
-    posX - 0.6 * dir * w,
-    y - 0.95 * h,
-  ); // Floppy cap tip draping back
-  ctx.closePath();
-  ctx.fillStyle = tunic;
-  ctx.fill();
-  ctx.stroke();
-
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
-  ctx.restore();
-}
-
-/**
- * 4. DR. MARIO (0x20): White lab coat, metallic head mirror,
- * stethoscope around neck, red/blue megavitamin capsule.
- */
-export function drawDrMarioPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const spinAngle = actionFrameCounter * 0.125 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(spinAngle);
-    ctx.translate(-posX, -centerY);
-  }
-
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseCoat = isMountain ? "#e2e8f0" : isAutumn ? "#fed7aa" : "#f8fafc";
-  const basePants = isMountain ? "#334155" : isAutumn ? "#292524" : "#1e293b";
-  const baseSkin = isMountain ? "#fed7aa" : isAutumn ? "#fed7aa" : "#fed7aa";
-  const baseMirror = isMountain ? "#38bdf8" : isAutumn ? "#fbbf24" : "#cbd5e1";
-  const baseSteth = isMountain ? "#a855f7" : isAutumn ? "#c2410c" : "#3b82f6";
-
-  let coat = resolveColor(baseCoat, isOpponent);
-  let pants = resolveColor(basePants, isOpponent);
-  let skin = resolveColor(baseSkin, isOpponent);
-  const mirror = resolveColor(baseMirror, isOpponent);
-  const steth = resolveColor(baseSteth, isOpponent);
-  const outline = resolveColor("rgba(0, 0, 0, 0.75)", isOpponent);
-
-  if (taunting) {
-    const hue = (actionFrameCounter * 10) % 360;
-    coat = resolveColor(`hsl(${hue}, 70%, 75%)`, isOpponent);
-  } else if (isRoll) {
-    coat = resolveColor(baseCoat, isOpponent, 0.45);
-    pants = resolveColor(basePants, isOpponent, 0.45);
-    skin = resolveColor(baseSkin, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Dark trousers & shoes
-  ctx.beginPath();
-  ctx.rect(posX - 0.25 * dir * w, y - 0.25 * h, 0.2 * dir * w, 0.25 * h);
-  ctx.rect(posX + 0.05 * dir * w, y - 0.25 * h, 0.2 * dir * w, 0.25 * h);
-  ctx.fillStyle = pants;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // White Doctor Lab Coat
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.7 * h);
-  ctx.lineTo(posX + 0.42 * dir * w, y - 0.28 * h);
-  ctx.lineTo(posX - 0.38 * dir * w, y - 0.28 * h);
-  ctx.closePath();
-  ctx.fillStyle = coat;
-  ctx.fill();
-  ctx.stroke();
-
-  // Stethoscope around neck
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.58 * h, Math.max(1, 0.18 * w), 0, Math.PI);
-  ctx.strokeStyle = steth;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-
-  // Stethoscope chest bell
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.05 * dir * w,
-    y - 0.48 * h,
-    Math.max(1, 0.05 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = mirror;
-  ctx.fill();
-
-  // Head & Big Nose
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.8 * h, Math.max(1, 0.28 * w), 0, Math.PI * 2);
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.stroke();
-
-  // Bulbous nose
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.25 * dir * w,
-    y - 0.78 * h,
-    Math.max(1, 0.1 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.stroke();
-
-  // Mustache
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.2 * dir * w,
-    y - 0.73 * h,
-    Math.max(1, 0.08 * w),
-    0,
-    Math.PI,
-  );
-  ctx.fillStyle = "#1e293b";
-  ctx.fill();
-
-  // Metallic Head Mirror on Forehead
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.15 * dir * w,
-    y - 0.95 * h,
-    Math.max(1, 0.11 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = mirror;
-  ctx.fill();
-  ctx.stroke();
-
-  // Head mirror headband
-  ctx.beginPath();
-  ctx.rect(posX - 0.25 * dir * w, y - 0.96 * h, 0.5 * dir * w, 0.04 * h);
-  ctx.fillStyle = "#475569";
-  ctx.fill();
-
-  // Megavitamin Pill held in front hand
-  const pillX = posX + 0.45 * dir * w;
-  const pillY = y - 0.5 * h;
-  ctx.beginPath();
-  ctx.arc(pillX, pillY - 0.04 * h, Math.max(1, 0.07 * w), Math.PI, 0);
-  ctx.fillStyle = "#ef4444"; // Red half
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(pillX, pillY - 0.04 * h, Math.max(1, 0.07 * w), 0, Math.PI);
-  ctx.fillStyle = "#3b82f6"; // Blue half
-  ctx.fill();
-
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
-  ctx.restore();
-}
-
-/**
- * 5. WARIO (0x21): Yellow cap with blue "W", bulbous pink nose,
- * jagged zigzag mustache, pointy ears, purple overalls.
- */
-export function drawWarioPolygons(
-  ctx: CanvasRenderingContext2D,
-  backgroundTheme: BackgroundTheme,
-  x: number,
-  y: number,
-  _topY: number,
-  centerY: number,
-  halfWidth: number,
-  heightPx: number,
-  effectiveDir: number,
-  playerColor: string,
-  state: CharacterAnimState,
-): void {
-  const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
-  ctx.save();
-  const posX =
-    inCombo && !taunting ? x + (actionFrameCounter % 2 === 0 ? 1.2 : -1.2) : x;
-  const facingRight = effectiveDir >= 0;
-  if (taunting) {
-    const spinAngle = actionFrameCounter * 0.125 * (facingRight ? 1 : -1);
-    ctx.translate(posX, centerY);
-    ctx.rotate(spinAngle);
-    ctx.translate(-posX, -centerY);
-  }
-
-  const isMountain = backgroundTheme === "mountain";
-  const isAutumn = backgroundTheme === "autumn";
-
-  const baseYellow = isMountain ? "#fef08a" : isAutumn ? "#f59e0b" : "#eab308";
-  const basePurple = isMountain ? "#4a044e" : isAutumn ? "#581c87" : "#7e22ce";
-  const baseNose = isMountain ? "#f43f5e" : isAutumn ? "#e11d48" : "#ec4899";
-  const baseShoes = isMountain ? "#10b981" : isAutumn ? "#15803d" : "#22c55e";
-
-  let yellow = resolveColor(baseYellow, isOpponent);
-  let purple = resolveColor(basePurple, isOpponent);
-  let nose = resolveColor(baseNose, isOpponent);
-  const shoes = resolveColor(baseShoes, isOpponent);
-  const skin = resolveColor("#fed7aa", isOpponent);
-  const outline = resolveColor("rgba(0, 0, 0, 0.75)", isOpponent);
-
-  if (taunting) {
-    const hue = (actionFrameCounter * 10) % 360;
-    yellow = resolveColor(`hsl(${hue}, 85%, 55%)`, isOpponent);
-    purple = resolveColor(`hsl(${(hue + 180) % 360}, 85%, 45%)`, isOpponent);
-  } else if (isRoll) {
-    yellow = resolveColor(baseYellow, isOpponent, 0.45);
-    purple = resolveColor(basePurple, isOpponent, 0.45);
-    nose = resolveColor(baseNose, isOpponent, 0.45);
-  }
-
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Green pointy shoes
-  ctx.beginPath();
-  ctx.ellipse(
-    posX - 0.25 * dir * w,
-    y - 0.08 * h,
-    Math.max(1, 0.22 * w),
-    Math.max(1, 0.08 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.ellipse(
-    posX + 0.25 * dir * w,
-    y - 0.08 * h,
-    Math.max(1, 0.22 * w),
-    Math.max(1, 0.08 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = shoes;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Rotund Purple Overalls
-  ctx.beginPath();
-  ctx.ellipse(
-    posX,
-    y - 0.4 * h,
-    Math.max(1, 0.48 * w),
-    Math.max(1, 0.28 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = purple;
-  ctx.fill();
-  ctx.stroke();
-
-  // Yellow shirt under overalls
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.4 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.4 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.3 * dir * w, y - 0.5 * h);
-  ctx.lineTo(posX - 0.3 * dir * w, y - 0.5 * h);
-  ctx.closePath();
-  ctx.fillStyle = yellow;
-  ctx.fill();
-
-  // Head & Pointy Ears
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.72 * h, Math.max(1, 0.32 * w), 0, Math.PI * 2);
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.stroke();
-
-  // Pointed ear
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.28 * dir * w, y - 0.76 * h);
-  ctx.lineTo(posX - 0.55 * dir * w, y - 0.84 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.68 * h);
-  ctx.closePath();
-  ctx.fillStyle = skin;
-  ctx.fill();
-  ctx.stroke();
-
-  // Wario Yellow Cap
-  ctx.beginPath();
-  ctx.arc(posX, y - 0.85 * h, Math.max(1, 0.36 * w), Math.PI, 0);
-  ctx.closePath();
-  ctx.fillStyle = yellow;
-  ctx.fill();
-  ctx.stroke();
-
-  // Blue "W" Emblem on Cap
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.1 * dir * w,
-    y - 0.95 * h,
-    Math.max(1, 0.1 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = "#ffffff";
-  ctx.fill();
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.04 * dir * w, y - 1.02 * h);
-  ctx.lineTo(posX + 0.07 * dir * w, y - 0.9 * h);
-  ctx.lineTo(posX + 0.1 * dir * w, y - 0.96 * h);
-  ctx.lineTo(posX + 0.13 * dir * w, y - 0.9 * h);
-  ctx.lineTo(posX + 0.16 * dir * w, y - 1.02 * h);
-  ctx.strokeStyle = "#1d4ed8";
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-
-  // Bulbous Pink Wario Nose
-  ctx.beginPath();
-  ctx.ellipse(
-    posX + 0.28 * dir * w,
-    y - 0.72 * h,
-    Math.max(1, 0.16 * w),
-    Math.max(1, 0.12 * h),
-    0,
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = nose;
-  ctx.fill();
-  ctx.stroke();
-
-  // Zigzag Black Mustache
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.05 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.61 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.66 * h);
-  ctx.lineTo(posX + 0.52 * dir * w, y - 0.58 * h);
-  ctx.lineTo(posX + 0.32 * dir * w, y - 0.58 * h);
-  ctx.closePath();
-  ctx.fillStyle = "#18181b";
-  ctx.fill();
-
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
-  ctx.restore();
-}
-
-/**
- * 6. DARK SAMUS (0x22): Phazon-corrupted dark armor, cyan glowing energy
- * veins, sharp spiked shoulders, sinister visor slit.
- */
 export function drawDarkSamusPolygons(
   ctx: CanvasRenderingContext2D,
   backgroundTheme: BackgroundTheme,
@@ -866,8 +401,11 @@ export function drawDarkSamusPolygons(
   halfWidth: number,
   heightPx: number,
   effectiveDir: number,
-  playerColor: string,
+  _playerColor: string,
   state: CharacterAnimState,
+  idleSkeleton?: CharacterSkeleton | null,
+  worldUnit?: number,
+  attackActionStateId?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -884,121 +422,332 @@ export function drawDarkSamusPolygons(
   const isMountain = backgroundTheme === "mountain";
   const isAutumn = backgroundTheme === "autumn";
 
-  const baseSuit = isMountain ? "#09090b" : isAutumn ? "#1c1917" : "#18181b";
-  const baseVeins = isMountain ? "#a855f7" : isAutumn ? "#06b6d4" : "#00f2fe";
-  const baseGlow = isMountain ? "#ec4899" : isAutumn ? "#38bdf8" : "#38bdf8";
+  const baseArmor = isMountain ? "#1e293b" : isAutumn ? "#1c242b" : "#1a2d36";
+  const baseMid = isMountain ? "#334155" : isAutumn ? "#2d3c44" : "#314a52";
+  const baseLight = isMountain ? "#64748b" : isAutumn ? "#506570" : "#526b7b";
+  const baseCyan = isMountain ? "#38bdf8" : isAutumn ? "#0ea5e9" : "#2cbef2";
+  const baseGlow = isMountain ? "#e0f2fe" : isAutumn ? "#bae6fd" : "#c7f4ff";
+  const baseOutline = isMountain
+    ? "rgba(15, 23, 42, 0.9)"
+    : isAutumn
+      ? "rgba(15, 23, 42, 0.85)"
+      : "rgba(0, 0, 0, 0.72)";
 
-  let suit = resolveColor(baseSuit, isOpponent);
-  let veins = resolveColor(baseVeins, isOpponent);
-  const glow = resolveColor(baseGlow, isOpponent);
-  const outline = resolveColor("rgba(0, 242, 254, 0.4)", isOpponent);
+  let armor = resolveColor(baseArmor, isOpponent);
+  let mid = resolveColor(baseMid, isOpponent);
+  let light = resolveColor(baseLight, isOpponent);
+  let cyan = resolveColor(baseCyan, isOpponent);
+  let glow = resolveColor(baseGlow, isOpponent);
+  const outline = resolveColor(baseOutline, isOpponent);
+  const outlineWidth = 1.2;
 
   if (taunting) {
     const hue = (actionFrameCounter * 10) % 360;
-    veins = resolveColor(`hsl(${hue}, 95%, 60%)`, isOpponent);
+    cyan = resolveColor(`hsl(${hue}, 95%, 58%)`, isOpponent);
+    glow = resolveColor(`hsl(${(hue + 20) % 360}, 95%, 82%)`, isOpponent);
   } else if (isRoll) {
-    suit = resolveColor(baseSuit, isOpponent, 0.45);
-    veins = resolveColor(baseVeins, isOpponent, 0.45);
+    armor = resolveColor(baseArmor, isOpponent, 0.45);
+    mid = resolveColor(baseMid, isOpponent, 0.45);
+    light = resolveColor(baseLight, isOpponent, 0.45);
+    cyan = resolveColor(baseCyan, isOpponent, 0.45);
+    glow = resolveColor(baseGlow, isOpponent, 0.45);
   }
 
-  const dir = effectiveDir;
-  const w = halfWidth;
-  const h = heightPx;
-
-  // Armored legs with sharp knee spikes
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.45 * h);
-  ctx.lineTo(posX - 0.35 * dir * w, y);
-  ctx.lineTo(posX + 0.35 * dir * w, y);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.45 * h);
-  ctx.closePath();
-  ctx.fillStyle = suit;
-  ctx.fill();
-  ctx.strokeStyle = outline;
-  ctx.stroke();
-
-  // Torso / Varia shell corrupted with Phazon
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.35 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.72 * h);
-  ctx.lineTo(posX + 0.25 * dir * w, y - 0.42 * h);
-  ctx.lineTo(posX - 0.25 * dir * w, y - 0.42 * h);
-  ctx.closePath();
-  ctx.fillStyle = suit;
-  ctx.fill();
-  ctx.stroke();
-
-  // Spiked Phazon Shoulder Pauldrons
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.25 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX - 0.65 * dir * w, y - 0.88 * h); // Sharp shoulder spire
-  ctx.lineTo(posX - 0.35 * dir * w, y - 0.62 * h);
-  ctx.closePath();
-  ctx.fillStyle = suit;
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.25 * dir * w, y - 0.75 * h);
-  ctx.lineTo(posX + 0.65 * dir * w, y - 0.88 * h);
-  ctx.lineTo(posX + 0.35 * dir * w, y - 0.62 * h);
-  ctx.closePath();
-  ctx.fillStyle = suit;
-  ctx.fill();
-  ctx.stroke();
-
-  // Glowing Phazon energy veins across chest
-  ctx.beginPath();
-  ctx.moveTo(posX - 0.2 * dir * w, y - 0.65 * h);
-  ctx.lineTo(posX, y - 0.5 * h);
-  ctx.lineTo(posX + 0.2 * dir * w, y - 0.65 * h);
-  ctx.strokeStyle = veins;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-
-  // Arm cannon pointing forward
-  ctx.beginPath();
-  ctx.rect(posX + 0.3 * dir * w, y - 0.52 * h, 0.35 * dir * w, 0.12 * h);
-  ctx.fillStyle = suit;
-  ctx.fill();
-  ctx.stroke();
-
-  // Arm cannon muzzle glow
-  ctx.beginPath();
-  ctx.arc(
-    posX + 0.65 * dir * w,
-    y - 0.46 * h,
-    Math.max(1, 0.05 * w),
-    0,
-    Math.PI * 2,
-  );
-  ctx.fillStyle = glow;
-  ctx.fill();
-
-  // Helmet & Ominous Slit Visor
-  ctx.beginPath();
-  ctx.ellipse(
+  const rig = makeJointRig(
     posX,
-    y - 0.82 * h,
-    Math.max(1, 0.22 * w),
-    Math.max(1, 0.16 * h),
-    0,
-    0,
-    Math.PI * 2,
+    y,
+    effectiveDir,
+    heightPx,
+    DARK_SAMUS_TRUE_HEIGHT,
+    0x22,
+    idleSkeleton,
+    worldUnit,
   );
-  ctx.fillStyle = suit;
-  ctx.fill();
-  ctx.stroke();
 
-  // Luminous Cyan Visor
-  ctx.beginPath();
-  ctx.moveTo(posX + 0.05 * dir * w, y - 0.84 * h);
-  ctx.lineTo(posX + 0.24 * dir * w, y - 0.8 * h);
-  ctx.lineTo(posX + 0.05 * dir * w, y - 0.76 * h);
-  ctx.closePath();
-  ctx.fillStyle = veins;
-  ctx.fill();
+  if (attackActionStateId !== undefined && idleSkeleton) {
+    drawDarkSamusAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      attackActionStateId,
+      {
+        armor,
+        mid,
+        light,
+        cyan,
+        glow,
+        outline,
+        outlineWidth,
+      },
+    );
+    drawCharacterStateAuras(
+      ctx,
+      posX,
+      y,
+      halfWidth,
+      heightPx,
+      effectiveDir,
+      state,
+    );
+    ctx.restore();
+    return;
+  }
 
-  drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
+  const u = rig.unit;
+  const xs = rig.xScale;
+
+  // Dark Samus joint order:
+  // 0 pelvis | 1..5 L arm | 6 head, 7 head_back
+  // 8..11 R arm (10 cannon, 11 cannon_tip) | 12..15 L leg | 16..19 R leg
+  const pelvis = jointPt(rig, 0);
+  const head = jointPt(rig, 6);
+  const headBack = jointPt(rig, 7);
+  const lSh = jointPt(rig, 2);
+  const rSh = jointPt(rig, 9);
+  const cannon = jointPt(rig, 10);
+  const cannonTip = jointPt(rig, 11);
+
+  const drawLeg = (
+    hipI: number,
+    kneeI: number,
+    footI: number,
+    toeI: number,
+  ) => {
+    const hip = jointPt(rig, hipI);
+    const knee = jointPt(rig, kneeI);
+    const foot = jointPt(rig, footI);
+    const toe = jointPt(rig, toeI);
+    drawOrientedLimb(
+      ctx,
+      hip,
+      knee,
+      36 * u,
+      28 * u,
+      mid,
+      outline,
+      outlineWidth,
+    );
+    drawOrientedLimb(
+      ctx,
+      knee,
+      foot,
+      28 * u,
+      18 * u,
+      armor,
+      outline,
+      outlineWidth,
+    );
+    // Glowing Phazon knee node
+    drawEllipse(
+      ctx,
+      knee.x,
+      knee.y + 18 * u,
+      11 * u * xs,
+      16 * u,
+      glow,
+      cyan,
+      1.2,
+    );
+    // Angular armored foot
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, foot, -32, 22),
+        offsetPt(rig, foot, 12, 20),
+        { x: toe.x + rig.dir * 6 * u, y },
+        { x: foot.x - rig.dir * 38 * u, y },
+      ],
+      armor,
+      outline,
+      outlineWidth,
+    );
+  };
+
+  const drawLeftArm = () => {
+    const elb = jointPt(rig, 3);
+    const hand = jointPt(rig, 4);
+    const tip = jointPt(rig, 5);
+    drawOrientedLimb(ctx, lSh, elb, 22 * u, 18 * u, mid, outline, outlineWidth);
+    drawOrientedLimb(
+      ctx,
+      elb,
+      hand,
+      18 * u,
+      15 * u,
+      armor,
+      outline,
+      outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, hand, -8, 18),
+        offsetPt(rig, tip, 28, 2),
+        offsetPt(rig, hand, -6, -12),
+      ],
+      armor,
+      outline,
+      outlineWidth,
+    );
+  };
+
+  const drawRightArmAndCannon = () => {
+    // Upper arm strut down to cannon elbow
+    drawOrientedLimb(
+      ctx,
+      rSh,
+      cannon,
+      24 * u,
+      20 * u,
+      mid,
+      outline,
+      outlineWidth,
+    );
+    // Chunky tapered Phazon arm cannon pointing forward
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, cannon, -12, 34),
+        offsetPt(rig, cannonTip, -34, 22),
+        offsetPt(rig, cannonTip, 2, 0),
+        offsetPt(rig, cannonTip, -34, -22),
+        offsetPt(rig, cannon, -12, -32),
+      ],
+      mid,
+      outline,
+      outlineWidth,
+    );
+    // Glowing cyan muzzle tip & energy vein strip
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, cannonTip, -56, 16),
+        offsetPt(rig, cannonTip, 2, 0),
+        offsetPt(rig, cannonTip, -56, -16),
+      ],
+      glow,
+      cyan,
+      1.2,
+    );
+    drawOrientedLimb(
+      ctx,
+      offsetPt(rig, cannon, 26, 4),
+      offsetPt(rig, cannonTip, -58, 2),
+      4.5 * u,
+      4.5 * u,
+      cyan,
+    );
+  };
+
+  const drawBodyAndHead = () => {
+    // Sleek dark pelvis & waist core
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, pelvis, -48, 20),
+        offsetPt(rig, pelvis, 24, 16),
+        offsetPt(rig, pelvis, 18, -76),
+        offsetPt(rig, pelvis, -46, -72),
+      ],
+      armor,
+      outline,
+      outlineWidth,
+    );
+    // Forward-angled Phazon chest armor
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -42, -26),
+        offsetPt(rig, head, 62, -62),
+        offsetPt(rig, pelvis, 24, 18),
+        offsetPt(rig, pelvis, -46, 20),
+      ],
+      mid,
+      outline,
+      outlineWidth,
+    );
+    // Sleek dark domed helmet reaching full silhouette height
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, headBack, -18, 22),
+        offsetPt(rig, head, -24, 58),
+        offsetPt(rig, head, 30, 40),
+        offsetPt(rig, head, 48, -28),
+        offsetPt(rig, head, -34, -36),
+        offsetPt(rig, headBack, -14, -26),
+      ],
+      light,
+      outline,
+      outlineWidth,
+    );
+    // Glowing cyan visor slit
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, head, -2, 18),
+        offsetPt(rig, head, 42, -22),
+        offsetPt(rig, head, 26, -30),
+        offsetPt(rig, head, -8, 6),
+      ],
+      cyan,
+    );
+    // Iconic bulbous Phazon shoulder pauldron with cyan spots
+    drawPoly(
+      ctx,
+      [
+        offsetPt(rig, rSh, -54, 14),
+        offsetPt(rig, rSh, -12, 46),
+        offsetPt(rig, rSh, 40, 12),
+        offsetPt(rig, rSh, 16, -42),
+        offsetPt(rig, rSh, -46, -32),
+      ],
+      armor,
+      outline,
+      outlineWidth,
+    );
+    drawEllipse(
+      ctx,
+      rSh.x - rig.dir * 8 * u,
+      rSh.y - 12 * u,
+      14 * u * xs,
+      10 * u,
+      cyan,
+    );
+    drawEllipse(
+      ctx,
+      rSh.x - rig.dir * 32 * u,
+      rSh.y + 4 * u,
+      9 * u * xs,
+      8 * u,
+      glow,
+    );
+  };
+
+  drawOrderedSides(
+    rig.facingRight,
+    () => {
+      drawLeg(12, 13, 14, 15);
+      drawLeftArm();
+    },
+    drawBodyAndHead,
+    () => {
+      drawLeg(16, 17, 18, 19);
+      drawRightArmAndCannon();
+    },
+  );
+
+  drawCharacterStateAuras(
+    ctx,
+    posX,
+    y,
+    halfWidth,
+    heightPx,
+    effectiveDir,
+    state,
+  );
   ctx.restore();
 }

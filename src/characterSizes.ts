@@ -4,16 +4,17 @@ import { DREAM_LAND_SIDE_PLATFORM_GAP } from "./stageGeometry.js";
 /**
  * Player marker dimensions in world units.
  *
- * 11 of the 12 original fighters use their true standing model silhouette
- * dimensions (matching idleSkeletons.ts). Pikachu keeps its original calibrated
- * size, and out-of-scope Smash Remix fighters retain their legacy baselines.
+ * 11 of the 12 original fighters and all 31 Smash Remix fighters with skeletons
+ * use their true standing model silhouette dimensions (matching
+ * idleSkeletons.ts). Pikachu keeps its original calibrated size, and Mad Piano
+ * (which has no skeleton) retains its legacy baseline.
  */
 export interface CharacterSize {
   width: number;
   height: number;
 }
 
-// Legacy baseline dimensions preserved for Pikachu and out-of-scope Smash Remix fighters.
+// Legacy baseline dimensions preserved for Pikachu and Mad Piano.
 const PIKACHU_HEIGHT = DREAM_LAND_SIDE_PLATFORM_GAP * 0.4;
 const DEFAULT_HEIGHT = PIKACHU_HEIGHT;
 const DEFAULT_WIDTH = DEFAULT_HEIGHT;
@@ -22,16 +23,6 @@ const DEFAULT_SIZE: CharacterSize = {
   height: DEFAULT_HEIGHT,
 };
 const LEGACY_FALCON_HEIGHT = (DREAM_LAND_SIDE_PLATFORM_GAP * 2) / 3;
-const LEGACY_FALCON_WIDTH = DEFAULT_WIDTH * 0.85;
-const LEGACY_SAMUS_HEIGHT = LEGACY_FALCON_HEIGHT * 1.06;
-const LEGACY_LINK_HEIGHT = LEGACY_FALCON_HEIGHT * 0.92;
-const LEGACY_LINK_WIDTH = LEGACY_LINK_HEIGHT * 0.88;
-const LEGACY_FOX_HEIGHT = LEGACY_FALCON_HEIGHT * 0.92;
-const LEGACY_FOX_WIDTH = LEGACY_FOX_HEIGHT * 0.88;
-const LEGACY_DK_HEIGHT = LEGACY_FALCON_HEIGHT * 0.92;
-const LEGACY_DK_WIDTH = LEGACY_DK_HEIGHT * 1.02;
-const LEGACY_NESS_HEIGHT = LEGACY_FALCON_HEIGHT * 0.7;
-const LEGACY_NESS_WIDTH = LEGACY_NESS_HEIGHT * 0.95;
 const LEGACY_MARIO_HEIGHT = LEGACY_FALCON_HEIGHT * 0.7;
 const LEGACY_MARIO_WIDTH = LEGACY_MARIO_HEIGHT * 0.96;
 
@@ -61,91 +52,42 @@ const MARIO_JP_SIZE: CharacterSize = { height: 424, width: 258 };
 const LUIGI_JP_SIZE: CharacterSize = { height: 487, width: 257 };
 const KIRBY_JP_SIZE: CharacterSize = { height: 302, width: 275 };
 
-// 8. Bowser: massive, wide spiked shell, heavy stance
-const BOWSER_SIZE: CharacterSize = {
-  height: LEGACY_FALCON_HEIGHT * 1.04,
-  width: LEGACY_FALCON_HEIGHT * 1.04 * 1.05,
-};
-
-const GIGA_BOWSER_SIZE: CharacterSize = {
-  height: BOWSER_SIZE.height * 1.18,
-  width: BOWSER_SIZE.width * 1.18,
-};
-
-const GANONDORF_SIZE: CharacterSize = {
-  height: LEGACY_FALCON_HEIGHT * 1.05,
-  width: LEGACY_FALCON_WIDTH * 1.06,
-};
-
-const WARIO_SIZE: CharacterSize = {
-  height: LEGACY_MARIO_HEIGHT * 0.98,
-  width: LEGACY_MARIO_WIDTH * 1.16,
-};
-
-const DEDEDE_SIZE: CharacterSize = {
-  height: LEGACY_DK_HEIGHT * 0.96,
-  width: LEGACY_DK_WIDTH * 1.02,
-};
-
-const MEWTWO_SIZE: CharacterSize = {
-  height: LEGACY_FALCON_HEIGHT * 1.02,
-  width: LEGACY_FALCON_WIDTH * 0.88,
-};
-
-const SONIC_SIZE: CharacterSize = {
-  height: LEGACY_MARIO_HEIGHT * 0.96,
-  width: LEGACY_MARIO_WIDTH * 0.9,
-};
-
-const PEACH_SIZE: CharacterSize = {
-  height: LEGACY_SAMUS_HEIGHT * 0.98,
-  width: LEGACY_MARIO_WIDTH * 0.96,
-};
-
-const MARTH_SIZE: CharacterSize = {
-  height: LEGACY_LINK_HEIGHT * 1.02,
-  width: LEGACY_LINK_WIDTH * 0.95,
-};
-
-const BANJO_SIZE: CharacterSize = {
-  height: LEGACY_DK_HEIGHT * 0.92,
-  width: LEGACY_DK_WIDTH * 0.92,
-};
-
-const LANKY_KONG_SIZE: CharacterSize = {
-  height: LEGACY_DK_HEIGHT * 0.94,
-  width: LEGACY_DK_WIDTH * 1.22,
-};
-
-const SANDBAG_SIZE: CharacterSize = {
-  height: LEGACY_MARIO_HEIGHT * 0.85,
-  width: LEGACY_MARIO_WIDTH * 0.65,
-};
-
+// True standing dimensions (game world units) for the 31 Smash Remix fighters.
+const FALCO_SIZE: CharacterSize = { height: 586, width: 392 };
+const GANONDORF_SIZE: CharacterSize = { height: 690, width: 461 };
+const YOUNG_LINK_SIZE: CharacterSize = { height: 447, width: 335 };
+const DR_MARIO_SIZE: CharacterSize = { height: 436, width: 271 };
+const WARIO_SIZE: CharacterSize = { height: 515, width: 296 };
+const DARK_SAMUS_SIZE: CharacterSize = { height: 573, width: 374 };
+const LUCAS_SIZE: CharacterSize = { height: 449, width: 193 };
+const BOWSER_SIZE: CharacterSize = { height: 642, width: 916 };
+const GIGA_BOWSER_SIZE: CharacterSize = { height: 1316, width: 1598 };
 const PIANO_SIZE: CharacterSize = {
   height: LEGACY_MARIO_HEIGHT * 0.95,
   width: LEGACY_MARIO_WIDTH * 1.25,
 };
-
-const CONKER_SIZE: CharacterSize = {
-  height: LEGACY_NESS_HEIGHT * 0.92,
-  width: LEGACY_NESS_WIDTH,
-};
-
-const CRASH_SIZE: CharacterSize = {
-  height: LEGACY_MARIO_HEIGHT * 1.02,
-  width: LEGACY_MARIO_WIDTH * 0.9,
-};
-
-const SHEIK_SIZE: CharacterSize = {
-  height: LEGACY_LINK_HEIGHT * 0.98,
-  width: LEGACY_LINK_WIDTH * 0.88,
-};
-
-const WOLF_SIZE: CharacterSize = {
-  height: LEGACY_FOX_HEIGHT * 1.02,
-  width: LEGACY_FOX_WIDTH,
-};
+const WOLF_SIZE: CharacterSize = { height: 538, width: 511 };
+const CONKER_SIZE: CharacterSize = { height: 442, width: 495 };
+const MEWTWO_SIZE: CharacterSize = { height: 649, width: 680 };
+const MARTH_SIZE: CharacterSize = { height: 601, width: 443 };
+const SONIC_SIZE: CharacterSize = { height: 469, width: 386 };
+const SANDBAG_SIZE: CharacterSize = { height: 745, width: 402 };
+const SUPER_SONIC_SIZE: CharacterSize = { height: 515, width: 383 };
+const SHEIK_SIZE: CharacterSize = { height: 576, width: 308 };
+const MARINA_SIZE: CharacterSize = { height: 539, width: 700 };
+const DEDEDE_SIZE: CharacterSize = { height: 828, width: 704 };
+const GOEMON_SIZE: CharacterSize = { height: 560, width: 298 };
+const PEPPY_SIZE: CharacterSize = { height: 576, width: 345 };
+const SLIPPY_SIZE: CharacterSize = { height: 437, width: 344 };
+const BANJO_SIZE: CharacterSize = { height: 520, width: 391 };
+const METAL_LUIGI_SIZE: CharacterSize = { height: 487, width: 257 };
+const EBISUMARU_SIZE: CharacterSize = { height: 438, width: 260 };
+const DRAGON_KING_SIZE: CharacterSize = { height: 644, width: 365 };
+const CRASH_SIZE: CharacterSize = { height: 500, width: 357 };
+const PEACH_SIZE: CharacterSize = { height: 586, width: 278 };
+const ROY_SIZE: CharacterSize = { height: 590, width: 428 };
+const DR_LUIGI_SIZE: CharacterSize = { height: 510, width: 271 };
+const LANKY_KONG_SIZE: CharacterSize = { height: 594, width: 514 };
 
 const CHARACTER_SIZES: Partial<Record<number, CharacterSize>> = {
   0x00: MARIO_SIZE, // Mario
@@ -163,8 +105,13 @@ const CHARACTER_SIZES: Partial<Record<number, CharacterSize>> = {
   0x30: KIRBY_JP_SIZE, // Kirby (JP)
   0x0a: JIGGLYPUFF_SIZE, // Jigglypuff
   0x0b: NESS_SIZE, // Ness
+  0x1d: FALCO_SIZE, // Falco
   0x1e: GANONDORF_SIZE, // Ganondorf
+  0x1f: YOUNG_LINK_SIZE, // Young Link
+  0x20: DR_MARIO_SIZE, // Dr. Mario
   0x21: WARIO_SIZE, // Wario
+  0x22: DARK_SAMUS_SIZE, // Dark Samus
+  0x26: LUCAS_SIZE, // Lucas
   0x34: BOWSER_SIZE, // Bowser
   0x35: GIGA_BOWSER_SIZE, // Giga Bowser
   0x36: PIANO_SIZE, // Mad Piano
@@ -174,12 +121,21 @@ const CHARACTER_SIZES: Partial<Record<number, CharacterSize>> = {
   0x3a: MARTH_SIZE, // Marth
   0x3b: SONIC_SIZE, // Sonic
   0x3c: SANDBAG_SIZE, // Sandbag
-  0x3d: SONIC_SIZE, // Super Sonic
+  0x3d: SUPER_SONIC_SIZE, // Super Sonic
   0x3e: SHEIK_SIZE, // Sheik
+  0x3f: MARINA_SIZE, // Marina
   0x40: DEDEDE_SIZE, // King Dedede
+  0x41: GOEMON_SIZE, // Goemon
+  0x42: PEPPY_SIZE, // Peppy
+  0x43: SLIPPY_SIZE, // Slippy
   0x44: BANJO_SIZE, // Banjo
+  0x45: METAL_LUIGI_SIZE, // Metal Luigi
+  0x46: EBISUMARU_SIZE, // Ebisumaru
+  0x47: DRAGON_KING_SIZE, // Dragon King
   0x48: CRASH_SIZE, // Crash
   0x49: PEACH_SIZE, // Peach
+  0x4a: ROY_SIZE, // Roy
+  0x4b: DR_LUIGI_SIZE, // Dr. Luigi
   0x4c: LANKY_KONG_SIZE, // Lanky Kong
 };
 
