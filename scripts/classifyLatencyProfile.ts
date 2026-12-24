@@ -28,7 +28,8 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
+import type { Replay } from "@hopskipnfall/rmgr";
+import { readReplay } from "../src/comboMeter.js";
 import {
   startClassifyProfiling,
   stopClassifyProfiling,
@@ -174,7 +175,7 @@ async function main() {
     let replay: Replay | null = null;
     let parseError: string | null = null;
     try {
-      replay = await parseReplay(new Uint8Array(bytes));
+      replay = await readReplay(new Uint8Array(bytes));
     } catch (e) {
       parseError = (e as Error).message ?? String(e);
     }

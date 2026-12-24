@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseReplay } from "@hopskipnfall/rmgr";
+import { readReplay } from "../comboMeter.js";
 import {
   serializeGameSummary,
   summarizeReplay,
@@ -37,7 +37,7 @@ describe("demo-summaries.json analysis snapshot", () => {
   it("matches current summarizeReplay() output", async () => {
     const fresh: SerializedGameSummary[] = [];
     for (const name of DEMO_REPLAY_FILENAMES) {
-      const replay = await parseReplay(
+      const replay = await readReplay(
         new Uint8Array(readFileSync(resolve(replaysDir, name))),
       );
       const summary = summarizeReplay(

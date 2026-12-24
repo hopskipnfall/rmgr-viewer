@@ -19,7 +19,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseReplay } from "@hopskipnfall/rmgr";
+import { readReplay } from "../src/comboMeter.js";
 import {
   serializeGameSummary,
   summarizeReplay,
@@ -41,7 +41,7 @@ async function loadReplayFromDisk(filename: string): Promise<LoadedReplay> {
     buffer.byteOffset,
     buffer.byteLength,
   );
-  const replay = await parseReplay(bytes);
+  const replay = await readReplay(bytes);
   return {
     replay,
     sourceName: filename,
