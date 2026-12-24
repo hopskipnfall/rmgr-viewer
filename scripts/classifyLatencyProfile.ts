@@ -1,5 +1,5 @@
 /**
- * Profiles every single classify() call (src/recoveryHeuristics.ts) triggered by processing the
+ * Profiles every single classify() call (recoveryHeuristics.ts in @hopskipnfall/rmgr-analysis) triggered by processing the
  * ENTIRE replay corpus under replays/ -- exactly the workload real import would produce, since
  * this drives the exact same entry point data/gameSummary.ts's summarizeReplay() calls at import
  * time: computeClassifiedSituations(replay), once per file (memoized internally, so calling it
@@ -28,13 +28,14 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
+import type { Replay } from "@hopskipnfall/rmgr";
 import {
+  readReplay,
   startClassifyProfiling,
   stopClassifyProfiling,
   type ClassifyCallRecord,
-} from "../src/recoveryHeuristics.js";
-import { computeClassifiedSituations } from "../src/classifiedSituations.js";
+  computeClassifiedSituations,
+} from "@hopskipnfall/rmgr-analysis";
 import { characterName } from "../src/lookups.js";
 
 const REPLAYS_ROOT = "/Users/ness/workspaces/rmgr-viewer/replays";
@@ -174,7 +175,7 @@ async function main() {
     let replay: Replay | null = null;
     let parseError: string | null = null;
     try {
-      replay = await parseReplay(new Uint8Array(bytes));
+      replay = await readReplay(new Uint8Array(bytes));
     } catch (e) {
       parseError = (e as Error).message ?? String(e);
     }

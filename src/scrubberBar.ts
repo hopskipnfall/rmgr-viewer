@@ -1,4 +1,7 @@
-import type { FrameClassification, StockLossMarker } from "./matchTimeline.js";
+import type {
+  FrameClassification,
+  StockLossMarker,
+} from "@hopskipnfall/rmgr-analysis";
 import {
   renderMatchTimeline,
   type MatchTimelineRenderOptions,

@@ -3,7 +3,7 @@ import {
   stageGeometry,
   stageSlopes,
   DREAM_LAND_STAGE_ID,
-} from "../stageGeometry.js";
+} from "@hopskipnfall/rmgr-analysis";
 import type { StartingAreaBox } from "../playlist.js";
 
 // The modal only shows/allows selecting the right half (x >= 0) of Dream

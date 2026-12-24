@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { sessionNeighbors } from "./sessionNavigation.js";
 import { createDefaultIdentity } from "./identity.js";
 import type { GameSummary } from "./gameSummary.js";
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis";
 
 function game(id: string, minutesFromStart: number): GameSummary {
   return {

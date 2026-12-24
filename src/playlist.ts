@@ -1,11 +1,12 @@
 import type { PortIndex, Replay } from "@hopskipnfall/rmgr";
-import { computeEdgeGuardEvents, type EdgeGuardEvent } from "./edgeGuard.js";
 import {
+  computeEdgeGuardEvents,
+  type EdgeGuardEvent,
   computeCombos,
   countAttacks,
   joinCombosAcrossGaps,
   type Combo,
-} from "./combos.js";
+} from "@hopskipnfall/rmgr-analysis";
 
 /** One clip in a cross-game playlist: a specific game, a frame range, and a label for the clip list UI. */
 export interface PlaylistClip {

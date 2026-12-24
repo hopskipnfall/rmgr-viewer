@@ -1,6 +1,6 @@
 import { INDEX_ONLY, ANALYSIS_VERSION } from "./analysisVersion";
 import type { AnalysisWork } from "./analysisLane";
-import { parseReplay } from "@hopskipnfall/rmgr";
+import { readReplay } from "@hopskipnfall/rmgr-analysis";
 import { summarizeReplay, type GameSummary } from "./gameSummary.js";
 import type { FileMeta, ReplayFileSource } from "./replayFileSource.js";
 import type { LoadedReplay } from "../replaySource.js";
@@ -133,7 +133,7 @@ export async function analyzeBytes(
   meta: FileMeta,
   indexOnly = false,
 ): Promise<ImportedGame> {
-  const replay = await parseReplay(bytes);
+  const replay = await readReplay(bytes);
   const loaded: LoadedReplay = {
     replay,
     sourceName,

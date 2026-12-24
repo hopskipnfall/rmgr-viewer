@@ -11,9 +11,7 @@ physics (`ftcaptainspecialn.c`), and Falcon Dive's 64-frame aerial root-motion c
 `ftdata.c:4368` and `ftPhysicsApplyAirVelTransNAll`) all come directly from the SSB64 decomp and
 match real US and JP replays to within 0.0005 units per frame.
 
-Because Falcon's simulator does not yet model Dream Land's solid underside cliff walls (pending
-#105), positions where neither stage nor ledge is found still report "not enough information" rather
-than "dead" so cliff wall-riding recoveries cannot produce false death verdicts.
+Dream Land's solid underside is part of every phase of the simulation.
 
 ## JP region variant
 
@@ -21,13 +19,11 @@ Falcon has real physics differences between US and JP versions (terminal velocit
 Dive air-drift multipliers differ) — the two regions use separate attribute tables, not a shared
 one. The TransN animation curve and Falcon Punch constants are identical across regions.
 
-## Caveats
-
-- "Dead" verdicts remain gated behind "not enough information" until Dream Land underside
-  cliff-wall collision is wired into Falcon's simulator.
-
 ## Corpus validation status
 
 Validated across 1,369 Dream Land replays (6,981 US + JP Falcon recovery spans, including 601
 `dead-if-ledge-occupied` and 6,380 `reaches-stage` spans): 0 clean counterexamples. See the
 [top-level README](README.md#current-results).
+
+"Dead" verdicts were checked separately across 716 games: of 1,004, Falcon got back once, by catching
+the opponent with Falcon Dive, which lets him use it again.

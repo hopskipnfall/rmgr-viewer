@@ -7,7 +7,8 @@ import {
   extractAllPlayerNames,
   type Identity,
 } from "./identity.js";
-import type { GameSummary, RawCounters } from "./gameSummary.js";
+import type { GameSummary } from "./gameSummary.js";
+import type { RawCounters } from "@hopskipnfall/rmgr-analysis";
 
 function dummyCounters(): RawCounters {
   return {

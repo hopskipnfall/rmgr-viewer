@@ -1,17 +1,17 @@
-import { supportsNeutralAnalysis } from "../stageGeometry.js";
-import type {
-  GameSummary,
-  OpeningMoveCounts,
-  OpeningReasonCounts,
-} from "./gameSummary.js";
+import {
+  supportsNeutralAnalysis,
+  type OpeningMoveCounts,
+  type OpeningReasonCounts,
+  type NeutralOpeningReason,
+  type MicroStatCounts,
+} from "@hopskipnfall/rmgr-analysis";
+import type { GameSummary } from "./gameSummary.js";
 import {
   resolvePerspectivePort,
   resolveOpponentPort,
   type Identity,
 } from "./identity.js";
 import { getCharacterGroup, type CharacterGroup } from "../lookups.js";
-import type { NeutralOpeningReason } from "../neutralHits.js";
-import type { MicroStatCounts } from "../microStats.js";
 
 export const NEUTRAL_OPENING_REASONS: readonly NeutralOpeningReason[] = [
   "whiff-punish",

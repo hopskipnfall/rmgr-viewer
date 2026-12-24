@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { STAGE_IDS } from "../stageData.js";
 import {
+  STAGE_IDS,
   DREAM_LAND_STAGE_ID,
   stageBlastZone,
   stageLedges,
-} from "../stageGeometry.js";
+} from "@hopskipnfall/rmgr-analysis";
 import {
   cameraBounds,
   dropPoint,

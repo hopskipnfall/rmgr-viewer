@@ -5,8 +5,7 @@
  */
 import { StageId } from "@hopskipnfall/rmgr";
 import { STAGE_NAMES } from "../lookups.js";
-import { STAGE_IDS } from "../stageData.js";
-import { stageBlastZone } from "../stageGeometry.js";
+import { STAGE_IDS, stageBlastZone } from "@hopskipnfall/rmgr-analysis";
 import { stageData, stageShape } from "../stageShape.js";
 
 export interface StageEntry {

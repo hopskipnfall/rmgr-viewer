@@ -4,7 +4,7 @@ import {
   type EdgeGuardSituationData,
 } from "./edgeGuardData.js";
 import { Camera } from "../camera.js";
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis";
 import { drawStage } from "../renderer/stage/stageGeometry.js";
 import { drawGridBackground } from "../renderer/stage/backgrounds/gridBackground.js";
 

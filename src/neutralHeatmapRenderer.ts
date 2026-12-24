@@ -4,8 +4,9 @@ import {
   stageGeometry,
   stageHeatmapBounds,
   stageSlopes,
-} from "./stageGeometry.js";
-import type { HeatmapPoint, HeatmapPoints } from "./neutralHeatmap.js";
+  type HeatmapPoint,
+  type HeatmapPoints,
+} from "@hopskipnfall/rmgr-analysis";
 
 export type HeatmapTarget = "me" | "opponent";
 

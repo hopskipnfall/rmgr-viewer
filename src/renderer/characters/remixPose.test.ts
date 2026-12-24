@@ -4,6 +4,8 @@ import {
   getCharacterSkeleton,
   getSkeletonModePose,
   getSkeletonPose,
+  hasArtPoseForState,
+  REMIX_ART_IDS,
 } from "./skeletonPose.js";
 import {
   REMIX_ACTION_SKELETONS,
@@ -137,16 +139,77 @@ describe.each([
   });
 });
 
-describe("Falco's poses", () => {
-  it("show in skeleton mode only, leaving the borrowed art standing", () => {
-    for (const actionStateId of [0x55, 0xc7]) {
-      const state = {
-        characterId: 0x1d,
-        actionStateId,
+describe("Remix art poses", () => {
+  it("resolves all 31 Smash Remix fighters in getArtPose while keeping Remix polygons on standing art", () => {
+    expect([...REMIX_ART_IDS].sort((a, b) => a - b)).toEqual(FIGHTERS);
+
+    for (const characterId of FIGHTERS) {
+      const standing = getCharacterSkeleton(characterId)!;
+      // Ledge hang (0x55, whole-action pose) and up-tilt (0xc7, windowed attack pose)
+      const ledgeState = {
+        characterId,
+        actionStateId: 0x55,
         actionFrameCounter: 6,
       };
-      const standing = getCharacterSkeleton(0x1d);
-      expect(getSkeletonPose(state)!.joints).toBe(standing);
+      expect(hasArtPoseForState(characterId, 0x55)).toBe(true);
+      expect(getSkeletonPose(ledgeState)!.joints).toBe(standing);
+      expect(getArtPose(ledgeState)!.joints).not.toBe(standing);
+      expect(getArtPose(ledgeState)!.joints).toBe(
+        getSkeletonModePose(ledgeState)!.joints,
+      );
+
+      const utilt = REMIX_ATTACK_SKELETONS.find(
+        (p) =>
+          p.characterIds.includes(characterId) &&
+          p.actionStateIds.includes(0xc7),
+      )!;
+      const activeCounter = Math.max(0, counterFor(utilt, utilt.frames![0]));
+      const afterCounter = counterFor(utilt, utilt.frames![1]) + 2;
+      expect(hasArtPoseForState(characterId, 0xc7)).toBe(true);
+      expect(
+        getArtPose({
+          characterId,
+          actionStateId: 0xc7,
+          actionFrameCounter: activeCounter,
+        })!.joints,
+      ).not.toBe(standing);
+      expect(
+        getArtPose(
+          {
+            characterId,
+            actionStateId: 0xc7,
+            actionFrameCounter: afterCounter,
+          },
+          undefined,
+          false,
+        )!.joints,
+      ).toBe(standing);
+      expect(
+        getArtPose(
+          {
+            characterId,
+            actionStateId: 0xc7,
+            actionFrameCounter: afterCounter,
+          },
+          undefined,
+          true,
+        )!.joints,
+      ).not.toBe(standing);
+    }
+
+    // Remix polygons (e.g. Polygon Falco 0x55, Polygon Bowser 0x4f) remain on standing art
+    for (const polyId of [0x4f, 0x55, 0x58]) {
+      const standing = getCharacterSkeleton(polyId);
+      const utilt = REMIX_ATTACK_SKELETONS.find(
+        (p) =>
+          p.characterIds.includes(polyId) && p.actionStateIds.includes(0xc7),
+      )!;
+      const state = {
+        characterId: polyId,
+        actionStateId: 0xc7,
+        actionFrameCounter: Math.max(0, counterFor(utilt, utilt.frames![0])),
+      };
+      expect(hasArtPoseForState(polyId, 0xc7)).toBe(false);
       expect(getArtPose(state)!.joints).toBe(standing);
       expect(getArtPose(state, undefined, true)!.joints).toBe(standing);
       expect(getSkeletonModePose(state)!.joints).not.toBe(standing);

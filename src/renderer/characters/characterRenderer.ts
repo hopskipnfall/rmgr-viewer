@@ -1,4 +1,10 @@
-import { isHitstunState } from "../../edgeGuard.js";
+import {
+  isHitstunState,
+  characterSize,
+  type RecoveryVerdictFrame,
+  selectDisplayedInput,
+  VARIANT_TO_BASE_ID,
+} from "@hopskipnfall/rmgr-analysis";
 export interface RecoveryJumpMark {
   readonly frame: number;
   readonly worldX: number;
@@ -48,6 +54,8 @@ import {
   isHeavyLandingState,
   isDizzyState,
   isSleepState,
+  isClangState,
+  isClangRecoilState,
   isIdleState,
   isWalkState,
   isDashOrRunState,
@@ -87,9 +95,7 @@ import {
   MAIN_PLAYER_COLOR,
   OPPONENT_COLOR,
 } from "../../players.js";
-import { characterSize } from "../../characterSizes.js";
 import { actionStateName } from "../../lookups.js";
-import type { RecoveryVerdictFrame } from "../../recoveryVerdicts.js";
 import {
   drawShieldBubble,
   drawShieldBreakPop,
@@ -121,6 +127,7 @@ import {
   getArtPose,
   getSkeletonModePose,
   hasArtPoseForState,
+  REMIX_ART_IDS,
   type CharacterSkeleton,
 } from "./skeletonPose.js";
 import { getAttackAnimationAngle } from "./attackAnimation.js";
@@ -172,7 +179,6 @@ import {
   drawDragonKingPolygons,
   drawLankyKongPolygons,
 } from "../../characters/remix/index.js";
-import { selectDisplayedInput } from "../../inputView.js";
 import {
   drawFalconSpecial,
   drawPikachuSpecial,
@@ -191,6 +197,7 @@ import {
   getComboEscapeSilhouetteColors,
   getHitstunSilhouetteColors,
   getInvincibleSilhouetteColors,
+  getClangSilhouetteColors,
   drawComboEscapeTextCallout,
   drawInvincibleSparkles,
 } from "./comboEscapeGapRenderer.js";
@@ -256,6 +263,7 @@ export function isInvincibleOrInvulnerable(
 
 function supportsArtAttackPose(characterId: number): boolean {
   return (
+    REMIX_ART_IDS.has(characterId) ||
     isMarioCharacter(characterId) ||
     isFoxCharacter(characterId) ||
     isDonkeyKongCharacter(characterId) ||
@@ -278,9 +286,15 @@ function computeAttackPoseBounds(
   centerY: number,
   worldUnit: number,
   effectiveDir: number,
+  characterId: number,
 ): AttackPoseBounds | null {
   if (joints.length === 0) return null;
   const standingCenterWorldY = worldUnit > 0 ? (y - centerY) / worldUnit : 0;
+  // Sandbag (0x3c) has only 5 centerline spine joints inside a thick cylindrical sack
+  // (~176u half-width) with no arms; pad horizontal extents so gloves and dash waves
+  // sit cleanly in front of its body instead of overlapping its face.
+  const bodyPad = characterId === 0x3c ? 185 : 0;
+  const grabPad = characterId === 0x3c ? 265 : 0;
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
@@ -332,6 +346,9 @@ function computeAttackPoseBounds(
     .map((joint) => Math.hypot(joint.x - cx, joint.y - cy))
     .sort((a, b) => a - b);
   const p85 = dists[Math.floor((dists.length - 1) * 0.85)]!;
+  // Using the second-farthest joint wraps outstretched bilateral limbs (e.g. Crash's
+  // spinning arms or Ganondorf's kick) without exploding on a single long sword tip.
+  const secondFarthest = dists[Math.max(0, dists.length - 2)]!;
 
   const frontParent =
     frontTip.parent >= 0 ? joints[frontTip.parent]! : frontTip;
@@ -358,17 +375,17 @@ function computeAttackPoseBounds(
   return {
     centerX: x + effectiveDir * cx * worldUnit,
     centerY: y - cy * worldUnit,
-    bodyRadius: p85 * 0.85 * worldUnit,
-    frontTipX: x + effectiveDir * frontTip.x * worldUnit,
+    bodyRadius: Math.max(p85 * 0.85, secondFarthest * 0.82) * worldUnit,
+    frontTipX: x + effectiveDir * (frontTip.x + bodyPad) * worldUnit,
     frontTipY: y - frontTipWorldY * worldUnit,
-    grabTipX: x + effectiveDir * grabTip.x * worldUnit,
+    grabTipX: x + effectiveDir * (grabTip.x + grabPad) * worldUnit,
     grabTipY: y - grabTipWorldY * worldUnit,
-    reachForward: reachForward * worldUnit,
-    reachBack: reachBack * worldUnit,
+    reachForward: (reachForward + bodyPad) * worldUnit,
+    reachBack: (reachBack + bodyPad) * worldUnit,
     reachUp: reachUp * worldUnit,
     reachDown: reachDown * worldUnit,
-    maxFrontX: maxFrontX * worldUnit,
-    maxBackX: maxBackX * worldUnit,
+    maxFrontX: (maxFrontX + bodyPad) * worldUnit,
+    maxBackX: (maxBackX + bodyPad) * worldUnit,
   };
 }
 
@@ -376,10 +393,17 @@ function resolveArtIdleSkeleton(
   characterId: number,
   goodName?: string,
 ): CharacterSkeleton | null {
-  // Polygon Luigi (0x12) and Polygon Falcon (0x15) have a different joint
-  // index order in IDLE_SKELETONS than their base fighters (0x04 / 0x07).
+  // Polygon Luigi (0x12), Polygon Falcon (0x15), and Remix polygons (0x4d..0x60)
+  // can have different joint counts or orders in IDLE_SKELETONS than the base
+  // fighter whose polygon drawing function renders them.
   const lookupId =
-    characterId === 0x12 ? 0x04 : characterId === 0x15 ? 0x07 : characterId;
+    characterId === 0x12
+      ? 0x04
+      : characterId === 0x15
+        ? 0x07
+        : characterId >= 0x4d && characterId <= 0x60
+          ? (VARIANT_TO_BASE_ID[characterId] ?? characterId)
+          : characterId;
   return getCharacterSkeleton(lookupId, goodName);
 }
 
@@ -663,6 +687,8 @@ export function drawPlayer(
     isQuickAttackLandingState(post.actionStateId);
   const isDizzy = isDizzyState(post.actionStateId);
   const isSleep = isSleepState(post.actionStateId);
+  const isClang = isClangState(post.actionStateId);
+  const isClangRecoil = isClangRecoilState(post.actionStateId);
   const isJumpSquat = isJumpSquatState(post.actionStateId);
   const isShieldDrop = isShieldDropState(post.actionStateId);
   const isOpponent =
@@ -774,6 +800,21 @@ export function drawPlayer(
     // Gentle breathing rhythmic bobbing while asleep
     const sleepBobY = Math.sin(post.actionFrameCounter * 0.08) * 2;
     ctx.translate(0, sleepBobY);
+  } else if (isClang) {
+    // Hitlag clash impact: 1-2px horizontal shudder and sharp backward recoil tilt
+    const dir = facingRight ? 1 : -1;
+    const shudderX = (post.actionFrameCounter % 2 === 0 ? 1 : -1) * 1.6 * dir;
+    ctx.translate(x + shudderX, y);
+    ctx.rotate(-dir * 0.16);
+    ctx.translate(-x, -y);
+  } else if (isClangRecoil) {
+    // Backward recoil stagger that peaks on impact and eases upright as clang lag ends
+    const dir = facingRight ? 1 : -1;
+    const recoilStrength = Math.max(0.28, 1 - post.actionFrameCounter / 24);
+    const staggerX = -dir * halfWidth * 0.14 * recoilStrength;
+    ctx.translate(x + staggerX, y);
+    ctx.rotate(-dir * 0.24 * recoilStrength);
+    ctx.translate(-x, -y);
   } else if (isTumble) {
     // Dynamic cartwheel spin during tumble reeling
     const spinSpeed = 0.22;
@@ -1027,6 +1068,7 @@ export function drawPlayer(
   // - Yellow silhouette when actionable during a combo gap
   // - Red silhouette when in hitstun or vulnerable stun (0x0a0 ShieldBreakDownBound, 0x0a4 Stun)
   // - Silver silhouette when invulnerable or invincible (rolls, ledge grab intangibility, respawn platform/protection)
+  // - Violet silhouette when locked in Clang (0x052) or ClangRecoil (0x053)
   const originalCtx = ctx;
   const isGapSilhouette = Boolean(comboEscapeState?.isActionableFrame);
   const isVulnerableStun = isVulnerableStunState(post.actionStateId);
@@ -1034,8 +1076,12 @@ export function drawPlayer(
   const isInvincibleSilhouette =
     !isEggEncasedState(post.actionStateId) &&
     isInvincibleOrInvulnerable(post, framesSinceReviveExit);
+  const isClangSilhouette = isClang || isClangRecoil;
   const isSilhouette =
-    isGapSilhouette || isHitstunSilhouette || isInvincibleSilhouette;
+    isGapSilhouette ||
+    isHitstunSilhouette ||
+    isInvincibleSilhouette ||
+    isClangSilhouette;
   // A skeleton takes a silhouette's colour but keeps its own dark outline: thin bones in the
   // silhouette's pale stroke would vanish on a light background.
   let skeletonColor = triangleColor;
@@ -1044,12 +1090,17 @@ export function drawPlayer(
       ? getComboEscapeSilhouetteColors(backgroundTheme, isLight)
       : isHitstunSilhouette
         ? getHitstunSilhouetteColors(backgroundTheme, isLight)
-        : getInvincibleSilhouetteColors(backgroundTheme, isLight);
+        : isInvincibleSilhouette
+          ? getInvincibleSilhouetteColors(backgroundTheme, isLight)
+          : getClangSilhouetteColors(backgroundTheme, isLight);
     ctx.save();
     if (isInvincibleSilhouette) {
       const pulse = Math.sin(post.actionFrameCounter * 0.28);
       ctx.shadowBlur = 20 + pulse * 5;
       ctx.shadowColor = silColors.glow;
+    } else if (isClang && !isGapSilhouette && !isHitstunSilhouette) {
+      ctx.shadowColor = silColors.glow;
+      ctx.shadowBlur = 18;
     } else {
       ctx.shadowColor = silColors.glow;
       ctx.shadowBlur = 12;
@@ -1100,6 +1151,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x1e) {
       drawGanondorfPolygons(
@@ -1114,6 +1168,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x1f) {
       drawYoungLinkPolygons(
@@ -1128,6 +1185,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x20) {
       drawDrMarioPolygons(
@@ -1142,6 +1202,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x21) {
       drawWarioPolygons(
@@ -1156,6 +1219,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x22) {
       drawDarkSamusPolygons(
@@ -1170,6 +1236,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x26) {
       drawLucasPolygons(
@@ -1184,6 +1253,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x35) {
       drawGigaBowserPolygons(
@@ -1198,6 +1270,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x36) {
       drawPianoPolygons(
@@ -1226,6 +1301,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x38) {
       drawConkerPolygons(
@@ -1240,6 +1318,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x39) {
       drawMewtwoPolygons(
@@ -1254,6 +1335,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x3a) {
       drawMarthPolygons(
@@ -1268,6 +1352,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x3b) {
       drawSonicPolygons(
@@ -1282,6 +1369,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x3c) {
       drawSandbagPolygons(
@@ -1296,6 +1386,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x3d) {
       drawSuperSonicPolygons(
@@ -1310,6 +1403,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x3e) {
       drawSheikPolygons(
@@ -1324,6 +1420,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x3f) {
       drawMarinaPolygons(
@@ -1338,6 +1437,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x40) {
       drawDededePolygons(
@@ -1352,6 +1454,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x41) {
       drawGoemonPolygons(
@@ -1366,6 +1471,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x42) {
       drawPeppyPolygons(
@@ -1380,6 +1488,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x43) {
       drawSlippyPolygons(
@@ -1394,6 +1505,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x44) {
       drawBanjoPolygons(
@@ -1408,6 +1522,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x45) {
       drawMetalLuigiPolygons(
@@ -1422,6 +1539,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x46) {
       drawEbisumaruPolygons(
@@ -1436,6 +1556,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x47) {
       drawDragonKingPolygons(
@@ -1450,6 +1573,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x48) {
       drawCrashPolygons(
@@ -1464,6 +1590,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x49) {
       drawPeachPolygons(
@@ -1478,6 +1607,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x4a) {
       drawRoyPolygons(
@@ -1492,6 +1624,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x4b) {
       drawDrLuigiPolygons(
@@ -1506,6 +1641,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (post.characterId === 0x4c) {
       drawLankyKongPolygons(
@@ -1520,6 +1658,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        artPoseJoints,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (isPikachuCharacter(post.characterId)) {
       drawPikachuPolygons(
@@ -1739,6 +1880,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        post.characterId === 0x34 ? artPoseJoints : null,
+        worldUnit,
+        artPoseStateId,
       );
     } else {
       // Isosceles triangle, nose pointing in the facing direction, feet at y and head at topY.
@@ -1855,6 +1999,7 @@ export function drawPlayer(
           centerY,
           worldUnit,
           effectiveDir,
+          post.characterId,
         )
       : null;
 

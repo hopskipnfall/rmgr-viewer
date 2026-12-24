@@ -1,19 +1,9 @@
+import type { Replay, PortIndex } from "@hopskipnfall/rmgr";
 import {
-  isDeadOrRespawningState,
-  type Replay,
-  type PortIndex,
-} from "@hopskipnfall/rmgr";
-import {
-  hasDreamLandLayout,
-  supportsNeutralAnalysis,
-} from "../stageGeometry.js";
-import { computeEdgeGuardEvents, isHitstunState } from "../edgeGuard.js";
-import { classify, SUPPORTED_CHARACTERS } from "../recoveryHeuristics.js";
-import {
-  computeClassifiedSituations,
-  edgeGuardEffectivenessTier,
+  findEdgeGuardSituations,
   type EdgeGuardEffectivenessTier,
-} from "../classifiedSituations.js";
+  type RecoveryTrajectoryPoint,
+} from "@hopskipnfall/rmgr-analysis";
 import type { GameSummary } from "../data/gameSummary.js";
 
 /**
@@ -68,15 +58,7 @@ export const EFFECTIVENESS_TIER_ICON: Record<
   unscored: "❔",
 };
 
-export interface RecoveryTrajectoryPoint {
-  readonly relFrame: number;
-  readonly x: number;
-  readonly y: number;
-  readonly facing: number;
-  readonly actionStateId: number;
-  readonly isAirborne: boolean;
-  readonly inHitstun: boolean;
-}
+export type { RecoveryTrajectoryPoint };
 
 export interface EdgeGuardSituationData {
   readonly id: string;
@@ -136,22 +118,6 @@ export function extractEdgeGuardSituations(
   oppPort: PortIndex,
   sessionId?: string,
 ): EdgeGuardSituationData[] {
-  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) {
-    return [];
-  }
-
-  const events = computeEdgeGuardEvents(replay);
-  if (events.length === 0) return [];
-
-  // Keyed by enteredFrameIndex, which uniquely identifies a situation (they
-  // never overlap - see edgeGuard.ts's own doc comment). Both this and
-  // `events` above derive from the same computeEdgeGuardEvents(replay) call,
-  // so every situation built below should find a match here.
-  const classifiedByEnteredFrame = new Map(
-    computeClassifiedSituations(replay).map((c) => [c.enteredFrameIndex, c]),
-  );
-
-  const situations: EdgeGuardSituationData[] = [];
   const yourPortSummary = summary.ports.find((p) => p.port === yourPort);
   const oppPortSummary = summary.ports.find((p) => p.port === oppPort);
   const oppName = oppPortSummary?.playerName || `Player ${oppPort + 1}`;
@@ -161,166 +127,32 @@ export function extractEdgeGuardSituations(
   const gameDate = recordedDate ? recordedDate.toISOString() : "";
   const timestamp = recordedDate ? recordedDate.getTime() : 0;
 
-  // Track the most recent open situation entered by the opponent
-  let openSituation: {
-    startFrameIndex: number;
-    recoveringPort: PortIndex;
-    edgeGuardingPort: PortIndex;
-  } | null = null;
-
-  for (const event of events) {
-    if (event.kind === "situation-entered") {
-      // We are analyzing situations where the opponent is recovering and we are edge-guarding
-      if (
-        event.recoveringPort === oppPort &&
-        event.edgeGuardingPort === yourPort
-      ) {
-        openSituation = {
-          startFrameIndex: event.frameIndex,
-          recoveringPort: event.recoveringPort,
-          edgeGuardingPort: event.edgeGuardingPort,
-        };
-      }
-    } else if (
-      (event.kind === "recovery-failure" ||
-        event.kind === "recovery-success") &&
-      openSituation !== null
-    ) {
-      if (
-        event.recoveringPort === openSituation.recoveringPort &&
-        event.edgeGuardingPort === openSituation.edgeGuardingPort
-      ) {
-        const startFrame = replay.frames[openSituation.startFrameIndex];
-        const recoveringState = startFrame?.ports[oppPort]?.state;
-        if (recoveringState) {
-          // Skip situations where the recovering player was already dead/dying at entry —
-          // these are not genuine edge-guard opportunities.
-          if (isDeadOrRespawningState(recoveringState.actionStateId)) {
-            openSituation = null;
-            continue;
-          }
-          // Also skip situations where the recovery heuristic already classifies the player as
-          // dead at the entry frame (e.g. they are falling below the blast zone but not yet in a
-          // dead action state). "dead-if-ledge-occupied" is treated as recoverable for workshop
-          // purposes (the edge guard is what makes it dead, which is the point of this page).
-          if (SUPPORTED_CHARACTERS.has(recoveringState.characterId)) {
-            const entryVerdict = classify(
-              recoveringState.characterId,
-              recoveringState.positionX,
-              recoveringState.positionY,
-              recoveringState.velocityX,
-              recoveringState.velocityY,
-              recoveringState.jumpsRemaining ?? 0,
-              recoveringState.actionStateId,
-              recoveringState.facingDirection as 1 | -1,
-              hasDreamLandLayout(replay.matchSettings?.stageId),
-            );
-            if (entryVerdict === "dead") {
-              openSituation = null;
-              continue;
-            }
-          }
-          const rawStartX = recoveringState.positionX;
-          const startY = recoveringState.positionY;
-          const wasLeft = rawStartX < 0;
-          const startX = Math.abs(rawStartX);
-          let jumpsAtEntry = recoveringState.jumpsRemaining ?? 0;
-          // If the player consumed a jump on or upon entering this frame (e.g. buffering an aerial jump
-          // out of hitstun where frame f-1 had jumps remaining but frame f consumed it), attribute the
-          // available jump to the recovery entry state.
-          if (openSituation.startFrameIndex > 0) {
-            const prevFrame = replay.frames[openSituation.startFrameIndex - 1];
-            const prevState = prevFrame?.ports[oppPort]?.state;
-            if (
-              prevState &&
-              !prevState.grounded &&
-              prevState.jumpsRemaining !== undefined &&
-              prevState.jumpsRemaining > jumpsAtEntry
-            ) {
-              jumpsAtEntry = prevState.jumpsRemaining;
-            }
-          }
-          const stocksRemaining = recoveringState.stocksRemaining ?? 0;
-          const damageAtEntry = recoveringState.damagePercent ?? 0;
-          // In edge-guarding perspective:
-          // recovery-failure means opponent died -> our edge guard SUCCEEDED
-          // recovery-success means opponent survived -> our edge guard FAILED
-          const outcome: "success" | "fail" =
-            event.kind === "recovery-failure" ? "success" : "fail";
-
-          const classified = classifiedByEnteredFrame.get(
-            openSituation.startFrameIndex,
-          );
-          const effectivenessTier: EdgeGuardEffectivenessTier = classified
-            ? edgeGuardEffectivenessTier(classified)
-            : outcome === "success"
-              ? "kill"
-              : "no-damage";
-          const edgeGuarderWasHit = classified?.edgeGuarderWasHit ?? false;
-
-          const endFrameIndex = Math.max(
-            openSituation.startFrameIndex,
-            event.frameIndex,
-          );
-
-          // Build trajectory slice
-          const trajectory: RecoveryTrajectoryPoint[] = [];
-          for (let f = openSituation.startFrameIndex; f <= endFrameIndex; f++) {
-            const frame = replay.frames[f];
-            const portState = frame?.ports[oppPort]?.state;
-            if (portState) {
-              const rx = portState.positionX;
-              const ry = portState.positionY;
-              const facingDir = portState.facingDirection;
-              const mirroredX = wasLeft ? -rx : rx;
-              const mirroredFacing = wasLeft ? -facingDir : facingDir;
-              trajectory.push({
-                relFrame: f - openSituation.startFrameIndex,
-                x: mirroredX,
-                y: ry,
-                facing: mirroredFacing,
-                actionStateId: portState.actionStateId,
-                isAirborne: !portState.grounded,
-                inHitstun: isHitstunState(
-                  portState.actionStateId,
-                  portState.hitstunCounter,
-                ),
-              });
-            }
-          }
-
-          situations.push({
-            id: `${summary.id}-${openSituation.startFrameIndex}`,
-            gameId: summary.id,
-            gameDate,
-            timestamp,
-            opponentName: oppName,
-            sessionId,
-            startFrameIndex: openSituation.startFrameIndex,
-            endFrameIndex,
-            recoveringPort: oppPort,
-            edgeGuardingPort: yourPort,
-            recoveringCharId: oppCharId,
-            edgeGuardingCharId: yourCharId,
-            outcome,
-            effectivenessTier,
-            edgeGuarderWasHit,
-            startX,
-            startY,
-            rawStartX,
-            wasLeft,
-            jumpsAtEntry,
-            stocksRemaining,
-            damageAtEntry,
-            trajectory,
-          });
-        }
-        openSituation = null;
-      }
-    }
-  }
-
-  return situations;
+  return findEdgeGuardSituations(replay, yourPort, oppPort).map((found) => {
+    const wasLeft = found.startX < 0;
+    return {
+      ...found,
+      id: `${summary.id}-${found.startFrameIndex}`,
+      gameId: summary.id,
+      gameDate,
+      timestamp,
+      opponentName: oppName,
+      sessionId,
+      recoveringPort: oppPort,
+      edgeGuardingPort: yourPort,
+      recoveringCharId: oppCharId,
+      edgeGuardingCharId: yourCharId,
+      startX: Math.abs(found.startX),
+      rawStartX: found.startX,
+      wasLeft,
+      trajectory: wasLeft
+        ? found.trajectory.map((pt) => ({
+            ...pt,
+            x: -pt.x,
+            facing: -pt.facing,
+          }))
+        : found.trajectory,
+    };
+  });
 }
 
 /**

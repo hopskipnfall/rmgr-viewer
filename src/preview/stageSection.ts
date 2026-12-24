@@ -5,7 +5,7 @@ import { getLanguage } from "../i18n.js";
 import { stageName } from "../lookups.js";
 import type { BackgroundTheme } from "../renderer.js";
 import { drawPlayer } from "../renderer/characters/characterRenderer.js";
-import { stageBlastZone } from "../stageGeometry.js";
+import { stageBlastZone } from "@hopskipnfall/rmgr-analysis";
 import { stageData } from "../stageShape.js";
 import { CustomDropdown } from "../ui/customDropdown.js";
 import { characterDropdown, characterOptionsHtml } from "./characterSection.js";

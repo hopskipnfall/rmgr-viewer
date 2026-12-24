@@ -2,7 +2,7 @@
  * One-time migration: replaces the bundled demo replays in `public/replays/` with re-exported
  * versions from `replays/new public/` that have complete data (the current public/replays files
  * were recorded with an older recorder schema and some are missing jumpsRemaining/item data,
- * which skews the recovery classifier -- see src/recoveryHeuristics.ts's own doc comments on this
+ * which skews the recovery classifier -- see recoveryHeuristics.ts in @hopskipnfall/rmgr-analysis's own doc comments on this
  * exact problem).
  *
  * Matches each old file to its new counterpart by (character pair, frame count) -- filenames and

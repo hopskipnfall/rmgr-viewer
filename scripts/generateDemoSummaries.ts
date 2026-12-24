@@ -19,7 +19,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseReplay } from "@hopskipnfall/rmgr";
+import { readReplay } from "@hopskipnfall/rmgr-analysis";
 import {
   serializeGameSummary,
   summarizeReplay,
@@ -41,7 +41,7 @@ async function loadReplayFromDisk(filename: string): Promise<LoadedReplay> {
     buffer.byteOffset,
     buffer.byteLength,
   );
-  const replay = await parseReplay(bytes);
+  const replay = await readReplay(bytes);
   return {
     replay,
     sourceName: filename,
@@ -72,7 +72,7 @@ async function main(): Promise<void> {
     const changed = JSON.stringify(old.games) !== JSON.stringify(results);
     if (changed && old.analysisVersion === ANALYSIS_VERSION) {
       throw new Error(
-        "Analysis output changed - bump ANALYSIS_VERSION in src/data/analysisVersion.ts, then re-run.",
+        "Analysis output changed under the same ANALYSIS_VERSION - it needs a bump in @hopskipnfall/rmgr-analysis.",
       );
     }
   }

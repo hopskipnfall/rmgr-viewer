@@ -2,8 +2,10 @@ import { t, type Translations } from "../i18n.js";
 import { characterName } from "../lookups.js";
 import { characterIconHtml } from "../characterIcons.js";
 import type { DerivedRates } from "../data/aggregate.js";
-import { edgeGuardEffectivenessGrade } from "../classifiedSituations.js";
-import type { MicroStatId } from "../microStats.js";
+import {
+  edgeGuardEffectivenessGrade,
+  type MicroStatId,
+} from "@hopskipnfall/rmgr-analysis";
 
 function fmtPooled(successes: number, total: number): string {
   if (total === 0) return "—";

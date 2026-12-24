@@ -10,9 +10,12 @@ import {
   computeCharacterBaselines,
   computeBaselineDeltas,
 } from "./aggregate.js";
-import type { GameSummary, RawCounters } from "./gameSummary.js";
+import type { GameSummary } from "./gameSummary.js";
+import {
+  type RawCounters,
+  DREAM_LAND_STAGE_ID,
+} from "@hopskipnfall/rmgr-analysis";
 import { createDefaultIdentity } from "./identity.js";
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
 
 function makeSummary(opts: {
   id: string;

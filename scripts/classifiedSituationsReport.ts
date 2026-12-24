@@ -1,5 +1,5 @@
 /**
- * Runs computeClassifiedSituations (src/classifiedSituations.ts) across the real replay corpus
+ * Runs computeClassifiedSituations (classifiedSituations.ts in @hopskipnfall/rmgr-analysis) across the real replay corpus
  * and reports category breakdown counts plus every missedLedgeHogOpportunity /
  * possibleAccidentalSave instance found, for spot-checking by eye -- see phase 1 of
  * docs/superpowers/specs/2026-09-10-classifier-aware-recovery-stats.md.
@@ -8,12 +8,13 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
+import type { Replay } from "@hopskipnfall/rmgr";
 import {
+  readReplay,
   computeClassifiedSituations,
   type ClassifiedSituation,
-} from "../src/classifiedSituations.js";
-import { supportsNeutralAnalysis } from "../src/stageGeometry.js";
+  supportsNeutralAnalysis,
+} from "@hopskipnfall/rmgr-analysis";
 
 function listRmgrFiles(dir: string): string[] {
   try {
@@ -48,7 +49,7 @@ async function main() {
     const bytes = readFileSync(path);
     let replay: Replay;
     try {
-      replay = await parseReplay(new Uint8Array(bytes));
+      replay = await readReplay(new Uint8Array(bytes));
     } catch {
       continue;
     }

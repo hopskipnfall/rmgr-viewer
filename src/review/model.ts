@@ -1,14 +1,14 @@
 import { ANALYSIS_VERSION, INDEX_ONLY } from "../data/analysisVersion";
-import { formatFor } from "../data/matchFormat";
-import { type Replay, type PortIndex } from "@hopskipnfall/rmgr";
-import { computeEdgeGuardEvents } from "../edgeGuard";
-import { computeLedgeTrapEvents } from "../ledgeTrap";
-import { computeNeutralHitEvents } from "../neutralHits";
-import { supportsNeutralAnalysis } from "../stageGeometry";
 import {
+  formatFor,
+  computeEdgeGuardEvents,
+  computeLedgeTrapEvents,
+  computeNeutralHitEvents,
+  supportsNeutralAnalysis,
   computeClassifiedSituations,
   hopelessEnteredFrameIndices,
-} from "../classifiedSituations";
+} from "@hopskipnfall/rmgr-analysis";
+import { type Replay, type PortIndex } from "@hopskipnfall/rmgr";
 import type { GameSummary, GamePortSummary } from "../data/gameSummary";
 import { groupGamesIntoSessions, type SessionGroup } from "../data/session";
 import { resolvePerspectivePort, type Identity } from "../data/identity";

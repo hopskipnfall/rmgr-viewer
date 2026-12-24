@@ -1,7 +1,10 @@
 import { HazardFlag, hasHazardFlag, type Frame } from "@hopskipnfall/rmgr";
 import type { Camera } from "../../camera.js";
-import { stageBlastZone, DREAM_LAND_STAGE_ID } from "../../stageGeometry.js";
-import { recoveryZoneBoundary } from "../../edgeGuard.js";
+import {
+  stageBlastZone,
+  DREAM_LAND_STAGE_ID,
+  recoveryZoneBoundary,
+} from "@hopskipnfall/rmgr-analysis";
 import type { BackgroundTheme } from "../common/index.js";
 
 // Whispy Woods wind-affected box on Dream Land, in world units

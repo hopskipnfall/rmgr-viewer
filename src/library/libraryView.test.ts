@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { LibraryViewController } from "./libraryView.js";
-import type { GameSummary, RawCounters } from "../data/gameSummary.js";
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
+import type { GameSummary } from "../data/gameSummary.js";
+import {
+  type RawCounters,
+  DREAM_LAND_STAGE_ID,
+} from "@hopskipnfall/rmgr-analysis";
 
 interface FakeEl {
   hidden: boolean;

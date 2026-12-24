@@ -130,7 +130,7 @@ import {
   DREAM_LAND_BLAST_ZONE,
   DREAM_LAND_STAGE_ID,
   stageBlastZone,
-} from "./stageGeometry.js";
+} from "@hopskipnfall/rmgr-analysis";
 import {
   PORT_COLORS,
   MAIN_PLAYER_COLOR,
@@ -3170,7 +3170,7 @@ describe("StageRenderer background themes", () => {
       "#fff",
       defaultState,
     );
-    expect(fills).toContain("#14532d");
+    expect(fills).toContain("#15803d");
     expect(fills).toContain("#dc2626");
   });
 
@@ -6803,14 +6803,14 @@ describe("StageRenderer background themes", () => {
       };
 
       // 1. Dtilt (0x0c9): crouch scale (1.15, 0.78)
-      // Use a Remix fighter without posed attack skeletons so the legacy
+      // Use a fighter without posed attack skeletons (Mad Piano 0x36) so the legacy
       // standing-art squash/lunge/stretch transforms still apply on active frames.
       renderer["drawPlayer"](fakeCamera, 0, {
         positionX: 0,
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x1d, // Falco (standing art)
+        characterId: 0x36, // Mad Piano (standing art)
         actionStateId: 0x0c9, // Dtilt
         actionFrameCounter: 3,
         stocksRemaining: 4,
@@ -6825,7 +6825,7 @@ describe("StageRenderer background themes", () => {
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x1d, // Falco (standing art)
+        characterId: 0x36, // Mad Piano (standing art)
         actionStateId: 0x0d0, // Dsmash
         actionFrameCounter: 5,
         stocksRemaining: 4,
@@ -6839,7 +6839,7 @@ describe("StageRenderer background themes", () => {
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x1d, // Falco (standing art)
+        characterId: 0x36, // Mad Piano (standing art)
         actionStateId: 0x0ca, // Fsmash
         actionFrameCounter: 6,
         stocksRemaining: 4,
@@ -6854,7 +6854,7 @@ describe("StageRenderer background themes", () => {
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x1d, // Falco (standing art)
+        characterId: 0x36, // Mad Piano (standing art)
         actionStateId: 0x0cf, // Usmash
         actionFrameCounter: 6,
         stocksRemaining: 4,
