@@ -138,7 +138,7 @@ describe.each([
 });
 
 describe("Falco's poses", () => {
-  it("show in skeleton mode only, leaving the borrowed art standing", () => {
+  it("show in skeleton mode only, leaving the art standing", () => {
     for (const actionStateId of [0x55, 0xc7]) {
       const state = {
         characterId: 0x1d,

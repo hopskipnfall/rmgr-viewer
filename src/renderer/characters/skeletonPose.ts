@@ -297,8 +297,7 @@ export function hasArtPoseForState(
  * When holdUntilAttackEnd is true, both attacks and windowed action poses (grabs, specials) hold
  * from their onset frame until the state ends.
  *
- * Smash Remix's own fighters' poses are left out: several of them borrow an original's art, which
- * is not drawn for their moves.
+ * Smash Remix's own fighters' poses are left out: their art is drawn standing only.
  */
 export function getArtPose(
   state: Parameters<typeof getSkeletonPose>[0],

@@ -23,11 +23,11 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   isLedgeState,
-  parseReplay,
   type PortIndex,
   type Replay,
   type StateFrame,
 } from "@hopskipnfall/rmgr";
+import { readReplay } from "../src/comboMeter.js";
 import {
   computeEdgeGuardEvents,
   type EdgeGuardEvent,
@@ -80,7 +80,7 @@ async function processFile(
   const bytes = readFileSync(path);
   let replay: Replay;
   try {
-    replay = await parseReplay(new Uint8Array(bytes));
+    replay = await readReplay(new Uint8Array(bytes));
   } catch {
     counts.parseErrors = (counts.parseErrors ?? 0) + 1;
     return;

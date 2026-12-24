@@ -33,7 +33,7 @@ This document defines the mathematical models, action state taxonomies, state ma
   - `damagePercent` (float32 / int16)
   - `stocksRemaining` (uint8)
   - `hitstunCounter` (uint16)
-  - `comboHitCount` (uint16)
+  - `comboHitCount` (uint16), counted the way Smash Remix counts it (see [6.0](#60-combo-meter))
   - `controller` input bitmasks & analog stick coordinates $(X, Y) \in [-80, +80]$.
 
 ---
@@ -247,6 +247,17 @@ Displacement angle $\theta = \operatorname{atan2}(\Delta y, \Delta x)$:
 ## 6. Kill Combos Engine
 
 Implemented in [`src/combos.ts`](file:///Users/ness/workspaces/rmgr-viewer/src/combos.ts).
+
+### 6.0 Combo Meter
+
+The original game zeroes a fighter's combo count on every frame its hitstun flag is clear, which includes wall bounces and grabs. Smash Remix's improved combo meter keeps counting there, and its recordings already contain that count. For every other game, `readReplay` ([`src/comboMeter.ts`](../src/comboMeter.ts)) rebuilds `comboHitCount` and `comboDamage` with Remix's rule before anything else sees the replay. A combo survives while its victim is:
+
+- in hitstun, including the hitstun after a wall bounce (`0x038`);
+- grabbed, held, carried or thrown (`0x0AB`, `0x0AC`, `0x0B1`, `0x0B3`–`0x0BC`);
+- shield broken or dizzy (`0x09F`–`0x0A4`), or in a tornado or barrel (`0x03C`, `0x03D`);
+- lying down after a missed tech (`0x043`, `0x044`) or teching (`0x049`, `0x04A`, `0x051`), which Remix calls the tech chase combo meter and also has on by default.
+
+A hit that lands on the frame hitstun or a tech runs out starts a new combo. Tech rolls last through frame 39 and techs in place through frame 25, for every fighter.
 
 ### 6.1 Qualification Criteria
 

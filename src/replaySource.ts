@@ -1,4 +1,5 @@
-import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
+import type { Replay } from "@hopskipnfall/rmgr";
+import { readReplay } from "./comboMeter.js";
 import type { ReplayFileSource } from "./data/replayFileSource.js";
 
 export interface LoadedReplay {
@@ -21,7 +22,7 @@ export async function loadReplayFromUrl(url: string): Promise<LoadedReplay> {
     );
   }
   const buffer = await response.arrayBuffer();
-  const replay = await parseReplay(new Uint8Array(buffer));
+  const replay = await readReplay(new Uint8Array(buffer));
   return {
     replay,
     sourceName: url.split("/").pop() ?? url,
@@ -32,7 +33,7 @@ export async function loadReplayFromUrl(url: string): Promise<LoadedReplay> {
 export async function loadReplayFromSource(
   source: ReplayFileSource,
 ): Promise<LoadedReplay> {
-  const replay = await parseReplay(await source.read());
+  const replay = await readReplay(await source.read());
   return {
     replay,
     sourceName: source.name,

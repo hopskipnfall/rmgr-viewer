@@ -12,7 +12,9 @@
 // 20 - Read the ROM region for recordings without Remix gameplay settings.
 // 21 - Neutral analysis also covers the Remix stages with Dream Land's layout,
 //      and the omega stages with its ground (no platforms).
-export const ANALYSIS_VERSION = 21;
+// 22 - Combos on games without Smash Remix's improved combo meter now carry
+//      through grabs, wall bounces and techs, as Remix counts them.
+export const ANALYSIS_VERSION = 22;
 /** Reserved for desktop catalog rows with no computed counters. Never a detector version. */
 export const INDEX_ONLY = -1;
 // History:

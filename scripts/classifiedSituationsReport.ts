@@ -8,7 +8,8 @@
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
+import type { Replay } from "@hopskipnfall/rmgr";
+import { readReplay } from "../src/comboMeter.js";
 import {
   computeClassifiedSituations,
   type ClassifiedSituation,
@@ -48,7 +49,7 @@ async function main() {
     const bytes = readFileSync(path);
     let replay: Replay;
     try {
-      replay = await parseReplay(new Uint8Array(bytes));
+      replay = await readReplay(new Uint8Array(bytes));
     } catch {
       continue;
     }
