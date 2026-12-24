@@ -10,6 +10,7 @@ export * from "./classifiedSituations.js";
 export * from "./comboMeter.js";
 export * from "./combos.js";
 export * from "./controllerInput.js";
+export * from "./desyncHeuristic.js";
 export * from "./di.js";
 export * from "./edgeGuard.js";
 export * from "./edgeGuardSituations.js";

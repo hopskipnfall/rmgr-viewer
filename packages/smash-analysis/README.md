@@ -12,7 +12,7 @@ linter enforces both rules.
 import { analyzeMatch, readReplay } from "./src/index.js";
 
 const replay = await readReplay(bytes); // parses the .rmgr file
-const { supported, events, stats } = analyzeMatch(replay);
+const { supported, events, stats, desync } = analyzeMatch(replay);
 ```
 
 Use `readReplay` rather than the parser's `parseReplay`: it counts combos the way Smash Remix does
@@ -21,9 +21,12 @@ for every game.
 The result is plain data that survives `JSON.stringify` unchanged.
 
 - `supported` says, for each part, whether it applies to this match. If not, it gives a reason:
-  `"not-1v1"`, `"stage"` or `"fighter"`. A part that does not apply is left out of the result.
+  `"not-1v1"`, `"stage"`, `"fighter"`, `"game"` or `"too-short"`. A part that does not apply is left
+  out of the result.
 - `events` is one list of everything that happened, sorted by `startFrameIndex`.
 - `stats` holds each port's counters for the game.
+- `desync` says whether the replay seems to have drifted from the game as it was played (see
+  below).
 
 The individual detectors (`computeNeutralHitEvents`, `computeKillCombos` and so on) are exported
 too.
@@ -158,6 +161,26 @@ roll before getting hit (`source: "roll"`).
 }
 ```
 
+## Desync check
+
+A replay converted from a Project64k recording can drift from the original match partway through,
+and then no longer shows what happened. A heuristic looks for the signs of that: the fighters stop
+trading hits, die at low percent or with nobody to cause it, and so on.
+
+```json
+{
+  "verdict": "desync",
+  "regionStart": 4210,
+  "firstFire": 4210,
+  "signals": ["low_damage_death", "long_quiet_end"],
+  "frameCount": 9000
+}
+```
+
+`verdict` is `"good"` or `"desync"`. The suspect stretch runs from `regionStart` to the end. It is
+a warning, not proof. The constants in `desyncHeuristic.ts` come from a frozen, scored version and
+are not to be tuned here.
+
 ## Unresolved situations
 
 A recording can stop in the middle of an edge guard or ledge trap, typically when the last stock
@@ -172,6 +195,7 @@ as they always have: an edge guard by the match result, a ledge trap as a failed
 | Neutral hits, edge guards, ledge traps | 1v1 on a stage with Dream Land's ground                |
 | Reachability verdicts                  | The above, and the recovering fighter is one of the 12 |
 | `stats`                                | 1v1; the counters that need the stage are left out     |
+| `desync`                               | Smash 64 (not Remix or 19XX), 1v1, at least 30 seconds |
 
 "Dream Land's ground" means Dream Land, the stages with the same collision and blast zone, and the
 flat stages with the same ground, ledges and blast zone. Verdicts and move names cover the original

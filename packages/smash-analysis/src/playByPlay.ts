@@ -14,6 +14,12 @@ import {
   countAttacks,
   type ComboEscapeGap,
 } from "./combos.js";
+import {
+  assessDesync,
+  DESYNC_MIN_FRAMES,
+  isVanillaSmash64,
+  type DesyncAssessment,
+} from "./desyncHeuristic.js";
 import { traceEdgeGuardEvents } from "./edgeGuard.js";
 import { computeRawCountersForPort, type RawCounters } from "./gameStats.js";
 import { traceLedgeTrapEvents } from "./ledgeTrap.js";
@@ -29,7 +35,8 @@ import {
 import { supportsNeutralAnalysis } from "./stageGeometry.js";
 
 /** Why a part of the analysis does not apply to a match. */
-export type UnsupportedReason = "not-1v1" | "stage" | "fighter";
+export type UnsupportedReason =
+  "not-1v1" | "stage" | "fighter" | "game" | "too-short";
 
 export type PartSupport =
   | { readonly supported: true }
@@ -43,6 +50,8 @@ export interface MatchSupport {
   readonly comboGaps: PartSupport;
   readonly stockLosses: PartSupport;
   readonly stats: PartSupport;
+  /** The desync check is validated only for Smash 64 itself, 1v1, 30 s or longer. */
+  readonly desync: PartSupport;
   /** The reachability verdicts on edge guards, for the recovering fighters in `ports`. */
   readonly recoveryVerdicts:
     | { readonly supported: true; readonly ports: readonly PortIndex[] }
@@ -186,7 +195,15 @@ export interface MatchAnalysis {
   readonly events: readonly PlayEvent[];
   /** Absent unless the match is 1v1. */
   readonly stats?: Partial<Record<PortIndex, PortStats>>;
+  /** Whether the replay seems to have drifted from the original game. */
+  readonly desync?: DesyncResult;
 }
+
+/** `assessDesync`'s answer for a replay it applies to. */
+export type DesyncResult = Omit<
+  Extract<DesyncAssessment, { applicable: true }>,
+  "applicable"
+>;
 
 /** Drops `undefined` properties, so that the result is exactly what JSON would keep. */
 function plain<T>(value: T): T {
@@ -216,6 +233,13 @@ function matchSupport(replay: Replay): MatchSupport {
     comboGaps: anyMatch,
     stockLosses: anyMatch,
     stats: anyMatch,
+    desync: !isVanillaSmash64(replay)
+      ? no("game")
+      : !oneOnOne
+        ? no("not-1v1")
+        : replay.frames.length < DESYNC_MIN_FRAMES
+          ? no("too-short")
+          : { supported: true },
     recoveryVerdicts: !staged.supported
       ? staged
       : verdictPorts.length > 0
@@ -356,6 +380,13 @@ function matchStats(replay: Replay): Partial<Record<PortIndex, PortStats>> {
   return stats;
 }
 
+function desyncResult(replay: Replay): DesyncResult | undefined {
+  const assessment = assessDesync(replay);
+  if (!assessment.applicable) return undefined;
+  const { verdict, regionStart, firstFire, signals, frameCount } = assessment;
+  return { verdict, regionStart, firstFire, signals, frameCount };
+}
+
 /**
  * Everything the library can say about one match, as plain JSON data. Pass a replay from
  * `readReplay`, which gives every game the same combo counting.
@@ -374,5 +405,6 @@ export function analyzeMatch(replay: Replay): MatchAnalysis {
     supported,
     events,
     stats: supported.stats.supported ? matchStats(replay) : undefined,
+    desync: desyncResult(replay),
   });
 }

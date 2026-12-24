@@ -15,6 +15,7 @@ import {
   computeCombos,
   computeRollEscapeGaps,
 } from "./combos.js";
+import { assessDesync, DESYNC_MIN_FRAMES } from "./desyncHeuristic.js";
 import { computeEdgeGuardEvents } from "./edgeGuard.js";
 import { computeRawCountersForPort } from "./gameStats.js";
 import { computeLedgeTrapEvents } from "./ledgeTrap.js";
@@ -243,6 +244,28 @@ describe("analyzeMatch support", () => {
     expect(result).not.toHaveProperty("stats");
   });
 
+  it("checks for desync only where the check was validated", () => {
+    const long = hold(DESYNC_MIN_FRAMES, {}, {});
+    const replay = (script: typeof long, gameFamily = "smash64") => {
+      const made = makeReplay(script);
+      return { ...made, header: { ...made.header, gameFamily } } as Replay;
+    };
+    expect(analyzeMatch(replay(long)).desync).toMatchObject({
+      verdict: "good",
+      frameCount: DESYNC_MIN_FRAMES,
+    });
+    const short = analyzeMatch(replay(long.slice(1)));
+    expect(short.supported.desync).toEqual({
+      supported: false,
+      reason: "too-short",
+    });
+    expect(short).not.toHaveProperty("desync");
+    expect(analyzeMatch(replay(long, "other")).supported.desync).toEqual({
+      supported: false,
+      reason: "game",
+    });
+  });
+
   it("says when neither fighter has recovery verdicts", () => {
     const result = analyzeMatch(
       makeReplay(twoHits, { characters: [0x34, 0x34, 0, 0] }),
@@ -352,6 +375,15 @@ describe("analyzeMatch on the bundled replays", () => {
         comboGaps.length +
           computeRollEscapeGaps(replay, undefined, comboGaps).length,
       );
+
+      const assessment = assessDesync(replay);
+      if (assessment.applicable) {
+        const { applicable, ...expected } = assessment;
+        expect(applicable).toBe(true);
+        expect(result.desync).toEqual(expected);
+      } else {
+        expect(result).not.toHaveProperty("desync");
+      }
 
       for (const port of [first, second]) {
         expect(result.stats?.[port]).toStrictEqual(
