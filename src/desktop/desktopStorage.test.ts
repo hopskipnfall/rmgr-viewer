@@ -24,7 +24,10 @@ it("starts with temporary storage and opens SQLite directly for a selected folde
     ])
     .mockResolvedValueOnce([]);
   const mounted = await prepareDesktopStorage();
-  expect(mounted).toMatchObject({ root: "/replays", games: [] });
+  expect(mounted).toMatchObject({ root: "/replays" });
+  if (!mounted || mounted === "standalone")
+    throw new Error("Expected desktop library");
+  expect(await mounted.repo.store.getAll()).toEqual([]);
   expect(invoke.mock.calls).toEqual([
     ["open_library", { root: "/replays" }],
     [

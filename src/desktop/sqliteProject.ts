@@ -157,7 +157,7 @@ export class SqliteProject implements LibraryStorage {
     if (!this.perspectives.size) return [];
     const updates = [];
     const changed = [];
-    for (const row of await this.repo.store.getAll()) {
+    for (const row of await this.repo.store.readSnapshot()) {
       const port =
         this.perspectives.get(row.id) ?? this.perspectives.get(row.contentHash);
       if (port !== undefined && row.manualPerspectivePort !== port) {

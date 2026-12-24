@@ -35,6 +35,8 @@ export interface StoredGame {
 
 export interface LibraryStore {
   getAll(): Promise<StoredGame[]>;
+  /** Borrow immutable cached rows for import planning without copying every game's counters. */
+  readSnapshot?(): Promise<readonly StoredGame[]>;
   /** Inserts or overwrites (by `id`) every entry in one transaction. */
   putMany(games: readonly StoredGame[]): Promise<void>;
   delete(id: string): Promise<void>;

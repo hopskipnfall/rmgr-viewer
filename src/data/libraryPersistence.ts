@@ -147,7 +147,7 @@ export async function importIntoLibrary(
   mode: "index" | "analyze" = "analyze",
 ): Promise<PersistImportResult> {
   await background?.work.ready();
-  const existing = await store.getAll();
+  const existing = await (store.readSnapshot?.() ?? store.getAll());
   await background?.work.ready();
   const byPath = new Map(existing.map((e) => [e.sourcePath, e]));
   const byId = new Map(existing.map((e) => [e.id, e]));

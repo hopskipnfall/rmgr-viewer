@@ -31,20 +31,70 @@ export function desktopRepository(library: string) {
   const call = <T = void>(op: string, fields: Record<string, unknown> = {}) =>
     invoke<T>("library_request", { library, request: { op, ...fields } });
   const page = (after?: string) => call<StoredGame[]>("page", { after });
-  const store: LibraryStore = {
-    async getAll() {
-      const all: StoredGame[] = [];
-      for (;;) {
-        const next = await page(all.at(-1)?.id);
-        if (!next.length) return all;
-        all.push(...next);
+  let snapshot: Map<string, StoredGame> | undefined;
+  // Serialize cache fills with catalog mutations, including failed operations.
+  let tail: Promise<unknown> = Promise.resolve();
+  function queued<T>(work: () => Promise<T>): Promise<T> {
+    const result = tail.then(work);
+    tail = result.catch(() => {});
+    return result;
+  }
+  function mutate<T>(work: () => Promise<T>, update?: () => void): Promise<T> {
+    return queued(async () => {
+      try {
+        const result = await work();
+        if (update) update();
+        else snapshot = undefined;
+        return result;
+      } catch (error) {
+        snapshot = undefined;
+        throw error;
       }
+    });
+  }
+  function readSnapshot() {
+    return queued(async () => {
+      if (!snapshot) {
+        const loaded = new Map<string, StoredGame>();
+        let after: string | undefined;
+        for (;;) {
+          const next = await page(after);
+          if (!next.length) break;
+          for (const row of next) loaded.set(row.id, row);
+          after = next.at(-1)!.id;
+        }
+        snapshot = loaded;
+      }
+      return [...snapshot.values()];
+    });
+  }
+  const store = {
+    readSnapshot,
+    async getAll() {
+      const rows = await readSnapshot();
+      return structuredClone(
+        rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+      );
     },
-    putMany: (games) =>
-      games.length ? call("put", { games }) : Promise.resolve(),
-    delete: (id) => call("delete", { id }),
-    clear: () => call("clear"),
-  };
+    putMany: (games) => {
+      if (!games.length) return Promise.resolve();
+      const rows = structuredClone(games);
+      return mutate(
+        () => call("put", { games: rows }),
+        () => {
+          for (const row of rows) snapshot?.set(row.id, row);
+        },
+      );
+    },
+    delete: (id) =>
+      mutate(
+        () => call("delete", { id }),
+        () => {
+          snapshot?.delete(id);
+        },
+      ),
+    clear: () => mutate(() => call("clear")),
+  } satisfies LibraryStore;
 
   return {
     store,
@@ -64,7 +114,7 @@ export function desktopRepository(library: string) {
       }),
     cancelAnalysis: (ticket: string) => call("cancelAnalysis", { ticket }),
     finishAnalysis: (ticket: string, game: StoredGame) =>
-      call("finishAnalysis", { ticket, game }),
+      mutate(() => call("finishAnalysis", { ticket, game })),
   };
 }
 
