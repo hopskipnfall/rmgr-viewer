@@ -322,6 +322,50 @@ async fn open_library(app: tauri::AppHandle, root: String) -> Result<uuid::Uuid,
 }
 
 #[tauri::command]
+async fn trash_recording(
+    app: tauri::AppHandle,
+    library: uuid::Uuid,
+    id: String,
+    archive: bool,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+    use tauri_plugin_fs::FsExt;
+    use tauri_plugin_store::StoreExt;
+    let parent = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("libraries");
+    tauri::async_runtime::spawn_blocking(move || {
+        rmgr_catalog::trash_recording(&parent, library, &id, archive, |root, path| {
+            let settings = app.store("settings.json").map_err(|e| e.to_string())?;
+            let current = settings.get("libraryRoot");
+            if current.as_ref().and_then(|v| v.as_str()) != Some(root)
+                || !app.fs_scope().is_allowed(path)
+            {
+                return Err("Recording is outside the selected library.".into());
+            }
+            let effect = if archive {
+                "Keep the game and saved stats in your library."
+            } else {
+                "Remove the game from your library."
+            };
+            let message = format!(
+                "Move this replay to the system Trash?\n\n{}\n\n{effect} Playback and reanalysis require the original file.",
+                path.display()
+            );
+            Ok(app.dialog()
+                .message(message)
+                .title("Move replay to Trash")
+                .buttons(MessageDialogButtons::OkCancel)
+                .blocking_show())
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 async fn library_request(
     app: tauri::AppHandle,
     library: uuid::Uuid,
@@ -405,6 +449,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             open_library,
             library_request,
+            trash_recording,
             take_opened_files,
             read_opened_file,
             classify_opened_file

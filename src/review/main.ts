@@ -191,6 +191,11 @@ function gameRow(g: GameSummary, i: number) {
   const e = session.entries.find((x) => x.game === g),
     ports = e ? [e.me, e.opp] : g.ports;
   const notes = loadMatchNotes(g.id).length;
+  const archived = lib.archived?.(g);
+  const manage =
+    lib.manage && !g.isBundledSample
+      ? `<button class="manageGame" data-rm="manage:${i}" aria-label="Manage replay for game ${i + 1}" title="Manage replay">•••</button>`
+      : "";
   const playLabel =
     lastWatched === g.id ? '<span class="watched">Last viewed</span>' : "";
   const state =
@@ -200,26 +205,26 @@ function gameRow(g: GameSummary, i: number) {
           g.analysisVersion !== ANALYSIS_VERSION
         ? " · Stats v" + g.analysisVersion
         : "";
-  const metadata = `<small class="gameMeta">${clock(g.recordedAt)}${state}${notes ? " · " + count(notes, "note") : ""} ${playLabel}</small>`;
+  const metadata = `<small class="gameMeta">${clock(g.recordedAt)}${state}${archived ? " · Archived · stats only" : ""}${notes ? " · " + count(notes, "note") : ""} ${playLabel}</small>`;
   const banner =
     ports.length === 2
       ? figures(ports[0]!.characterId, ports[1]!.characterId)
       : "";
   const play = btn(
     "game:" + i,
-    `<time>${String(i + 1).padStart(2, "0")}</time><div><div class="rm-row fighters">${ports.map((p, i) => `<span class="rm-fighter">${icon(p.characterId)}${esc(char(p.characterId))}${e && i === 0 ? '<span class="rm-you">You</span>' : ""}</span>`).join("<small>vs.</small>")}</div>${metadata}</div><span class="stageName">${esc(stageName(g.stageId))}</span>${formatBadge(g)}<time>${time(g.frameCount)}</time><small>${e ? result(e) : "–"}</small><span class="playmark">▶</span>`,
+    `<time>${String(i + 1).padStart(2, "0")}</time><div><div class="rm-row fighters">${ports.map((p, i) => `<span class="rm-fighter">${icon(p.characterId)}${esc(char(p.characterId))}${e && i === 0 ? '<span class="rm-you">You</span>' : ""}</span>`).join("<small>vs.</small>")}</div>${metadata}</div><span class="stageName">${esc(stageName(g.stageId))}</span>${formatBadge(g)}<time>${time(g.frameCount)}</time><small>${e ? result(e) : "–"}</small><span class="playmark">${archived ? "ⓘ" : "▶"}</span>`,
     "game",
   );
-  if (!e) return `<div class="gameRow">${play}${banner}</div>`;
+  if (!e) return `<div class="gameRow">${play}${banner}${manage}</div>`;
   const show = expanded.has(g.id);
   return `<div class="gameRow">${play}${banner}
-    <button class="matchupToggle" data-rm="details:${i}" aria-expanded="${show}" aria-controls="matchup-${i}" aria-label="Matchup details for game ${i + 1}">Matchup</button>
+    <button class="matchupToggle" data-rm="details:${i}" aria-expanded="${show}" aria-controls="matchup-${i}" aria-label="Matchup details for game ${i + 1}">Matchup</button>${manage}
     <div class="matchupDetails rm-row" id="matchup-${i}" ${show ? "" : "hidden"}>${show ? matchupDetails(e, i) : ""}</div>
   </div>`;
 }
 function matchupDetails(e: Entry, i: number) {
   const subset = session.entries.filter((x) => x.pair === e.pair);
-  return `<span>${count(subset.length)} this session</span><span>Neutral ${rate(subset, 0)}</span><div class="rm-row push">${btn("progress:" + i, "Progress →", "link")}${btn("workshop:" + i, "Edge guards →", "link")}</div>`;
+  return `<span>${count(subset.length)} this session</span><span>Neutral ${rate(subset, 0)}</span><div class="rm-row push">${btn("progress:" + i, "Progress →", "link")}${subset.some(playable) ? btn("workshop:" + i, "Edge guards →", "link") : ""}</div>`;
 }
 const questions = [
   "I got hit in neutral",
@@ -264,20 +269,22 @@ function note(label: string, value: string) {
 }
 function sessionBody() {
   const g = session.group,
-    rows = session.entries,
+    rows = session.entries.filter(playable),
     games = sessionGames();
   const endsNextDay = day(g.startTime) !== day(g.endTime);
   const duration =
     g.totalDurationFrames < 1800
       ? "Under 1 min"
       : Math.round(g.totalDurationFrames / 3600) + " min";
-  return `<div class="rm-row sessionHero"><div><div class="eyebrow">${day(g.startTime)} · ${clock(g.startTime)}–${endsNextDay ? day(g.endTime) + " · " : ""}${clock(g.endTime)}</div><h1>${esc(g.opponentName || "Local games")}</h1><small>${count(games.length)} · ${duration} played ${session.entries.length ? " · " + record(session.entries) : ""}${g.twelveCharacterBattles?.length ? " · 12 Character Battle" : ""}</small></div><div class="push">${btn("search", "Find clips", "outline")}</div></div>
- <div class="rm-row heading"><h2>Games</h2><small>Choose a game to watch</small></div>
+  return `<div class="rm-row sessionHero"><div><div class="eyebrow">${day(g.startTime)} · ${clock(g.startTime)}–${endsNextDay ? day(g.endTime) + " · " : ""}${clock(g.endTime)}</div><h1>${esc(g.opponentName || "Local games")}</h1><small>${count(games.length)} · ${duration} played ${session.entries.length ? " · " + record(session.entries) : ""}${g.twelveCharacterBattles?.length ? " · 12 Character Battle" : ""}</small></div><div class="push">${games.some((game) => !lib.archived?.(game)) ? btn("search", "Find clips", "outline") : ""}</div></div>
+ <div class="rm-row heading"><h2>Games</h2><small>${games.every((game) => lib.archived?.(game)) ? "Archived recordings" : "Choose a game to watch"}</small></div>
  <div class="gameTable" tabindex="0" role="region" aria-label="Session games">${games.map(gameRow).join("")}</div>
  ${
    rows.length
      ? `<div class="rm-row heading"><h2>Review session</h2><small>${count(rows.length)} as ${esc(lib.identity().displayName || "selected player")}</small></div>${shortcuts(rows)}`
-     : `<div class="rm-row heading">${identity()}<small>Choose your tag for personal review, or watch any game above.</small></div>`
+     : session.entries.length
+       ? "<p>Restore the recordings to review moments from this session.</p>"
+       : `<div class="rm-row heading">${identity()}<small>Choose your tag for personal review, or watch any game above.</small></div>`
  }
  ${note("Session notes", loadSessionComment(g.id))}`;
 }
@@ -292,7 +299,8 @@ const opponents = () => [
   ),
 ];
 const groups = () => history(sessions, entry.pair, opponent);
-const selected = () => periods(groups(), mode)[0];
+const playable = (e: Entry) => !lib.archived?.(e.game);
+const selected = () => periods(groups(), mode)[0].filter(playable);
 const titles = [
   "Neutral Score",
   "Recoveries stopped",
@@ -329,8 +337,11 @@ function progress() {
     data[k] ?? 0;
   reasons = reasons.filter((k) => by(won, k) || by(lost, k));
   reasons.sort((a, b) => by(lost, b) - by(lost, a) || by(won, b) - by(won, a));
+  const available = recent.filter(playable).length;
+  const openingLink = (action: string, label: string) =>
+    available ? btn(action, label, "link") : `<span>${label}</span>`;
   const cell = (n: number, action: string) =>
-    n ? btn(action, String(n), "link") : "—";
+    n ? openingLink(action, String(n)) : "—";
   const share =
     stats.openingShare === null ? null : Math.round(stats.openingShare);
   const comparison = previous.length
@@ -362,8 +373,8 @@ function progress() {
  <div class="rm-row score-heading"><h2>Neutral Score</h2><div class="score push">${share === null ? "—" : share + "%"}</div></div>
  <small>Share of detected openings you initiated. ${entry.game.analysisVersion !== undefined && entry.game.analysisVersion !== ANALYSIS_VERSION ? "Historical counts. Reviewing moments uses today’s detectors." : ""}</small>
  ${share === null ? "" : `<div class="shareTrack" aria-hidden="true"><div style="width:${share}%"></div></div>`}
- <div class="rm-row openingTotals">${btn("created", stats.openingsWon + " created", "link")}${btn("conceded", stats.openingsLost + " conceded", "link")}</div>
- <small class="playHint">Select a count to watch those openings.</small>
+ <div class="rm-row openingTotals">${openingLink("created", stats.openingsWon + " created")}${openingLink("conceded", stats.openingsLost + " conceded")}</div>
+ <small class="playHint">${available === recent.length ? "Select a count to watch those openings." : available ? "Counts include archived games. Playback skips those games." : "Archived stats · Restore recordings for playback."}</small>
  <div class="breakdown"><small>Opening context</small><small>Created</small><small>Conceded</small></div>
  ${reasons.map((r, i) => `<div class="breakdown"><span>${esc(r.replaceAll("-", " "))}</span><span>${cell(by(won, r), "won:" + i)}</span><span>${cell(by(lost, r), "lost:" + i)}</span></div>`).join("")}
  <p>${stats.damagePerOpening?.toFixed(1) ?? "—"} damage per opening · ${stats.openingsConvertedToKill} led to a KO</p>
@@ -376,7 +387,7 @@ function progress() {
    .map((set, i) => {
      const g = set[0]!.session,
        t = totals(set, categories[trend]!);
-     return `<div class="rm-history"><span>${day(g.startTime)} · ${clock(g.startTime)}<small>${esc(g.opponentName)} · ${count(set.length)}</small></span><div class="track"><div style="width:${t.rate ?? 0}%"></div></div><span>${rate(set, trend)}</span>${t.count ? btn("past:" + i, "Watch", "link") : "—"}</div>`;
+     return `<div class="rm-history"><span>${day(g.startTime)} · ${clock(g.startTime)}<small>${esc(g.opponentName)} · ${count(set.length)}</small></span><div class="track"><div style="width:${t.rate ?? 0}%"></div></div><span>${rate(set, trend)}</span>${!set.some(playable) ? "Archived" : t.count ? btn("past:" + i, "Watch", "link") : "—"}</div>`;
    })
    .join("")}</div>
  ${note("Practice focus", loadMatchupComment(entry.me.characterId, entry.opp.characterId))}
@@ -384,14 +395,14 @@ function progress() {
  <small>Review positions with your opponent above you. Log your own choice to track how often you moved inward.</small>
  <div class="metric"><small>Recent</small><span>${habitSummary(recent)}</span></div>
  <div class="metric"><small>Earlier</small><span>${habitSummary(previous)}</span></div>
- <div class="rm-row">${btn("position", "Review positions", "outline")}${btn("workshop", "Edge guard workshop →", "link")}</div></div>
+ <div class="rm-row">${available ? btn("position", "Review positions", "outline") : ""}${list.some((set) => set.some(playable)) ? btn("workshop", "Edge guard workshop →", "link") : ""}</div></div>
  </section></div>`
   );
 }
 function scanButtons() {
   if (!lib.desktop) return;
   for (const b of app.querySelectorAll<HTMLButtonElement>(
-    '[data-rm="folder"],[data-rm="rescan"]',
+    '[data-rm="folder"],[data-rm="rescan"],[data-rm^="manage:"]',
   )) {
     b.disabled = scanning;
     if (b.dataset.rm === "rescan")
@@ -428,14 +439,19 @@ function act(cmd: string, i: number) {
     case "rescan":
       el("rescanBtn").click();
       return;
-    case "game":
-      navigateToMatch(sessionGames()[i]!.id);
+    case "manage":
+    case "game": {
+      const game = sessionGames()[i]!;
+      if (cmd === "manage" || lib.archived?.(game)) {
+        if (!scanning) lib.manage?.(game);
+      } else navigateToMatch(game.id);
       return;
+    }
     case "search":
       lib.search(session.group.id);
       return;
     case "review":
-      void player.find(session.entries, i, true);
+      void player.find(session.entries.filter(playable), i, true);
       return;
     case "details": {
       const panel = el("matchup-" + i);
@@ -488,7 +504,11 @@ function act(cmd: string, i: number) {
       );
       return;
     case "past":
-      void player.find(groups()[i]!, [10, 4, 5, 6, 7][trend]!, true);
+      void player.find(
+        groups()[i]!.filter(playable),
+        [10, 4, 5, 6, 7][trend]!,
+        true,
+      );
       return;
     case "position":
       void player.find(selected(), 9, true);
@@ -530,7 +550,12 @@ function refreshLibrary() {
 export const review = {
   connect(library: Library) {
     lib = library;
-    player = createPlayer(lib, () => entries, sessionGames, selectSession);
+    player = createPlayer(
+      lib,
+      () => entries,
+      () => sessionGames().filter((g) => !lib.archived?.(g)),
+      selectSession,
+    );
     wire(app, act);
     app.oninput = (e) => {
       const t = e.target as HTMLInputElement;
