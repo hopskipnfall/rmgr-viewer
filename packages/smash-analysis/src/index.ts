@@ -25,6 +25,7 @@ export * from "./microStats.js";
 export * from "./neutralHeatmap.js";
 export * from "./neutralHits.js";
 export * from "./neutralMoves.js";
+export * from "./playByPlay.js";
 export * from "./quickAttack.js";
 export * from "./recoveryHeuristics.js";
 export * from "./recoveryVerdicts.js";

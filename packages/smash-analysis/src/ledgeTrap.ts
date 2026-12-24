@@ -107,12 +107,26 @@ export function buildRecoveryMap(replay: Replay): (PortIndex | null)[] {
  *   - Trapping player loses a stock.
  */
 export function computeLedgeTrapEvents(replay: Replay): LedgeTrapEvent[] {
+  return traceLedgeTrapEvents(replay).events;
+}
+
+/**
+ * computeLedgeTrapEvents, also saying whether the last situation was still open when the
+ * replay ended (its event list then ends in an inferred failure).
+ */
+export function traceLedgeTrapEvents(replay: Replay): {
+  events: LedgeTrapEvent[];
+  openAtEnd: boolean;
+} {
   const events: LedgeTrapEvent[] = [];
+  let openAtEnd = false;
 
   // Only meaningful on Dream Land's ground, 2-player matches.
-  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) return events;
+  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) {
+    return { events, openAtEnd };
+  }
   const seated = getSeatedPorts(replay);
-  if (seated.length !== 2) return events;
+  if (seated.length !== 2) return { events, openAtEnd };
 
   const [portA, portB] = seated as [PortIndex, PortIndex];
   const recoveryMap = buildRecoveryMap(replay);
@@ -304,6 +318,7 @@ export function computeLedgeTrapEvents(replay: Replay): LedgeTrapEvent[] {
   if (situation !== null) {
     const lastFrame = replay.frames[replay.frames.length - 1];
     if (lastFrame) {
+      openAtEnd = true;
       events.push({
         frame: lastFrame.frame,
         frameIndex: replay.frames.length - 1,
@@ -316,7 +331,7 @@ export function computeLedgeTrapEvents(replay: Replay): LedgeTrapEvent[] {
     }
   }
 
-  return events;
+  return { events, openAtEnd };
 }
 
 /**

@@ -187,12 +187,26 @@ interface SituationState {
  * backwards jump anyway.
  */
 export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
+  return traceEdgeGuardEvents(replay).events;
+}
+
+/**
+ * computeEdgeGuardEvents, also saying whether the last situation was still open when the
+ * replay ended (its resolution event is then inferred from the match result).
+ */
+export function traceEdgeGuardEvents(replay: Replay): {
+  events: EdgeGuardEvent[];
+  openAtEnd: boolean;
+} {
   const events: EdgeGuardEvent[] = [];
+  let openAtEnd = false;
 
   // Only meaningful on Dream Land's ground, 2-player matches.
-  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) return events;
+  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) {
+    return { events, openAtEnd };
+  }
   const seated = getSeatedPorts(replay);
-  if (seated.length !== 2) return events;
+  if (seated.length !== 2) return { events, openAtEnd };
 
   const [portA, portB] = seated as [PortIndex, PortIndex];
 
@@ -512,6 +526,7 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
   if (situation !== null) {
     const lastFrame = replay.frames[replay.frames.length - 1];
     if (lastFrame !== undefined) {
+      openAtEnd = true;
       const placements = replay.matchResult?.placements;
       const recoveringEliminated =
         placements?.[situation.recoveringPort] === -1;
@@ -533,7 +548,7 @@ export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
     }
   }
 
-  return events;
+  return { events, openAtEnd };
 }
 
 // ---------------------------------------------------------------------------
