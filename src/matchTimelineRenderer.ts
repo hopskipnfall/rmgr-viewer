@@ -2,7 +2,7 @@ import { MAIN_PLAYER_COLOR, OPPONENT_COLOR } from "./players.js";
 import type {
   FrameClassification,
   StockLossMarker,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import type { PauseMarker } from "./playbackTimeline.js";
 
 const DISADVANTAGE_COLOR = "#ef4444"; // matches the app's existing failure/danger red

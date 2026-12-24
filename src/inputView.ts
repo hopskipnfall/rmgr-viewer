@@ -1,4 +1,4 @@
-import type { InputViewMode } from "../packages/smash-analysis/src/index.js";
+import type { InputViewMode } from "@hopskipnfall/rmgr-analysis";
 
 export const INPUT_VIEW_STORAGE_KEY = "rmgr-viewer-input-view";
 

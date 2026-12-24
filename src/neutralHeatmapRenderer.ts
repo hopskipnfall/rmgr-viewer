@@ -6,7 +6,7 @@ import {
   stageSlopes,
   type HeatmapPoint,
   type HeatmapPoints,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 
 export type HeatmapTarget = "me" | "opponent";
 

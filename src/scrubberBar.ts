@@ -1,7 +1,7 @@
 import type {
   FrameClassification,
   StockLossMarker,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import {
   renderMatchTimeline,
   type MatchTimelineRenderOptions,

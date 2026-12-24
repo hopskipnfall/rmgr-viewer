@@ -4,7 +4,7 @@ import type { GameSummary } from "./gameSummary.js";
 import {
   type RawCounters,
   DREAM_LAND_STAGE_ID,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { createDefaultIdentity } from "./identity.js";
 
 function makeSummary(id: string, yourChar: number): GameSummary {

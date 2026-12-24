@@ -7,7 +7,7 @@ import {
   supportsNeutralAnalysis,
   computeClassifiedSituations,
   hopelessEnteredFrameIndices,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import { type Replay, type PortIndex } from "@hopskipnfall/rmgr";
 import type { GameSummary, GamePortSummary } from "../data/gameSummary";
 import { groupGamesIntoSessions, type SessionGroup } from "../data/session";

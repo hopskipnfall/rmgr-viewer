@@ -130,7 +130,7 @@ import {
   DREAM_LAND_BLAST_ZONE,
   DREAM_LAND_STAGE_ID,
   stageBlastZone,
-} from "../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import {
   PORT_COLORS,
   MAIN_PLAYER_COLOR,

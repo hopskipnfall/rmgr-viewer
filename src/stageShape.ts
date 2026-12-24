@@ -3,12 +3,9 @@
  * surfaces fighters stand on, the solid bodies under them, and the remaining
  * walls and ceilings.
  */
-import {
-  type StageLine,
-  type StageData,
-} from "../packages/smash-analysis/src/index.js";
+import { type StageLine, type StageData } from "@hopskipnfall/rmgr-analysis";
 
-export { stageData } from "../packages/smash-analysis/src/index.js";
+export { stageData } from "@hopskipnfall/rmgr-analysis";
 
 /** Vertex flag (mp/mpdef.h): a floor that can be dropped through. */
 const PASS_FLAG = 0x4000;

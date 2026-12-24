@@ -1,4 +1,4 @@
-import { VARIANT_TO_BASE_ID } from "../packages/smash-analysis/src/index.js";
+import { VARIANT_TO_BASE_ID } from "@hopskipnfall/rmgr-analysis";
 
 export const CHARACTER_ICONIC_COLORS: Readonly<Record<number, string>> = {
   0x00: "#ef4444", // Mario - Red

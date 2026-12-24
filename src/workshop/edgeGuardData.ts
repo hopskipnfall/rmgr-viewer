@@ -3,7 +3,7 @@ import {
   findEdgeGuardSituations,
   type EdgeGuardEffectivenessTier,
   type RecoveryTrajectoryPoint,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import type { GameSummary } from "../data/gameSummary.js";
 
 /**

@@ -4,7 +4,7 @@ import {
   type OpeningReasonCounts,
   type NeutralOpeningReason,
   type MicroStatCounts,
-} from "../../packages/smash-analysis/src/index.js";
+} from "@hopskipnfall/rmgr-analysis";
 import type { GameSummary } from "./gameSummary.js";
 import {
   resolvePerspectivePort,

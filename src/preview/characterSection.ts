@@ -9,7 +9,7 @@ import {
 } from "@hopskipnfall/rmgr";
 import { Camera } from "../camera.js";
 import { characterIconUrl } from "../characterIcons.js";
-import { characterSize } from "../../packages/smash-analysis/src/index.js";
+import { characterSize } from "@hopskipnfall/rmgr-analysis";
 import { getLanguage } from "../i18n.js";
 import {
   CHARACTER_NAMES,

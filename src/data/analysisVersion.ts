@@ -1,20 +1,15 @@
+import { ANALYSIS_VERSION } from "@hopskipnfall/rmgr-analysis";
+
 /**
  * Version of everything `summarizeReplay()` computes. Persisted alongside
  * every cached game summary (see libraryStore.ts); a cached entry whose
  * version differs is stale. Desktop users opt in to recomputation.
  *
- * Bump this whenever a change alters summarizeReplay()'s output - a new
- * stat, a changed definition, a detector fix. demoSummaries.test.ts fails
- * until you do, and `npm run generate:demo-summaries` refuses to overwrite
- * changed output without a bump.
+ * The number belongs to @hopskipnfall/rmgr-analysis, which does the computing
+ * and bumps it whenever its results change. After upgrading the package, run
+ * `npm run generate:demo-summaries`; demoSummaries.test.ts fails until you do.
  */
-// 19 - Record rules independently from fighter variants in each game summary.
-// 20 - Read the ROM region for recordings without Remix gameplay settings.
-// 21 - Neutral analysis also covers the Remix stages with Dream Land's layout,
-//      and the omega stages with its ground (no platforms).
-// 22 - Combos on games without Smash Remix's improved combo meter now carry
-//      through grabs, wall bounces and techs, as Remix counts them.
-export const ANALYSIS_VERSION = 22;
+export { ANALYSIS_VERSION };
 /** Reserved for desktop catalog rows with no computed counters. Never a detector version. */
 export const INDEX_ONLY = -1;
 // History:

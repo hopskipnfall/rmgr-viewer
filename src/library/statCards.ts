@@ -1,6 +1,6 @@
 import { t } from "../i18n.js";
 import type { DerivedRates, RateDeltas } from "../data/aggregate.js";
-import { edgeGuardEffectivenessGrade } from "../../packages/smash-analysis/src/index.js";
+import { edgeGuardEffectivenessGrade } from "@hopskipnfall/rmgr-analysis";
 
 export class StatCards {
   private container: HTMLElement;

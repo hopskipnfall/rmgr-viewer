@@ -6,12 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && tsc -p packages/smash-analysis && vite build",
+    "build": "tsc -b && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
-    "typecheck": "tsc --noEmit && tsc -p packages/smash-analysis",
+    "typecheck": "tsc --noEmit",
     "typecheck:scripts": "tsc -p scripts/tsconfig.json",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@hopskipnfall/rmgr": "^2.2.0",
+    "@hopskipnfall/rmgr-analysis": "^0.1.1",
     "@tauri-apps/api": "^2.12.1",
     "@tauri-apps/plugin-dialog": "^2.8.1",
     "@tauri-apps/plugin-fs": "^2.6.0",
