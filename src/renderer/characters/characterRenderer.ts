@@ -1,4 +1,10 @@
-import { isHitstunState } from "../../edgeGuard.js";
+import {
+  isHitstunState,
+  characterSize,
+  type RecoveryVerdictFrame,
+  selectDisplayedInput,
+  VARIANT_TO_BASE_ID,
+} from "../../../packages/smash-analysis/src/index.js";
 export interface RecoveryJumpMark {
   readonly frame: number;
   readonly worldX: number;
@@ -89,9 +95,7 @@ import {
   MAIN_PLAYER_COLOR,
   OPPONENT_COLOR,
 } from "../../players.js";
-import { characterSize, VARIANT_TO_BASE_ID } from "../../characterSizes.js";
 import { actionStateName } from "../../lookups.js";
-import type { RecoveryVerdictFrame } from "../../recoveryVerdicts.js";
 import {
   drawShieldBubble,
   drawShieldBreakPop,
@@ -175,7 +179,6 @@ import {
   drawDragonKingPolygons,
   drawLankyKongPolygons,
 } from "../../characters/remix/index.js";
-import { selectDisplayedInput } from "../../inputView.js";
 import {
   drawFalconSpecial,
   drawPikachuSpecial,

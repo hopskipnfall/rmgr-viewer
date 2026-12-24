@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { GameList } from "./gameList.js";
 import type { GameSummary } from "../data/gameSummary.js";
 import { createDefaultIdentity } from "../data/identity.js";
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
+import { DREAM_LAND_STAGE_ID } from "../../packages/smash-analysis/src/index.js";
 
 describe("GameList rendering", () => {
   it("renders game row with widget header and supplementary body containing itemized combo chips", () => {

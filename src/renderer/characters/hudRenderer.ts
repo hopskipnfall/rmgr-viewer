@@ -7,7 +7,7 @@ import {
   isSamusCharging,
   isDKCharging,
 } from "../common/index.js";
-import type { HitDIResult } from "../../di.js";
+import type { HitDIResult } from "../../../packages/smash-analysis/src/index.js";
 
 export function drawDeathDirectionFlashes(
   ctx: CanvasRenderingContext2D,

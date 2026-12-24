@@ -5,7 +5,7 @@ import {
   serializeVodAnnotations,
   type VodExportInput,
 } from "./vodAnnotatorExport.js";
-import type { NeutralHitEvent } from "../neutralHits.js";
+import type { NeutralHitEvent } from "../../packages/smash-analysis/src/index.js";
 import type { MatchNote } from "../notes.js";
 
 const ev = (

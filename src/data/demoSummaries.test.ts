@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { readReplay } from "../comboMeter.js";
+import { readReplay } from "../../packages/smash-analysis/src/index.js";
 import {
   serializeGameSummary,
   summarizeReplay,

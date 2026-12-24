@@ -1,6 +1,6 @@
 import { INDEX_ONLY, ANALYSIS_VERSION } from "./analysisVersion";
 import type { AnalysisWork } from "./analysisLane";
-import { readReplay } from "../comboMeter.js";
+import { readReplay } from "../../packages/smash-analysis/src/index.js";
 import { summarizeReplay, type GameSummary } from "./gameSummary.js";
 import type { FileMeta, ReplayFileSource } from "./replayFileSource.js";
 import type { LoadedReplay } from "../replaySource.js";

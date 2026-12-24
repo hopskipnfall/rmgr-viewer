@@ -1,5 +1,5 @@
 import type { Replay } from "@hopskipnfall/rmgr";
-import { readReplay } from "./comboMeter.js";
+import { readReplay } from "../packages/smash-analysis/src/index.js";
 import type { ReplayFileSource } from "./data/replayFileSource.js";
 
 export interface LoadedReplay {

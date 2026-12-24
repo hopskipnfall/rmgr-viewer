@@ -5,8 +5,10 @@
  */
 import { StageId } from "@hopskipnfall/rmgr";
 import { STAGE_NAMES } from "../lookups.js";
-import { STAGE_IDS } from "../stageData.js";
-import { stageBlastZone } from "../stageGeometry.js";
+import {
+  STAGE_IDS,
+  stageBlastZone,
+} from "../../packages/smash-analysis/src/index.js";
 import { stageData, stageShape } from "../stageShape.js";
 
 export interface StageEntry {

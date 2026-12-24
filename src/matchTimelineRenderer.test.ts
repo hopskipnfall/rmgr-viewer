@@ -8,7 +8,10 @@ import {
   STOCK_LOSS_MARKER_WIDTH_PX,
 } from "./matchTimelineRenderer.js";
 import { MAIN_PLAYER_COLOR } from "./players.js";
-import type { FrameClassification, StockLossMarker } from "./matchTimeline.js";
+import type {
+  FrameClassification,
+  StockLossMarker,
+} from "../packages/smash-analysis/src/index.js";
 
 describe("matchTimelineRenderer", () => {
   it("renders opponent stock losses with red color and perspective stock losses with blue color", () => {

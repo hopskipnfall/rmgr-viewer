@@ -4,8 +4,9 @@ import {
   stageGeometry,
   stageHeatmapBounds,
   stageSlopes,
-} from "./stageGeometry.js";
-import type { HeatmapPoint, HeatmapPoints } from "./neutralHeatmap.js";
+  type HeatmapPoint,
+  type HeatmapPoints,
+} from "../packages/smash-analysis/src/index.js";
 
 export type HeatmapTarget = "me" | "opponent";
 

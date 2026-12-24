@@ -4,17 +4,15 @@ import {
   stageSlopes,
   stageLedges,
   type PlatformSpec,
-} from "../../stageGeometry.js";
+  LEDGE_GRAB_ZONE_WIDTH,
+} from "../../../packages/smash-analysis/src/index.js";
 import {
   stageData,
   stageShape,
   type ShapePoint,
   type StageShape,
 } from "../../stageShape.js";
-import {
-  LEDGE_GRAB_ZONE_WIDTH,
-  LEDGE_GRAB_DOT_RADIUS_WORLD_UNITS,
-} from "../../ledgeGrabRange.js";
+import { LEDGE_GRAB_DOT_RADIUS_WORLD_UNITS } from "../common/markerTuning.js";
 import type { BackgroundTheme, LedgeGrabCandidate } from "../common/index.js";
 import { addPaletteStops, platformPalette } from "../common/platformPalette.js";
 import {

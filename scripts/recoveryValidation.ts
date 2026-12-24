@@ -1,7 +1,7 @@
 /**
- * Validates src/recoveryHeuristics.ts's classifier against real replay data.
+ * Validates packages/smash-analysis/src/recoveryHeuristics.ts's classifier against real replay data.
  *
- * For each "situation-entered" recovery event (as already defined by src/edgeGuard.ts's
+ * For each "situation-entered" recovery event (as already defined by packages/smash-analysis/src/edgeGuard.ts's
  * computeEdgeGuardEvents), runs the matching character's classifier against the recovering
  * player's actual (x, y, vx, vy, jumpsRemaining) at that instant, then compares the prediction
  * against what really happened. Flags any case where the heuristic said "cannot reach
@@ -11,7 +11,7 @@
  * Whatever's in SUPPORTED_CHARACTERS (NA + the JP variants confirmed region-independent -- see its
  * own doc comment in recoveryHeuristics.ts). Dream Land only.
  *
- * Tracked (not .tmp.ts) and imports the real classify() from src/recoveryHeuristics.ts directly
+ * Tracked (not .tmp.ts) and imports the real classify() from packages/smash-analysis/src/recoveryHeuristics.ts directly
  * -- an earlier version of this script embedded a full standalone duplicate of the physics, which
  * went stale relative to the shipped implementation and vanished from disk twice under the old
  * .tmp.ts untracked-scratch convention. This version can't drift: it IS the shipped code, run
@@ -27,21 +27,17 @@ import {
   type Replay,
   type StateFrame,
 } from "@hopskipnfall/rmgr";
-import { readReplay } from "../src/comboMeter.js";
 import {
+  readReplay,
   computeEdgeGuardEvents,
   type EdgeGuardEvent,
-} from "../src/edgeGuard.js";
-import {
   hasDreamLandLayout,
   supportsNeutralAnalysis,
-} from "../src/stageGeometry.js";
-import {
   classify,
   SUPPORTED_CHARACTERS,
   CHARACTER_NAME,
   type RecoveryVerdict,
-} from "../src/recoveryHeuristics.js";
+} from "../packages/smash-analysis/src/index.js";
 
 interface ValidationResult {
   file: string;

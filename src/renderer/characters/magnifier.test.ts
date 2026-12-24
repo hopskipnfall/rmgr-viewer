@@ -1,7 +1,7 @@
 import { StageId, type Frame } from "@hopskipnfall/rmgr";
 import { describe, expect, it, vi } from "vitest";
 import { Camera } from "../../camera.js";
-import { characterSize } from "../../characterSizes.js";
+import { characterSize } from "../../../packages/smash-analysis/src/index.js";
 import { StageRenderer } from "../../renderer.js";
 import { platformPalette } from "../common/platformPalette.js";
 import { drawBlastZone } from "../stage/hazards.js";

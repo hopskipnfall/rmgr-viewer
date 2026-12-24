@@ -8,7 +8,7 @@ import {
   aggregateFilteredGames,
   type DerivedRates,
 } from "../data/aggregate.js";
-import { edgeGuardEffectivenessGrade } from "../classifiedSituations.js";
+import { edgeGuardEffectivenessGrade } from "../../packages/smash-analysis/src/index.js";
 import { GameList } from "../library/gameList.js";
 import type { SessionGroup } from "../data/session.js";
 import { loadMatchupComment, saveMatchupComment } from "../matchupComments.js";

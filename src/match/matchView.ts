@@ -1,4 +1,49 @@
-import { replayFormat } from "../data/matchFormat";
+import {
+  replayFormat,
+  rawCoverage,
+  selectDisplayedInput,
+  type InputViewMode,
+  collectHeatmapPoints,
+  classifyMatchFrames,
+  findStockLossFrames,
+  characterSize,
+  supportsNeutralAnalysis,
+  computeKillCombos,
+  computeMicroStats,
+  type MicroStatId,
+  extractAllHitsWithDI,
+  type HitDIResult,
+  computeNeutralHitEvents,
+  computeNeutralHitsStats,
+  type NeutralHitEvent,
+  type NeutralMoveId,
+  computeEdgeGuardEvents,
+  computeEdgeGuardStats,
+  type EdgeGuardEvent,
+  computeLedgeTrapEvents,
+  computeLedgeTrapStats,
+  type LedgeTrapEvent,
+  computeClassifiedSituations,
+  computeClassifiedSituationEvents,
+  hopelessEnteredFrameIndices,
+  averageEdgeGuardEffectiveness,
+  edgeGuardEffectivenessScore,
+  edgeGuardEffectivenessGrade,
+  type ClassifiedSituation,
+  type ClassifiedSituationEvent,
+  type SituationCategory,
+  computeAngelInvincibilityEvents,
+  computeAngelInvincibilityStats,
+  type AngelInvincibilityEvent,
+  computeJigglypuffFThrowEvents,
+  computeJigglypuffFThrowStats,
+  computeShieldPressureEvents,
+  computeShieldPressureStats,
+  getJigglypuffFThrowSituations,
+  getShieldPressureSituations,
+  type JigglypuffFThrowEvent,
+  type ShieldPressureEvent,
+} from "../../packages/smash-analysis/src/index.js";
 import {
   getSeatedPorts,
   getRemixSettingValueName,
@@ -6,17 +51,14 @@ import {
   type PortIndex,
   type Replay,
   type RemixSettingField,
+  isJigglypuffCharacter,
+  isNessCharacter,
+  isYoshiCharacter,
 } from "@hopskipnfall/rmgr";
 import { Camera } from "../camera.js";
 import { OriginalCameraSimulator } from "../originalCamera.js";
 import { ControllerPad } from "../controllerPad.js";
-import {
-  getStoredInputViewMode,
-  rawCoverage,
-  selectDisplayedInput,
-  storeInputViewMode,
-  type InputViewMode,
-} from "../inputView.js";
+import { getStoredInputViewMode, storeInputViewMode } from "../inputView.js";
 import { PlaybackController, type FrameChangeReason } from "../playback.js";
 import {
   extractPauseMarkers,
@@ -33,9 +75,7 @@ import {
   type PauseMarker,
 } from "../playbackTimeline.js";
 import { PORT_LABELS, getPlayerColor } from "../players.js";
-import { collectHeatmapPoints } from "../neutralHeatmap.js";
 import { renderNeutralHeatmap } from "../neutralHeatmapRenderer.js";
-import { classifyMatchFrames, findStockLossFrames } from "../matchTimeline.js";
 import { ScrubberBar } from "../scrubberBar.js";
 import {
   playAttackSfx,
@@ -53,7 +93,6 @@ import {
   isPikachuCharacter,
   extractAllQuickAttackPaths,
 } from "../renderer.js";
-import { characterSize } from "../characterSizes.js";
 import { sessionNeighbors } from "../data/sessionNavigation.js";
 import { characterIconUrl } from "../characterIcons.js";
 import { ActionStateId, characterName } from "../lookups.js";
@@ -62,61 +101,9 @@ import {
   REMIX_GAMEPLAY_SETTING_FIELD_ORDER,
   REMIX_STAGE_SETTING_FIELD_ORDER,
 } from "../remixSettingsLabels.js";
-import { supportsNeutralAnalysis } from "../stageGeometry.js";
 import { t, getLanguage } from "../i18n.js";
-import { computeKillCombos } from "../combos.js";
-import { computeMicroStats, type MicroStatId } from "../microStats.js";
-import {
-  DI_ARROW_GLYPHS,
-  extractAllHitsWithDI,
-  type HitDIResult,
-} from "../di.js";
-import {
-  computeNeutralHitEvents,
-  computeNeutralHitsStats,
-  type NeutralHitEvent,
-} from "../neutralHits.js";
-import { formatNeutralMove, type NeutralMoveId } from "../neutralMoves.js";
-import {
-  computeEdgeGuardEvents,
-  computeEdgeGuardStats,
-  type EdgeGuardEvent,
-} from "../edgeGuard.js";
-import {
-  computeLedgeTrapEvents,
-  computeLedgeTrapStats,
-  type LedgeTrapEvent,
-} from "../ledgeTrap.js";
-import {
-  computeClassifiedSituations,
-  computeClassifiedSituationEvents,
-  hopelessEnteredFrameIndices,
-  averageEdgeGuardEffectiveness,
-  edgeGuardEffectivenessScore,
-  edgeGuardEffectivenessGrade,
-  type ClassifiedSituation,
-  type ClassifiedSituationEvent,
-  type SituationCategory,
-} from "../classifiedSituations.js";
-import {
-  computeAngelInvincibilityEvents,
-  computeAngelInvincibilityStats,
-  type AngelInvincibilityEvent,
-} from "../angelInvincibility.js";
-import {
-  computeJigglypuffFThrowEvents,
-  computeJigglypuffFThrowStats,
-  computeShieldPressureEvents,
-  computeShieldPressureStats,
-  getJigglypuffFThrowSituations,
-  getShieldPressureSituations,
-  isJigglypuffCharacter,
-  isNessCharacter,
-  isYoshiCharacter,
-  getCharacterIconicColor,
-  type JigglypuffFThrowEvent,
-  type ShieldPressureEvent,
-} from "../characterMeta.js";
+import { DI_ARROW_GLYPHS, formatNeutralMove } from "../analysisLabels.js";
+import { getCharacterIconicColor } from "../characterColors.js";
 import type { LoadedReplay } from "../replaySource.js";
 import type { DerivedRates } from "../data/aggregate.js";
 import type { PlaylistClip } from "../playlist.js";

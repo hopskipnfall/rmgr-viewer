@@ -1,6 +1,6 @@
 /**
  * Reads each stage's collision geometry, blast zone and camera bounds out of a
- * game ROM and writes src/stageData.ts. Layouts follow ssb-decomp-re
+ * game ROM and writes packages/smash-analysis/src/stageData.ts. Layouts follow ssb-decomp-re
  * (mp/mptypes.h, mp/mpcollision.c, lb/lbreloc.c).
  *
  *   npx tsx scripts/extractStageGeometry.ts <us.z64> <remix 2.0.1.z64> [<j> ...]
@@ -398,7 +398,7 @@ const fixedGeometry = (stage: ExtractedStage): string =>
     .map(encodeLine)
     .join(";");
 
-/** src/stageData.ts, with only the lines that stay put for the whole match. */
+/** packages/smash-analysis/src/stageData.ts, with only the lines that stay put for the whole match. */
 function stageDataSource(stages: ExtractedStage[]): string {
   // Variants often share geometry; each distinct one is written once.
   const geometries = new Map<string, number>();
@@ -546,7 +546,7 @@ function main(args: string[]): void {
     }
   }
   writeFileSync(
-    new URL("../src/stageData.ts", import.meta.url),
+    new URL("../packages/smash-analysis/src/stageData.ts", import.meta.url),
     stageDataSource(stages),
   );
 }
