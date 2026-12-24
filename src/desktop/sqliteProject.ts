@@ -37,6 +37,22 @@ export function decode(name: string, raw: string): Annotation {
 // Match the synchronous storage contract used by the player. Queue deltas in
 // edit order and keep failed edits available for a retry before close.
 export class SqliteProject implements LibraryStorage {
+  readonly removed = new Map<string, string>();
+  readonly archived = new Map<string, string>();
+  async setRemoved(id: string, name: string | null) {
+    await this.flush();
+    await this.repo.editAnnotations([
+      { kind: "removed", key: id, value: name },
+    ]);
+    if (name === null) this.removed.delete(id);
+    else this.removed.set(id, name);
+  }
+  async trash(id: string, name: string, archive: boolean) {
+    await this.flush();
+    if (!(await this.repo.trashRecording(id, archive))) return false;
+    (archive ? this.archived : this.removed).set(id, name);
+    return true;
+  }
   private keys?: string[];
   private values = new Map<string, string>();
   private perspectives = new Map<string, PortIndex>();
@@ -48,6 +64,10 @@ export class SqliteProject implements LibraryStorage {
     private onFailure: () => void,
   ) {
     for (const item of items) {
+      if (item.kind === "removed" || item.kind === "archived") {
+        this[item.kind].set(item.key, item.value);
+        continue;
+      }
       if (item.kind === "perspectiveOverrides") {
         this.perspectives.set(item.key, item.value);
         continue;

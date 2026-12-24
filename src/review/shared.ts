@@ -14,6 +14,8 @@ export interface Library {
   read(game: GameSummary): Promise<Replay>;
   sample(): Promise<void>;
   desktop: boolean;
+  manage?(game: GameSummary): void;
+  archived?(game: GameSummary): boolean;
   standalone?: boolean;
   folder(): void;
   files(): void;

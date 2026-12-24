@@ -1,5 +1,7 @@
 //! Storage for one desktop library. The caller supplies an app-owned parent
 //! directory. The caller cannot choose the database path.
+mod management;
+pub use management::trash_recording;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -67,6 +69,8 @@ enum Kind {
     PerspectiveOverrides,
     Pins,
     Practice,
+    Removed,
+    Archived,
 }
 
 type Result<T> = std::result::Result<T, String>;
@@ -189,7 +193,7 @@ fn run(db: &Connection, request: Request) -> Result<Value> {
                 .map_err(message)?;
         }
         Clear => {
-            db.execute("DELETE FROM recordings", []).map_err(message)?;
+            db.execute("DELETE FROM recordings WHERE id NOT IN (SELECT key FROM annotations WHERE kind IN ('removed','archived'))", []).map_err(message)?;
         }
         ReadAnnotations => {
             let mut stmt = db

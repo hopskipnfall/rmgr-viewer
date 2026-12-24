@@ -959,3 +959,32 @@ body .rm .rm-top button:disabled {
 #study #libraryWork button {
   margin: 0;
 }
+.rm .gameRow:has(.manageGame) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.rm .manageGame {
+  padding: 10px;
+  color: var(--text-dim);
+}
+.recording-dialog .recording-actions {
+  display: grid;
+  gap: 10px;
+}
+.recording-actions button {
+  text-align: left;
+}
+.recording-actions small {
+  display: block;
+  white-space: normal;
+  font-weight: 400;
+  line-height: 1.4;
+  margin-top: 4px;
+}
+.rm .removed-game {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}

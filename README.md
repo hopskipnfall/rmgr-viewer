@@ -50,6 +50,10 @@ A Tauri desktop build (macOS, Windows, Linux) points at a library folder and kee
 
 **Library folder.** On first launch, choose the folder where RMG-K saves recordings or open a single replay. Returning users keep their chosen folder. It watches the folder, skips empty recordings and never edits replay files. **Rescan** checks for changes.
 
+**Managing recordings.** Open **•••** beside a game. **Remove from library** hides it across scans and leaves the file in place. **Archive replay** keeps its statistics and notes visible and moves the recording to the system Trash. Analyze a two-player game first to save its stats. **Move to Trash and remove** hides the game as well. Both Trash actions ask for confirmation and affect the shared RMG-K folder. Space is reclaimed when you empty Trash.
+
+Use **Settings → Removed replays** to show hidden games again. For playback or fresh analysis, restore the original recording to the folder and rescan. Rebuilding the index preserves archived and hidden records. These choices are local to the selected library.
+
 **Processing.** Indexing reads new recordings for playback. **Analyze new** computes statistics for indexed games. **Update older stats** replaces results from previous versions. Both actions apply to all eligible recordings available in the library. You can keep watching and reviewing games without either action. Progress separates results by analysis version.
 
 **Pause** holds the current job until you resume. **Stop** keeps completed batches. Use **Rescan** to finish indexing or select the relevant stats action to continue. Opening the player automatically suspends background work until you leave it. A manual pause stays in effect.

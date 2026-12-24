@@ -9,6 +9,8 @@ type Annotations = {
   matchupComments: string;
   videoLinks: ProjectFile["videoLinks"][string];
   perspectiveOverrides: ProjectFile["perspectiveOverrides"][string];
+  removed: string;
+  archived: string;
   pins: boolean;
   practice: Record<string, number>;
 };
@@ -49,6 +51,8 @@ export function desktopRepository(library: string) {
     page,
     get: async (id: string) => (await call<StoredGame[]>("get", { id }))[0],
     byPath: (path: string) => call<StoredGame[]>("byPath", { path }),
+    trashRecording: (id: string, archive: boolean) =>
+      invoke<boolean>("trash_recording", { library, id, archive }),
     readAnnotations: () => call<Annotation[]>("readAnnotations"),
     editAnnotations: (changes: readonly Change[]) =>
       call("editAnnotations", { changes }),

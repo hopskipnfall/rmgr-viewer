@@ -1,3 +1,4 @@
+import { manageRecording, renderRemoved } from "./desktop/recordingActions";
 import { libraryControls } from "./desktop/libraryControls";
 import { AnalysisLane } from "./data/analysisLane";
 import { review } from "./review/main.js";
@@ -326,11 +327,14 @@ let staleEntries: StoredGame[] = [];
 let staleMissingFromImport = false;
 
 /** Set on desktop once the library folder is initialised (see startDesktopLibrary). */
-let desktopLibrary: { rescan(): Promise<void> } | null = null;
-/** Desktop SQLite project (notes, comments, identity, perspectives). Null on web. */
-let desktopProject: {
-  setPerspective(id: string, port: PortIndex | null): Promise<void>;
+let desktopLibrary: {
+  rescan(): Promise<void>;
+  refresh(): void;
+  analyze(game: GameSummary): void;
 } | null = null;
+/** Desktop SQLite project (notes, comments, identity, perspectives). Null on web. */
+let desktopProject: import("./desktop/sqliteProject").SqliteProject | null =
+  null;
 
 /** Notified after every import completes (see promptForMissingFile). */
 const importFinishedListeners = new Set<() => void>();
@@ -362,6 +366,7 @@ function attachImportedSummaries(imported: GameSummary[]): void {
     libraryController.getSummaries().map((g) => [g.id, g]),
   );
   for (const summary of imported) {
+    if (desktopProject?.removed.has(summary.id)) continue;
     const existing = indexed.get(summary.id);
     if (existing && !existing.isBundledSample) {
       Object.assign(existing, summary);
@@ -1322,6 +1327,10 @@ async function startDesktopLibrary(
             getLibraryRoot: () => currentLibraryRoot,
             importLibrarySources: async (sources) => {
               const res = await handleImport(sources, true);
+              for (const game of res.summaries) {
+                if (sync?.removed.has(game.id))
+                  standaloneSummaries.set(game.id, game);
+              }
               return { summaries: res.summaries, errors: res.errors };
             },
             getLibrarySummaryById: (id) => libraryController.getSummaryById(id),
@@ -1362,7 +1371,18 @@ async function startDesktopLibrary(
     return task;
   };
 
-  desktopLibrary = { rescan: scanAndWatch };
+  desktopLibrary = {
+    rescan: scanAndWatch,
+    refresh: controls.refresh,
+    analyze(game) {
+      const file = game.source;
+      if (!file || scanning) return;
+      void runGuardedScan(async () => {
+        controls.begin("Analyzing recording…");
+        await handleImport([file], false, "analyze");
+      });
+    },
+  };
   ui.initDesktopUi({
     onRescan: () => void scanAndWatch(),
     onChangeFolder: () => void changeFolder(),
@@ -1485,7 +1505,20 @@ async function init(): Promise<void> {
       }
     },
     remove: (id) => {
-      if (libraryStore) void libraryStore.delete(id);
+      if (mounted) {
+        const name = mounted.games.find((g) => g.id === id)?.sourcePath ?? id;
+        void mounted.project
+          .setRemoved(id, name)
+          .then(() => {
+            renderRemoved(
+              mounted.project,
+              document.getElementById("removedGames")!,
+            );
+            desktopLibrary?.refresh();
+            review.updated();
+          })
+          .catch((err) => window.alert(String(err)));
+      } else if (libraryStore) void libraryStore.delete(id);
     },
   });
 
@@ -1627,7 +1660,9 @@ async function init(): Promise<void> {
   exportProjectBtn?.addEventListener("click", () => {
     void (async () => {
       if (!libraryStore) return;
-      const rows = await libraryStore.getAll();
+      const rows = (await libraryStore.getAll()).filter(
+        (g) => !mounted?.project.removed.has(g.id),
+      );
       const webExport = () => {
         const videoLinks: Record<string, VideoLinkData> = {};
         const notes: Record<string, MatchNote[]> = {};
@@ -1819,10 +1854,12 @@ async function init(): Promise<void> {
   const initialLang = initLanguage();
   applyLanguage(initialLang);
   if (mounted) {
+    desktopProject = mounted.project;
+    renderRemoved(mounted.project, document.getElementById("removedGames")!);
     clearLocalDataBtn.dataset.sqlite = "true";
     clearLocalDataBtn.textContent = "Rebuild replay index";
     clearLocalDataBtn.closest("section")!.querySelector("p")!.textContent =
-      "Remove cached stats and scan the folder again. Notes, player preferences and original recordings stay intact.";
+      "Rebuild the index and clear cached stats for active games. Archived and removed games, notes, preferences and original recordings stay intact.";
   }
 
   try {
@@ -1830,7 +1867,10 @@ async function init(): Promise<void> {
       ? (mounted?.repo.store ?? null)
       : await openLibraryStore();
     const persisted = libraryStore
-      ? await loadPersistedLibrary(libraryStore, mounted?.games)
+      ? await loadPersistedLibrary(
+          libraryStore,
+          mounted?.games.filter((g) => !mounted.project.removed.has(g.id)),
+        )
       : { staleEntries: [], summaries: [] };
     staleEntries = persisted.staleEntries;
     staleMissingFromImport = false;
@@ -1865,6 +1905,36 @@ async function init(): Promise<void> {
     read: async (summary) => (await loadReplayForSummary(summary)).replay,
     sample: loadSamples,
     desktop: isTauri(),
+    archived: (g) => !g.source && !!mounted?.project.archived.has(g.id),
+    manage: mounted
+      ? async (game) => {
+          const project = mounted.project;
+          try {
+            if (
+              !(await manageRecording(project, game, () =>
+                desktopLibrary?.analyze(game),
+              ))
+            )
+              return;
+            if (project.removed.has(game.id)) {
+              const games = libraryController
+                .getSummaries()
+                .filter((g) => g.id !== game.id);
+              libraryController.setSummaries(games);
+              homeSidebarController.setData(
+                games,
+                libraryController.getIdentity(),
+              );
+              renderRemoved(project, document.getElementById("removedGames")!);
+              navigateToLibrary();
+            }
+            desktopLibrary?.refresh();
+            review.updated();
+          } catch (err) {
+            window.alert(String(err));
+          }
+        }
+      : undefined,
     standalone,
     folder: () =>
       (isTauri()

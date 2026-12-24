@@ -84,3 +84,47 @@ it("round trips pins, practice marks, notes and perspective overrides independen
   expect(exported.perspectiveOverrides.g).toBe(0);
   expect(exported.pins).toEqual(["p"]);
 });
+
+it("keeps recording state separate from user notes and restores hidden games", async () => {
+  const editAnnotations = vi.fn().mockResolvedValue(undefined);
+  const project = new SqliteProject(
+    { editAnnotations } as unknown as Repository,
+    [
+      { kind: "removed", key: "a", value: "first.rmgr" },
+      { kind: "archived", key: "b", value: "second.rmgr" },
+    ],
+    vi.fn(),
+  );
+  expect(project.length).toBe(0);
+  expect(project.removed.get("a")).toBe("first.rmgr");
+  expect(project.archived.get("b")).toBe("second.rmgr");
+  editAnnotations.mockRejectedValueOnce(new Error("disk full"));
+  await expect(project.setRemoved("a", null)).rejects.toThrow("disk full");
+  expect(project.removed.has("a")).toBe(true);
+  await project.setRemoved("a", null);
+  expect(editAnnotations).toHaveBeenCalledWith([
+    { kind: "removed", key: "a", value: null },
+  ]);
+  expect(project.removed.size).toBe(0);
+  expect(project.archived.size).toBe(1);
+});
+
+it("changes visibility only after native confirmation and successful recycling", async () => {
+  const trashRecording = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockRejectedValueOnce(new Error("changed"))
+    .mockResolvedValue(true);
+  const project = new SqliteProject(
+    { trashRecording } as unknown as Repository,
+    [],
+    vi.fn(),
+  );
+  expect(await project.trash("a", "a.rmgr", true)).toBe(false);
+  await expect(project.trash("a", "a.rmgr", false)).rejects.toThrow("changed");
+  expect(project.archived.size + project.removed.size).toBe(0);
+  await project.trash("a", "a.rmgr", true);
+  await project.trash("b", "b.rmgr", false);
+  expect([...project.archived.keys()]).toEqual(["a"]);
+  expect([...project.removed.keys()]).toEqual(["b"]);
+});
