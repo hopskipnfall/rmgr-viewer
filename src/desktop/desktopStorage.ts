@@ -1,27 +1,8 @@
-import { useLibraryStorage } from "../data/libraryStorage";
+import { useLibraryStorage, useTemporaryStorage } from "../data/libraryStorage";
 import { tauriFs } from "./fsAdapter";
 import { resolveRoot } from "./libraryFolder";
 import { openDesktopRepository } from "./repository";
 import { SqliteProject } from "./sqliteProject";
-
-// Before folder selection and during standalone playback, never read from or
-// write into the old webview library.
-function useTemporaryStorage() {
-  const scratch = new Map<string, string>();
-  useLibraryStorage({
-    get length() {
-      return scratch.size;
-    },
-    key: (i) => [...scratch.keys()][i] ?? null,
-    getItem: (k) => scratch.get(k) ?? null,
-    setItem: (k, v) => {
-      scratch.set(k, v);
-    },
-    removeItem: (k) => {
-      scratch.delete(k);
-    },
-  });
-}
 
 export async function prepareDesktopStorage() {
   useTemporaryStorage();

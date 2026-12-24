@@ -3,7 +3,7 @@
 A desktop replay library and match viewer for _Super Smash Bros. (N64)_ and _Smash Remix_.
 Open a folder of `.rmgr` recordings from [RMG-K](https://github.com/hopskipnfall/RMG-K)
 to browse play sessions, watch individual games and review specific exchanges.
-Replay analysis runs locally. Sample sessions are optional.
+Replay analysis runs locally. The public website opens one recording at a time. The desktop app and development server support full libraries and optional sample sessions.
 
 > **Alpha software.** Everything here — the UI, the viewer's own code, and the `.rmgr`
 > format it reads — is under active early development and subject to change without
@@ -58,7 +58,7 @@ A Tauri desktop build (macOS, Windows, Linux) points at a library folder and kee
 
 **Desktop storage.** Each selected folder has its own SQLite database in app data. The app indexes recordings from scratch on first use. It leaves old project files and browser caches untouched. To bring in previously exported data, use **Import project** in Settings. Use **Export project** before moving a replay folder or changing computers.
 
-**Bringing over web data.** The desktop app has its own storage. In the web app use project export, then project import in the desktop app to carry over notes, comments and settings.
+**Bringing over web data.** The desktop app has its own storage. Import a previously exported project in the desktop app to carry over notes, comments and settings. The public viewer leaves earlier browser libraries untouched.
 
 **Development.** Requires the Rust toolchain and [Tauri's platform prerequisites](https://tauri.app/start/prerequisites/). Run `npm run tauri:dev` (or `npm run tauri:build`).
 

@@ -26,6 +26,7 @@ import {
   type DemoSummariesFile,
 } from "./data/gameSummary.js";
 import { DEMO_REPLAY_FILENAMES } from "./data/demoReplayFiles.js";
+import { useTemporaryStorage } from "./data/libraryStorage";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   fromBrowserFile,
@@ -138,6 +139,7 @@ const importProjectInput = document.getElementById(
 const projectFileStatus = document.getElementById(
   "projectFileStatus",
 ) as HTMLElement | null;
+const publicViewer = import.meta.env.PROD && !isTauri();
 const filePicker = document.getElementById("filePicker") as HTMLInputElement;
 const folderPicker = document.getElementById(
   "folderPicker",
@@ -259,7 +261,8 @@ function updateHeaderTranslations(): void {
   backToLibraryBtn.textContent = tr.backToLibrary;
   const navLibraryLink = document.getElementById("navLibraryLink");
   const navSearchLink = document.getElementById("navSearchLink");
-  if (navLibraryLink) navLibraryLink.textContent = tr.navLibrary;
+  if (navLibraryLink)
+    navLibraryLink.textContent = publicViewer ? "Replay viewer" : tr.navLibrary;
   if (navSearchLink) navSearchLink.textContent = tr.navSearch;
   renderStaleBanner();
   if (!clearLocalDataBtn.dataset.sqlite)
@@ -425,7 +428,49 @@ async function importMissingFileTarget(
   await handleImport(candidates, true);
 }
 
+let openRequest = 0;
+async function openSingleReplay(files: ReplayFileSource[]) {
+  const generation = ++openRequest;
+  const report = (text: string) => {
+    if (publicViewer && currentMatchSummary) window.alert(text);
+    else review.imported(text);
+  };
+  if (files.length !== 1 || !files[0]!.name.toLowerCase().endsWith(".rmgr")) {
+    report("Choose one .rmgr file at a time.");
+    return;
+  }
+  const { games, errors } = await importReplayFiles(
+    files,
+    undefined,
+    undefined,
+    true,
+  );
+  if (generation !== openRequest) return;
+  const summary = games[0]?.summary;
+  if (!summary) {
+    report(errors[0]?.error ?? "Could not open replay.");
+    return;
+  }
+  const existing = libraryController.getSummaryById(summary.id);
+  if (existing) existing.source = summary.source;
+  else {
+    if (publicViewer) {
+      standaloneSummaries.clear();
+      if (currentMatchSummary?.id !== summary.id) useTemporaryStorage();
+      review.imported("");
+    }
+    standaloneSummaries.set(summary.id, summary);
+  }
+  if (publicViewer && currentMatchSummary?.id === summary.id)
+    await handleRouteChange(parseRoute(location.hash));
+  else navigateToMatch(summary.id);
+}
+
 function handlePickedFiles(files: ReplayFileSource[]): void {
+  if (publicViewer) {
+    void openSingleReplay(files);
+    return;
+  }
   const target = missingFileTarget;
   if (target && !target.source) {
     void importMissingFileTarget(files, target);
@@ -801,6 +846,11 @@ function defaultSearchCriteria(): SearchRouteCriteria {
 }
 
 async function handleRouteChange(route: Route): Promise<void> {
+  if (publicViewer && route.view !== "preview" && route.view !== "match") {
+    if (location.hash && location.hash !== "#/")
+      window.history.replaceState(null, "", "#/");
+    route = { view: "library" };
+  }
   const myRouteGeneration = ++routeGeneration;
   // Suspend imports for the entire player visit, including pauses, seeks and
   // playlist transitions. A missing file still needs a chance to reconnect.
@@ -1419,10 +1469,17 @@ async function startDesktopLibrary(
 }
 
 async function init(): Promise<void> {
+  if (publicViewer) {
+    useTemporaryStorage();
+    filePicker.multiple = false;
+    folderPicker.disabled = true;
+    for (const id of ["navSearchLink", "navSettingsLink", "navProgressLink"])
+      document.getElementById(id)!.hidden = true;
+  }
   const storage = isTauri()
     ? await (await import("./desktop/desktopStorage")).prepareDesktopStorage()
     : null;
-  const standalone = storage === "standalone";
+  const standalone = publicViewer || storage === "standalone";
   const mounted = storage && storage !== "standalone" ? storage : null;
   if (isTauri() && !mounted) {
     clearLocalDataBtn.closest("section")!.hidden = true;
@@ -1752,7 +1809,9 @@ async function init(): Promise<void> {
   window.addEventListener("drop", (e) => {
     e.preventDefault();
     if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-      void handleImport([...e.dataTransfer.files].map(fromBrowserFile));
+      const files = [...e.dataTransfer.files].map(fromBrowserFile);
+      if (publicViewer) void openSingleReplay(files);
+      else void handleImport(files);
     }
   });
 
@@ -1826,9 +1885,11 @@ async function init(): Promise<void> {
   }
 
   try {
-    libraryStore = isTauri()
-      ? (mounted?.repo.store ?? null)
-      : await openLibraryStore();
+    libraryStore = publicViewer
+      ? null
+      : isTauri()
+        ? (mounted?.repo.store ?? null)
+        : await openLibraryStore();
     const persisted = libraryStore
       ? await loadPersistedLibrary(libraryStore, mounted?.games)
       : { staleEntries: [], summaries: [] };
@@ -1876,24 +1937,9 @@ async function init(): Promise<void> {
       const picker = document.createElement("input");
       picker.type = "file";
       picker.accept = ".rmgr";
-      picker.onchange = async () => {
-        const file = picker.files?.[0];
-        if (!file) return;
-        const { games, errors } = await importReplayFiles(
-          [fromBrowserFile(file)],
-          undefined,
-          undefined,
-          true,
-        );
-        const summary = games[0]?.summary;
-        if (!summary) {
-          review.imported(errors[0]?.error ?? "Could not open replay.");
-          return;
-        }
-        const existing = libraryController.getSummaryById(summary.id);
-        if (existing) existing.source = summary.source;
-        else standaloneSummaries.set(summary.id, summary);
-        navigateToMatch(summary.id);
+      picker.onchange = () => {
+        if (picker.files?.length)
+          void openSingleReplay([...picker.files].map(fromBrowserFile));
       };
       picker.click();
     },
@@ -1911,6 +1957,7 @@ async function init(): Promise<void> {
   // library. Never mix sample games into an actual replay library.
   const initialRoute = parseRoute(location.hash);
   if (
+    !publicViewer &&
     !isTauri() &&
     (initialRoute.view === "session" || initialRoute.view === "match") &&
     !libraryController.getSummaries().length
