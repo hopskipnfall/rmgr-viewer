@@ -1563,9 +1563,9 @@ async function init(): Promise<void> {
     },
     remove: (id) => {
       if (mounted) {
-        const name = mounted.games.find((g) => g.id === id)?.sourcePath ?? id;
-        void mounted.project
-          .setRemoved(id, name)
+        void mounted.repo
+          .get(id)
+          .then((row) => mounted.project.setRemoved(id, row?.sourcePath ?? id))
           .then(() => {
             renderRemoved(
               mounted.project,
@@ -1930,7 +1930,11 @@ async function init(): Promise<void> {
     const persisted = libraryStore
       ? await loadPersistedLibrary(
           libraryStore,
-          mounted?.games.filter((g) => !mounted.project.removed.has(g.id)),
+          mounted
+            ? (await mounted.repo.store.readSnapshot()).filter(
+                (g) => !mounted.project.removed.has(g.id),
+              )
+            : undefined,
         )
       : { staleEntries: [], summaries: [] };
     staleEntries = persisted.staleEntries;

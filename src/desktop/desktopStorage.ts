@@ -16,9 +16,10 @@ export async function prepareDesktopStorage() {
         "Could not save library changes. Check available disk space and retry before closing.",
       );
     });
-    const games = await repo.store.getAll();
+    // Prime the catalog while read failures can still use the recovery dialog.
+    await repo.store.readSnapshot();
     useLibraryStorage(project);
-    return { project, repo, root, games };
+    return { project, repo, root };
   } catch (err) {
     const box = document.createElement("dialog");
     box.className = "rm recording-dialog";
