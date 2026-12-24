@@ -8,7 +8,7 @@
  *
  * kind is "w" (neutral win), "l" (neutral loss) or "" (user memo).
  */
-import type { NeutralHitEvent } from "../neutralHits.js";
+import type { NeutralHitEvent } from "../../packages/smash-analysis/src/index.js";
 import type { MatchNote } from "../notes.js";
 import { frameToVideoTime, type VideoPauseSpan } from "./youtubeSync.js";
 

@@ -68,7 +68,7 @@ import {
   type GoodName,
   type LookupOptions,
 } from "@hopskipnfall/rmgr";
-import { stageDataName } from "./stageData.js";
+import { stageDataName } from "../packages/smash-analysis/src/index.js";
 import { getLanguage, type Language } from "./i18n.js";
 
 export {

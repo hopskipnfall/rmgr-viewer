@@ -36,7 +36,13 @@ import {
   computeComboEscapeGaps,
   computeRollEscapeGaps,
   type ComboEscapeGap,
-} from "./combos.js";
+  stageLedges,
+  type PlatformSpec,
+  computeRecoveryVerdictFrames,
+  type RecoveryVerdictFrame,
+  extractAllHitsWithDI,
+  type HitDIResult,
+} from "../packages/smash-analysis/src/index.js";
 import {
   drawPikachuPolygons,
   drawFalconPolygons,
@@ -111,14 +117,8 @@ import {
   type Replay,
 } from "@hopskipnfall/rmgr";
 import { Camera } from "./camera.js";
-import { stageLedges, type PlatformSpec } from "./stageGeometry.js";
-import {
-  computeRecoveryVerdictFrames,
-  type RecoveryVerdictFrame,
-} from "./recoveryVerdicts.js";
-import { extractAllHitsWithDI, type HitDIResult } from "./di.js";
 import { characterIconUrl } from "./characterIcons.js";
-import { LEDGE_GRAB_VISUALIZATION_ENABLED } from "./ledgeGrabRange.js";
+import { LEDGE_GRAB_VISUALIZATION_ENABLED } from "./renderer/common/markerTuning.js";
 import { getPlayerColor } from "./players.js";
 import { actionStateName } from "./lookups.js";
 import {

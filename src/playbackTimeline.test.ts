@@ -16,29 +16,26 @@ import {
 import { PlaybackController } from "./playback.js";
 import { DEMO_REPLAY_FILENAMES } from "./data/demoReplayFiles.js";
 import { gameIdFor, summarizeReplay } from "./data/gameSummary.js";
-import { computeMicroStats } from "./microStats.js";
 import {
+  computeMicroStats,
   computeNeutralHitEvents,
   computeNeutralHitsStats,
-} from "./neutralHits.js";
-import { computeEdgeGuardEvents } from "./edgeGuard.js";
-import { computeLedgeTrapEvents } from "./ledgeTrap.js";
-import { computeAngelInvincibilityEvents } from "./angelInvincibility.js";
-import { computeClassifiedSituations } from "./classifiedSituations.js";
-import { computeKillCombos } from "./combos.js";
-import { extractAllHitsWithDI } from "./di.js";
-import { collectHeatmapPoints } from "./neutralHeatmap.js";
-import { classifyMatchFrames, findStockLossFrames } from "./matchTimeline.js";
-import {
+  computeEdgeGuardEvents,
+  computeLedgeTrapEvents,
+  computeAngelInvincibilityEvents,
+  computeClassifiedSituations,
+  computeKillCombos,
+  extractAllHitsWithDI,
+  collectHeatmapPoints,
+  classifyMatchFrames,
+  findStockLossFrames,
   computeRecoveryVerdictFrames,
   computeRecoveryVerdictSpans,
-} from "./recoveryVerdicts.js";
-import {
   computeJigglypuffFThrowEvents,
   computeJigglypuffFThrowStats,
   computeShieldPressureEvents,
   computeShieldPressureStats,
-} from "./characterMeta.js";
+} from "../packages/smash-analysis/src/index.js";
 import { extractEdgeGuardSituations } from "./workshop/edgeGuardData.js";
 import {
   loadVideoLink,

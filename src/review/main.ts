@@ -3,7 +3,7 @@ import type { GameSummary } from "../data/gameSummary";
 
 import { stageName } from "../lookups";
 import { t } from "../i18n";
-import { supportsNeutralAnalysis } from "../stageGeometry";
+import { supportsNeutralAnalysis } from "../../packages/smash-analysis/src/index.js";
 import { loadSessionComment, saveSessionComment } from "../sessionComments";
 import { loadMatchupComment, saveMatchupComment } from "../matchupComments";
 import { loadMatchNotes } from "../notes";

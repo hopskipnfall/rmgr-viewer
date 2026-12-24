@@ -1,5 +1,5 @@
 /**
- * Runs computeClassifiedSituations (src/classifiedSituations.ts) across the real replay corpus
+ * Runs computeClassifiedSituations (packages/smash-analysis/src/classifiedSituations.ts) across the real replay corpus
  * and reports category breakdown counts plus every missedLedgeHogOpportunity /
  * possibleAccidentalSave instance found, for spot-checking by eye -- see phase 1 of
  * docs/superpowers/specs/2026-09-10-classifier-aware-recovery-stats.md.
@@ -9,12 +9,12 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Replay } from "@hopskipnfall/rmgr";
-import { readReplay } from "../src/comboMeter.js";
 import {
+  readReplay,
   computeClassifiedSituations,
   type ClassifiedSituation,
-} from "../src/classifiedSituations.js";
-import { supportsNeutralAnalysis } from "../src/stageGeometry.js";
+  supportsNeutralAnalysis,
+} from "../packages/smash-analysis/src/index.js";
 
 function listRmgrFiles(dir: string): string[] {
   try {

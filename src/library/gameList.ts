@@ -9,9 +9,11 @@ import {
   resolveOpponentPort,
 } from "../data/identity.js";
 import { hasVideoLink } from "../video/youtubeSync.js";
-import { supportsNeutralAnalysis } from "../stageGeometry.js";
+import {
+  supportsNeutralAnalysis,
+  edgeGuardEffectivenessGrade,
+} from "../../packages/smash-analysis/src/index.js";
 import { groupGamesIntoSessions, type SessionGroup } from "../data/session.js";
-import { edgeGuardEffectivenessGrade } from "../classifiedSituations.js";
 
 function formatDuration(frames: number): string {
   const totalSecs = Math.floor(frames / 60);

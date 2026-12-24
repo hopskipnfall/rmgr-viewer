@@ -1,5 +1,5 @@
 import type { Camera } from "../../camera.js";
-import { stageGeometry } from "../../stageGeometry.js";
+import { stageGeometry } from "../../../packages/smash-analysis/src/index.js";
 
 export function drawAnimatedAutumnLeaves(
   ctx: CanvasRenderingContext2D,

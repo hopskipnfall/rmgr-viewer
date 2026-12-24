@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { detectMainCharacter } from "./mainCharacter.js";
-import type { GameSummary, RawCounters } from "./gameSummary.js";
+import type { GameSummary } from "./gameSummary.js";
+import {
+  type RawCounters,
+  DREAM_LAND_STAGE_ID,
+} from "../../packages/smash-analysis/src/index.js";
 import { createDefaultIdentity } from "./identity.js";
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
 
 function makeSummary(id: string, yourChar: number): GameSummary {
   const counters: RawCounters = {

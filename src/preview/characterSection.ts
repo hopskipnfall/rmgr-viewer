@@ -1,13 +1,15 @@
 /** Any fighter in any action state, frame by frame. */
-import type { Frame, PortIndex, Replay } from "@hopskipnfall/rmgr";
 import {
+  type Frame,
+  type PortIndex,
+  type Replay,
   ActionStateId,
   CharacterId,
   getActionStateName,
 } from "@hopskipnfall/rmgr";
 import { Camera } from "../camera.js";
 import { characterIconUrl } from "../characterIcons.js";
-import { characterSize } from "../characterSizes.js";
+import { characterSize } from "../../packages/smash-analysis/src/index.js";
 import { getLanguage } from "../i18n.js";
 import {
   CHARACTER_NAMES,

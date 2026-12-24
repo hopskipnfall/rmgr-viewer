@@ -5,21 +5,17 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { parseReplay, type Replay } from "@hopskipnfall/rmgr";
 import { Camera } from "./camera.js";
 import { aggregateFilteredGames } from "./data/aggregate.js";
-import { computeEdgeGuardEvents } from "./edgeGuard.js";
-import { computeLedgeTrapEvents } from "./ledgeTrap.js";
-import { summarizeReplay, type GameSummary } from "./data/gameSummary.js";
-import { stageName } from "./lookups.js";
-import { classifyMatchFrames } from "./matchTimeline.js";
 import {
+  computeEdgeGuardEvents,
+  computeLedgeTrapEvents,
+  classifyMatchFrames,
   computeNeutralHitEvents,
   computeNeutralHitsStats,
-} from "./neutralHits.js";
-import { STAGE_CAMERA_VALUES } from "./originalCameraData.js";
-import { nessPkt1HitsDreamLand } from "./recoveryHeuristics.js";
-import { computeRecoveryVerdictSpans } from "./recoveryVerdicts.js";
-import { drawPlatform, drawStage } from "./renderer/stage/stageGeometry.js";
-import { STAGE_IDS, stageData, type StageData } from "./stageData.js";
-import {
+  nessPkt1HitsDreamLand,
+  computeRecoveryVerdictSpans,
+  STAGE_IDS,
+  stageData,
+  type StageData,
   DREAM_LAND_BLAST_ZONE,
   DREAM_LAND_LEFT_SLOPE,
   DREAM_LAND_RIGHT_SLOPE,
@@ -31,7 +27,11 @@ import {
   stageHeatmapBounds,
   stageLedges,
   stageSlopes,
-} from "./stageGeometry.js";
+} from "../packages/smash-analysis/src/index.js";
+import { summarizeReplay, type GameSummary } from "./data/gameSummary.js";
+import { stageName } from "./lookups.js";
+import { STAGE_CAMERA_VALUES } from "./originalCameraData.js";
+import { drawPlatform, drawStage } from "./renderer/stage/stageGeometry.js";
 import { buildStageShape, stageShape } from "./stageShape.js";
 
 /** World 1-1, Game Boy Land, Rainbow Road, Toad's Turnpike, Poke Floats. */

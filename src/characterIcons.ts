@@ -1,4 +1,4 @@
-import { VARIANT_TO_BASE_ID } from "./characterSizes.js";
+import { VARIANT_TO_BASE_ID } from "../packages/smash-analysis/src/index.js";
 import { characterName, isJPOriginal12 } from "./lookups.js";
 
 /**

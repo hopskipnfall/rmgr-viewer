@@ -4,7 +4,7 @@ import type {
   RemixStageSettings,
 } from "@hopskipnfall/rmgr";
 import { isJapaneseVersionGameplaySettings } from "./remixSettingsLabels.js";
-import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
+import { DREAM_LAND_STAGE_ID } from "../packages/smash-analysis/src/index.js";
 
 const OTHER_STAGE_ID = DREAM_LAND_STAGE_ID + 1;
 

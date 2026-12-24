@@ -130,7 +130,7 @@ import {
   DREAM_LAND_BLAST_ZONE,
   DREAM_LAND_STAGE_ID,
   stageBlastZone,
-} from "./stageGeometry.js";
+} from "../packages/smash-analysis/src/index.js";
 import {
   PORT_COLORS,
   MAIN_PLAYER_COLOR,

@@ -1,7 +1,7 @@
 import { t } from "../i18n.js";
 import { characterName, getCharacterGroup } from "../lookups.js";
 import type { CharacterBreakdownRow } from "../data/aggregate.js";
-import { edgeGuardEffectivenessGrade } from "../classifiedSituations.js";
+import { edgeGuardEffectivenessGrade } from "../../packages/smash-analysis/src/index.js";
 
 export class BreakdownTable {
   private container: HTMLElement;

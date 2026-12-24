@@ -1,4 +1,7 @@
-import type { FrameClassification, StockLossMarker } from "./matchTimeline.js";
+import type {
+  FrameClassification,
+  StockLossMarker,
+} from "../packages/smash-analysis/src/index.js";
 import {
   renderMatchTimeline,
   type MatchTimelineRenderOptions,

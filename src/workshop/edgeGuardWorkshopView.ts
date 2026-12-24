@@ -24,7 +24,7 @@ import {
   type EdgeGuardSituationData,
   type EdgeGuardFilterState,
 } from "./edgeGuardData.js";
-import type { EdgeGuardEffectivenessTier } from "../classifiedSituations.js";
+import type { EdgeGuardEffectivenessTier } from "../../packages/smash-analysis/src/index.js";
 import { EdgeGuardCanvas } from "./edgeGuardCanvas.js";
 import { exportSituationsVideo } from "./edgeGuardVideoExport.js";
 

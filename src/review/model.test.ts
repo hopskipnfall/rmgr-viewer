@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createDefaultIdentity } from "../data/identity";
+import { createEmptyCounters } from "../../packages/smash-analysis/src/index.js";
 import {
-  createEmptyCounters,
   serializeGameSummary,
   deserializeGameSummary,
   type GameSummary,

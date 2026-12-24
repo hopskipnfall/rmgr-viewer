@@ -1,6 +1,13 @@
 /** Items and projectiles, one at a time or all at once. */
-import type { Frame, ItemUpdate, Replay } from "@hopskipnfall/rmgr";
-import { CharacterId, ItemLinkId, ITKind, WPKind } from "@hopskipnfall/rmgr";
+import {
+  type Frame,
+  type ItemUpdate,
+  type Replay,
+  CharacterId,
+  ItemLinkId,
+  ITKind,
+  WPKind,
+} from "@hopskipnfall/rmgr";
 import { ITEM_CATALOG, type ItemCatalogEntry } from "./itemCatalog.js";
 import {
   chip,
