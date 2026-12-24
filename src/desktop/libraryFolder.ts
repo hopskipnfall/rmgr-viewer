@@ -24,10 +24,6 @@ export type RootState =
   | { kind: "ok"; root: string }
   | { kind: "missing"; root: string };
 
-/**
- * The saved root if there is one (reported "missing" if it has vanished),
- * else recover the previous implicit folder only if it contains a project.
- */
 export async function resolveRoot(fs: FsAdapter): Promise<RootState> {
   const saved = await fs.getSavedRoot();
   if (saved) {
@@ -35,11 +31,7 @@ export async function resolveRoot(fs: FsAdapter): Promise<RootState> {
       ? { kind: "ok", root: saved }
       : { kind: "missing", root: saved };
   }
-  const root = await fs.join(await fs.documentDir(), "Replays");
-  if (!(await fs.exists(await fs.join(root, "rmgr-viewer-project.json"))))
-    return { kind: "unconfigured", root: "" };
-
-  return { kind: "ok", root };
+  return { kind: "unconfigured", root: "" };
 }
 
 /** Recursively lists `*.rmgr` under `root` as lazy sources; reads no file bytes. */

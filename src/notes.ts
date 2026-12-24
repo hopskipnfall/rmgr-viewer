@@ -5,7 +5,6 @@ import { libraryStorage } from "./data/libraryStorage";
  * localStorage per game id, folded into project export/import (see
  * src/data/projectFile.ts).
  */
-import { notifyUserDataChanged } from "./data/userDataChanged.js";
 
 export interface MatchNote {
   readonly id: string;
@@ -71,7 +70,6 @@ export function saveMatchNotes(
         JSON.stringify(notes),
       );
     }
-    notifyUserDataChanged();
   } catch {
     // Ignore localStorage write errors
   }

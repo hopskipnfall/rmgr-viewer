@@ -5,7 +5,6 @@ import { libraryStorage } from "./data/libraryStorage";
  * into project export/import (see src/data/projectFile.ts). Unlike src/notes.ts, a session has at
  * most one comment, so this stores a plain string rather than an array of records.
  */
-import { notifyUserDataChanged } from "./data/userDataChanged.js";
 
 const STORAGE_KEY_PREFIX = "rmgr_session_comment_";
 
@@ -30,7 +29,6 @@ export function saveSessionComment(sessionId: string, text: string): void {
     } else {
       libraryStorage().setItem(STORAGE_KEY_PREFIX + sessionId, trimmed);
     }
-    notifyUserDataChanged();
   } catch {
     // Ignore localStorage write errors
   }

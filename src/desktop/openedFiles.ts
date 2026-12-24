@@ -95,7 +95,7 @@ export interface OpenReplayFilesDeps {
   getLibrarySummaryById(id: string): GameSummary | undefined;
   /** Stores an outside-library summary for this session only (without polluting library stats). */
   registerStandaloneSummary(summary: GameSummary): void;
-  /** Re-applies hand-set perspectives from the library's project file. */
+  /** Re-applies hand-set perspectives from the library database. */
   applyPerspectives(): Promise<void>;
   /** Override for unit tests; defaults to `importReplayFiles`. */
   parseExternalFiles?: (sources: readonly ReplayFileSource[]) => Promise<{

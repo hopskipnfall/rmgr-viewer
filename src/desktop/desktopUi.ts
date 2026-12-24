@@ -1,5 +1,4 @@
 import { t } from "../i18n.js";
-import type { ProjectNotice } from "./projectSync.js";
 
 const HINT_KEY = "rmgr.desktopHintDismissed";
 
@@ -78,22 +77,6 @@ export function setFolderMissingBanner(visible: boolean): void {
   if (text) text.textContent = t().libraryFolderNotFound;
 }
 
-/** Banner for project-file problems (newer schema, restored from backup, unreadable). */
-export function setProjectNotice(notice: ProjectNotice | null): void {
-  const banner = el("projectNotice");
-  if (!banner) return;
-  banner.hidden = notice === null;
-  const text = el("projectNoticeText");
-  if (!text || !notice) return;
-  const tr = t();
-  text.textContent =
-    notice.kind === "newer"
-      ? tr.projectNewer
-      : notice.kind === "unreadable"
-        ? tr.projectUnreadable
-        : tr.projectRestored.replace("{n}", String(notice.backup));
-}
-
 /** Disables Rescan and Change… while a scan/import is running. */
 export function setScanning(scanning: boolean): void {
   for (const id of [
@@ -101,7 +84,6 @@ export function setScanning(scanning: boolean): void {
     "changeFolderBtn",
     "libFolderBannerBtn",
     "libStaleBannerBtn",
-    "upgradeLibrary",
     "clearLocalDataBtn",
   ]) {
     const btn = el<HTMLButtonElement>(id);

@@ -46,17 +46,9 @@ export function desktopRepository(library: string) {
 
   return {
     store,
-    create: () => call("create"),
-    publish: (
-      root: string,
-      games: number,
-      annotations: number,
-      recovery: string,
-    ) => call("publish", { root, games, annotations, recovery }),
     page,
     get: async (id: string) => (await call<StoredGame[]>("get", { id }))[0],
     byPath: (path: string) => call<StoredGame[]>("byPath", { path }),
-    recovery: () => call<string>("readRecovery"),
     readAnnotations: () => call<Annotation[]>("readAnnotations"),
     editAnnotations: (changes: readonly Change[]) =>
       call("editAnnotations", { changes }),
@@ -73,6 +65,7 @@ export function desktopRepository(library: string) {
 }
 
 export type Repository = ReturnType<typeof desktopRepository>;
-export function lookupLibrary(root: string) {
-  return invoke<string | null>("lookup_library", { root });
+export async function openDesktopRepository(root: string) {
+  const id = await invoke<string>("open_library", { root });
+  return desktopRepository(id);
 }

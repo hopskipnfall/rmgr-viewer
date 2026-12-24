@@ -1,17 +1,6 @@
-import { documentDir, join } from "@tauri-apps/api/path";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { join } from "@tauri-apps/api/path";
 import { open } from "@tauri-apps/plugin-dialog";
-import {
-  exists,
-  mkdir,
-  readDir,
-  readFile,
-  rename,
-  remove,
-  stat,
-  watch,
-  writeFile,
-} from "@tauri-apps/plugin-fs";
+import { exists, readDir, readFile, stat, watch } from "@tauri-apps/plugin-fs";
 import { Store } from "@tauri-apps/plugin-store";
 
 /** Thin wrapper over the Tauri plugins; the single seam unit tests mock. */
@@ -26,20 +15,12 @@ export type WatchEvent = {
 };
 
 export interface FsAdapter {
-  documentDir(): Promise<string>;
   join(...parts: string[]): Promise<string>;
   exists(path: string): Promise<boolean>;
-  mkdir(path: string): Promise<void>;
   readDir(path: string): Promise<DirEntryInfo[]>;
   /** `mtime` is milliseconds since the epoch. */
   stat(path: string): Promise<{ size: number; mtime: number }>;
   readFile(path: string): Promise<Uint8Array>;
-  /** Only ever used for the project file and its backups (see capabilities/default.json). */
-  writeFile(path: string, bytes: Uint8Array): Promise<void>;
-  rename(from: string, to: string): Promise<void>;
-  remove(path: string): Promise<void>;
-  /** Runs `cb` (awaited) when the window is asked to close. Returns an unsubscribe function. */
-  onCloseRequested(cb: () => Promise<void>): Promise<() => void>;
   watch(root: string, cb: (e: WatchEvent) => void): Promise<() => void>;
   pickDirectory(): Promise<string | null>;
   getSavedRoot(): Promise<string | null>;
@@ -59,10 +40,8 @@ function kindOf(type: unknown): WatchEvent["kind"] {
 }
 
 export const tauriFs: FsAdapter = {
-  documentDir,
   join: (...parts) => join(...parts),
   exists: (path) => exists(path),
-  mkdir: (path) => mkdir(path, { recursive: true }),
   async readDir(path) {
     const entries = await readDir(path);
     return entries.map((e) => ({ name: e.name, isDirectory: e.isDirectory }));
@@ -72,10 +51,6 @@ export const tauriFs: FsAdapter = {
     return { size: s.size, mtime: s.mtime?.getTime() ?? 0 };
   },
   readFile: (path) => readFile(path),
-  writeFile: (path, bytes) => writeFile(path, bytes),
-  rename: (from, to) => rename(from, to),
-  remove: (path) => remove(path),
-  onCloseRequested: (cb) => getCurrentWindow().onCloseRequested(() => cb()),
   watch: (root, cb) =>
     watch(
       root,

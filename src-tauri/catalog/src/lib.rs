@@ -13,12 +13,6 @@ const SCHEMA: &str = include_str!("schema.sql");
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
     Create,
-    Publish {
-        root: String,
-        games: usize,
-        annotations: usize,
-        recovery: String,
-    },
     Page {
         after: Option<String>,
     },
@@ -36,7 +30,6 @@ pub enum Request {
     },
     Clear,
     ReadAnnotations,
-    ReadRecovery,
     EditAnnotations {
         changes: Vec<Change>,
     },
@@ -81,20 +74,47 @@ fn message(err: impl std::fmt::Display) -> String {
     err.to_string()
 }
 
-/// An absent binding means the legacy writer is still authoritative.
-/// Never treat a registry error as an invitation to initialize another writer.
-pub fn lookup(parent: &Path, root: String) -> Result<Option<String>> {
-    let path = parent.join("registry.sqlite3");
-    if !path.try_exists().map_err(message)? {
-        return Ok(None);
+/// Serialize first opens so a folder always resolves to one database.
+/// Missing registered files are errors, never a reason to reset a library.
+pub fn open_library(parent: &Path, root: String) -> Result<Uuid> {
+    if root.is_empty() {
+        return Err("Choose a replay folder first".into());
     }
-    let db =
-        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(message)?;
-    db.query_row("SELECT library FROM roots WHERE root=?", [root], |row| {
-        row.get(0)
-    })
-    .optional()
-    .map_err(message)
+    std::fs::create_dir_all(parent).map_err(message)?;
+    let mut registry = Connection::open(parent.join("registry.sqlite3")).map_err(message)?;
+    let tx = registry
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(message)?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS roots (
+        root TEXT PRIMARY KEY, library TEXT UNIQUE NOT NULL
+    ) STRICT;",
+    )
+    .map_err(message)?;
+    let existing: Option<String> = tx
+        .query_row("SELECT library FROM roots WHERE root=?", [&root], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(message)?;
+    let id = if let Some(value) = existing {
+        let id = Uuid::parse_str(&value).map_err(message)?;
+        if !parent.join(format!("{id}.sqlite3")).is_file() {
+            return Err("The saved library database is missing.".into());
+        }
+        id
+    } else {
+        let id = Uuid::new_v4();
+        execute(parent, id, Request::Create)?;
+        tx.execute(
+            "INSERT INTO roots VALUES (?,?)",
+            params![root, id.to_string()],
+        )
+        .map_err(message)?;
+        id
+    };
+    tx.commit().map_err(message)?;
+    Ok(id)
 }
 
 pub fn execute(parent: &Path, library: Uuid, request: Request) -> Result<Value> {
@@ -120,7 +140,6 @@ pub fn execute(parent: &Path, library: Uuid, request: Request) -> Result<Value> 
         Request::Get { .. }
             | Request::Page { .. }
             | Request::ByPath { .. }
-            | Request::ReadRecovery
             | Request::ReadAnnotations
     );
     let tx = db
@@ -136,66 +155,6 @@ pub fn execute(parent: &Path, library: Uuid, request: Request) -> Result<Value> 
     if version != VERSION {
         return Err(format!("Unsupported library schema {version}"));
     }
-    if let Request::Publish {
-        root,
-        games,
-        annotations,
-        recovery,
-    } = request
-    {
-        if root.is_empty() {
-            return Err("Missing library folder".into());
-        }
-        let counts: (usize, usize) = tx
-            .query_row(
-                "SELECT (SELECT count(*) FROM catalog), (SELECT count(*) FROM annotations)",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .map_err(message)?;
-        if counts != (games, annotations) {
-            return Err("Migration count mismatch".into());
-        }
-        tx.execute_batch(
-            "CREATE TABLE recovery (snapshot TEXT NOT NULL CHECK(json_valid(snapshot))) STRICT;",
-        )
-        .map_err(message)?;
-        tx.execute("INSERT INTO recovery VALUES (?)", [recovery])
-            .map_err(message)?;
-        tx.commit().map_err(message)?;
-        db.close().map_err(|(_, err)| message(err))?;
-        let checked = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .map_err(message)?;
-        let status: String = checked
-            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
-            .map_err(message)?;
-        if status != "ok"
-            || checked
-                .prepare("PRAGMA foreign_key_check")
-                .map_err(message)?
-                .exists([])
-                .map_err(message)?
-        {
-            return Err("Library failed integrity check".into());
-        }
-        checked.close().map_err(|(_, err)| message(err))?;
-        // Publishing the pointer is the final operation. Duplicate roots cannot replace a library.
-        let registry = Connection::open(parent.join("registry.sqlite3")).map_err(message)?;
-        registry
-            .execute_batch(
-                "CREATE TABLE IF NOT EXISTS roots (
-            root TEXT PRIMARY KEY, library TEXT UNIQUE NOT NULL
-        ) STRICT;",
-            )
-            .map_err(message)?;
-        registry
-            .execute(
-                "INSERT INTO roots VALUES (?,?)",
-                params![root, library.to_string()],
-            )
-            .map_err(message)?;
-        return Ok(Value::Null);
-    }
     let result = run(&tx, request)?;
     tx.commit().map_err(message)?;
     Ok(result)
@@ -204,7 +163,7 @@ pub fn execute(parent: &Path, library: Uuid, request: Request) -> Result<Value> 
 fn run(db: &Connection, request: Request) -> Result<Value> {
     use Request::*;
     match request {
-        Create | Publish { .. } => unreachable!(),
+        Create => unreachable!(),
         Page { after } => {
             return rows(
                 db,
@@ -231,12 +190,6 @@ fn run(db: &Connection, request: Request) -> Result<Value> {
         }
         Clear => {
             db.execute("DELETE FROM recordings", []).map_err(message)?;
-        }
-        ReadRecovery => {
-            let snapshot: String = db
-                .query_row("SELECT snapshot FROM recovery", [], |r| r.get(0))
-                .map_err(message)?;
-            return Ok(Value::String(snapshot));
         }
         ReadAnnotations => {
             let mut stmt = db

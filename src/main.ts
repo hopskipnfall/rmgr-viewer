@@ -66,7 +66,6 @@ import {
   matchesAlias,
   resolvePerspectivePort,
   saveIdentity,
-  loadIdentity,
 } from "./data/identity.js";
 import { computeOverallBaseline, type DerivedRates } from "./data/aggregate.js";
 import { groupGamesIntoSessions, type SessionGroup } from "./data/session.js";
@@ -328,7 +327,7 @@ let staleMissingFromImport = false;
 
 /** Set on desktop once the library folder is initialised (see startDesktopLibrary). */
 let desktopLibrary: { rescan(): Promise<void> } | null = null;
-/** Desktop project-file sync (notes, comments, identity, perspectives). Null on web. */
+/** Desktop SQLite project (notes, comments, identity, perspectives). Null on web. */
 let desktopProject: {
   setPerspective(id: string, port: PortIndex | null): Promise<void>;
 } | null = null;
@@ -1072,27 +1071,16 @@ type DesktopStorage = Awaited<
 async function startDesktopLibrary(
   mounted: Exclude<DesktopStorage, "standalone">,
 ): Promise<void> {
-  const [folder, adapter, ui, projectSync, opened] = await Promise.all([
+  const [folder, adapter, ui, opened] = await Promise.all([
     import("./desktop/libraryFolder.js"),
     import("./desktop/fsAdapter.js"),
     import("./desktop/desktopUi.js"),
-    import("./desktop/projectSync.js"),
     import("./desktop/openedFiles.js"),
   ]);
   const fs = adapter.tauriFs;
-  const { showStorageSettings } = await import("./desktop/desktopStorage");
-  const legacy = mounted
-    ? null
-    : new projectSync.ProjectSync({
-        fs,
-        storage: localStorage,
-        store: libraryStore,
-        onNotice: (notice) => ui.setProjectNotice(notice),
-      });
-  const sync = mounted?.project ?? legacy!;
+  const sync = mounted?.project ?? null;
   desktopProject = sync;
-  // Flush any debounced edit before the window goes away.
-  if (mounted) {
+  if (sync) {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     await getCurrentWindow().onCloseRequested(async (event) => {
       try {
@@ -1104,10 +1092,11 @@ async function startDesktopLibrary(
         );
       }
     });
-  } else await fs.onCloseRequested(() => sync.flush());
+  }
 
   /** Re-applies the project's hand-set perspectives (keyed by content hash) to cached games. */
   const applyPerspectives = async (): Promise<void> => {
+    if (!sync) return;
     for (const { id, port } of await sync.applyPerspectives()) {
       const summary = libraryController.getSummaryById(id);
       if (summary) summary.manualPerspectivePort = port;
@@ -1123,30 +1112,16 @@ async function startDesktopLibrary(
     stopWatcher?.();
     stopWatcher = null;
     const state = await folder.resolveRoot(fs);
-    if (mounted && state.root !== mounted.root)
+    if (state.root !== (mounted?.root ?? ""))
       throw new Error("Library folder changed. Reopen the app.");
-    showStorageSettings(
-      state.kind === "ok" ? state.root : "",
-      mounted?.repo,
-      () => sync.flush(),
-    );
     ui.setLibraryFolderPath(state.root);
     document.getElementById("studyRoot")!.textContent = state.root;
     ui.setFolderMissingBanner(state.kind === "missing");
     if (state.kind !== "ok") {
       currentLibraryRoot = null;
-      await legacy?.detach();
       return state;
     }
     currentLibraryRoot = state.root;
-    if (await legacy?.attach(state.root)) {
-      // localStorage now holds this library's project data: re-read what was cached at startup.
-      libraryController.setIdentity(loadIdentity());
-      homeSidebarController.setData(
-        libraryController.getSummaries(),
-        libraryController.getIdentity(),
-      );
-    }
     return state;
   };
 
@@ -1311,7 +1286,7 @@ async function startDesktopLibrary(
     await activeScan;
     try {
       await fs.readDir(picked);
-      await sync.flush();
+      await sync?.flush();
       await fs.saveRoot(picked);
     } catch {
       review.imported(
@@ -1449,7 +1424,7 @@ async function init(): Promise<void> {
     : null;
   const standalone = storage === "standalone";
   const mounted = storage && storage !== "standalone" ? storage : null;
-  if (standalone) {
+  if (isTauri() && !mounted) {
     clearLocalDataBtn.closest("section")!.hidden = true;
     exportProjectBtn?.closest("section")?.setAttribute("hidden", "");
   }
@@ -1653,7 +1628,7 @@ async function init(): Promise<void> {
     void (async () => {
       if (!libraryStore) return;
       const rows = await libraryStore.getAll();
-      const legacyExport = () => {
+      const webExport = () => {
         const videoLinks: Record<string, VideoLinkData> = {};
         const notes: Record<string, MatchNote[]> = {};
         for (const row of rows) {
@@ -1682,7 +1657,7 @@ async function init(): Promise<void> {
         );
       };
       const blob = serializeProjectFile(
-        mounted ? mounted.project.exportProject(rows) : legacyExport(),
+        mounted ? mounted.project.exportProject(rows) : webExport(),
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1851,9 +1826,9 @@ async function init(): Promise<void> {
   }
 
   try {
-    libraryStore = standalone
-      ? null
-      : (mounted?.repo.store ?? (await openLibraryStore()));
+    libraryStore = isTauri()
+      ? (mounted?.repo.store ?? null)
+      : await openLibraryStore();
     const persisted = libraryStore
       ? await loadPersistedLibrary(libraryStore, mounted?.games)
       : { staleEntries: [], summaries: [] };
