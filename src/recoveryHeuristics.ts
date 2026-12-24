@@ -6041,6 +6041,9 @@ const DREAM_LAND_PKT1_PLATFORMS: readonly {
   { leftX: -570, rightX: 570, y: 1542 },
 ];
 
+/** Whether the stage of the current classify() call has those platforms. */
+let nessPkt1Platforms = true;
+
 /**
  * Exact discrete minimum chord-length lower bound `NESS_SCHUR_MIN_DIST_SQ[h]`
  * for `h <= 60` (`h * 6 deg <= 360 deg`) and exact global minimum vertical
@@ -6551,13 +6554,15 @@ function nessStepFrictionOnlyVx(vx: number): number {
  * bottom: -100, width: 100 }`, `239_NessMain.c:91`) collides with Dream Land's
  * main floor, pass-through platforms (descending), cliff walls (including the
  * `0 <= y < 100` diamond lip beside the cliff), or underside ceiling
- * (`wpNessPKThunderHeadProcMap` -> `wpMapTestAllCheckCollEnd`).
+ * (`wpNessPKThunderHeadProcMap` -> `wpMapTestAllCheckCollEnd`). Omega stages
+ * pass `platforms = false`.
  */
-function nessPkt1HitsDreamLand(
+export function nessPkt1HitsDreamLand(
   prevX: number,
   prevY: number,
   px: number,
   py: number,
+  platforms = true,
 ): boolean {
   // Descending across Dream Land's main floor (`bottom = -100` -> plane `y = 100`).
   if (prevY >= 100.0 && py < 100.0) {
@@ -6566,7 +6571,7 @@ function nessPkt1HitsDreamLand(
     if (Math.abs(crossX) <= LEDGE_R_X) return true;
   }
   // Descending across Dream Land's three pass-through platforms (`bottom = -100`).
-  if (py < prevY) {
+  if (platforms && py < prevY) {
     for (let i = 0; i < DREAM_LAND_PKT1_PLATFORMS.length; i++) {
       const plat = DREAM_LAND_PKT1_PLATFORMS[i]!;
       const planeY = plat.y + 100.0;
@@ -7209,7 +7214,7 @@ function nessSimulatePkt1Constructive(
     if (isDone()) return;
     let px = spawnX;
     let py = spawnY;
-    if (nessPkt1HitsDreamLand(px, py, px, py)) {
+    if (nessPkt1HitsDreamLand(px, py, px, py, nessPkt1Platforms)) {
       if (!sawMissedPkt1) {
         sawMissedPkt1 = true;
         nessSimulateMissedPkt1(
@@ -7259,7 +7264,7 @@ function nessSimulatePkt1Constructive(
       px += Math.cos(phi) * NESS.PKT1_VEL;
       py += Math.sin(phi) * NESS.PKT1_VEL;
 
-      if (nessPkt1HitsDreamLand(prevPx, prevPy, px, py)) {
+      if (nessPkt1HitsDreamLand(prevPx, prevPy, px, py, nessPkt1Platforms)) {
         if (!sawMissedPkt1) {
           sawMissedPkt1 = true;
           nessSimulateMissedPkt1(
@@ -9105,6 +9110,7 @@ function classifyImpl(
   jumpsRemaining: number,
   actionStateId: number,
   facingDirection: 1 | -1,
+  platforms: boolean,
 ): RecoveryVerdict | null {
   if (
     isCommittedSpecialAirHiState(characterId, actionStateId) ||
@@ -9319,6 +9325,7 @@ function classifyImpl(
         return null;
       }
       if (jumpsRemaining > 1) return null;
+      nessPkt1Platforms = platforms;
       return nessRecoveryVerdict(
         x,
         y,
@@ -9381,6 +9388,8 @@ export function classify(
   jumpsRemaining: number,
   actionStateId: number,
   facingDirection: 1 | -1,
+  /** False on stages without Dream Land's platforms (omega stages). */
+  platforms = true,
 ): RecoveryVerdict | null {
   if (classifyProfilingLog === null) {
     return classifyImpl(
@@ -9392,6 +9401,7 @@ export function classify(
       jumpsRemaining,
       actionStateId,
       facingDirection,
+      platforms,
     );
   }
   const start = performance.now();
@@ -9404,6 +9414,7 @@ export function classify(
     jumpsRemaining,
     actionStateId,
     facingDirection,
+    platforms,
   );
   const durationMs = performance.now() - start;
   classifyProfilingLog.push({

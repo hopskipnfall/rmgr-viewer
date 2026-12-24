@@ -59,7 +59,7 @@ import { MatchViewController } from "./match/matchView.js";
 import { LibraryViewController } from "./library/libraryView.js";
 import { HomeSidebarController } from "./library/homeSidebar.js";
 import { MatchupViewController } from "./matchup/matchupView.js";
-import { CharacterPreviewController } from "./preview/characterPreview.js";
+import { PreviewController } from "./preview/previewPage.js";
 import { EdgeGuardWorkshopViewController } from "./workshop/edgeGuardWorkshopView.js";
 import {
   createDefaultIdentity,
@@ -237,7 +237,7 @@ const shortcutsClose = document.getElementById(
 let matchController: MatchViewController;
 let libraryController: LibraryViewController;
 let homeSidebarController: HomeSidebarController;
-let previewController: CharacterPreviewController;
+let previewController: PreviewController;
 let searchController: SearchViewController;
 let matchupController: MatchupViewController;
 let edgeGuardWorkshopController: EdgeGuardWorkshopViewController;
@@ -848,7 +848,7 @@ async function handleRouteChange(route: Route): Promise<void> {
   } else if (route.view === "preview") {
     currentMatchSummary = null;
     currentMatchupRoute = null;
-    // Show Character Preview View
+    // Show Preview View
     matchController.deactivate();
     matchViewEl.hidden = true;
     matchFooterEl.hidden = true;
@@ -861,7 +861,10 @@ async function handleRouteChange(route: Route): Promise<void> {
     backToLibraryBtn.hidden = true;
     homeShellEl.hidden = true;
 
-    previewController.activate();
+    previewController.activate(route.section, {
+      id: route.id,
+      sub: route.sub,
+    });
   } else if (route.view === "search") {
     currentMatchSummary = null;
     currentMatchupRoute = null;
@@ -1541,7 +1544,7 @@ async function init(): Promise<void> {
     },
   );
 
-  previewController = new CharacterPreviewController(previewViewEl);
+  previewController = new PreviewController(previewViewEl);
   searchController = new SearchViewController(
     searchViewEl,
     modalContainerEl,

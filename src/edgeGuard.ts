@@ -8,6 +8,7 @@ import {
 import {
   DREAM_LAND_RIGHT_SLOPE,
   DREAM_LAND_STAGE_ID,
+  supportsNeutralAnalysis,
 } from "./stageGeometry.js";
 
 // ---------------------------------------------------------------------------
@@ -60,8 +61,8 @@ export function isOutsideZone(x: number, y: number): boolean {
 
 /**
  * The zone boundary's right-hand side in world units (mirror x for the left),
- * for drawing it - the same numbers isOutsideZone uses. null off Dream Land,
- * where no edge-guard situations are computed.
+ * for drawing it - the same numbers isOutsideZone uses. null on stages
+ * without Dream Land's ground, where no edge-guard situations are computed.
  */
 export function recoveryZoneBoundary(stageId: number | undefined): {
   xAtLow: number;
@@ -72,7 +73,7 @@ export function recoveryZoneBoundary(stageId: number | undefined): {
   yBottom: number;
   yCliffBottom: number;
 } | null {
-  if (stageId !== DREAM_LAND_STAGE_ID) return null;
+  if (!supportsNeutralAnalysis(stageId)) return null;
   return {
     xAtLow: ZONE_X_AT_Y_LO,
     yLow: ZONE_Y_LO,
@@ -177,7 +178,7 @@ interface SituationState {
 /**
  * Precomputes all edge-guard / recovery events for a replay.
  *
- * Scoped to Dream Land 2-player matches only — returns `[]` for anything else.
+ * Scoped to 2-player matches on supportsNeutralAnalysis() stages — returns `[]` for anything else.
  *
  * Follows the same precompute-everything-up-front pattern as
  * `computeNeutralHitsPerStock`: the viewer allows arbitrary seek order, so
@@ -187,8 +188,8 @@ interface SituationState {
 export function computeEdgeGuardEvents(replay: Replay): EdgeGuardEvent[] {
   const events: EdgeGuardEvent[] = [];
 
-  // Only meaningful on Dream Land, 2-player matches.
-  if (replay.matchSettings?.stageId !== DREAM_LAND_STAGE_ID) return events;
+  // Only meaningful on Dream Land's ground, 2-player matches.
+  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) return events;
   const seated = getSeatedPorts(replay);
   if (seated.length !== 2) return events;
 

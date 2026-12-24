@@ -13,7 +13,7 @@ import {
   computeClassifiedSituations,
   type ClassifiedSituation,
 } from "../src/classifiedSituations.js";
-import { DREAM_LAND_STAGE_ID } from "../src/stageGeometry.js";
+import { supportsNeutralAnalysis } from "../src/stageGeometry.js";
 
 function listRmgrFiles(dir: string): string[] {
   try {
@@ -54,7 +54,7 @@ async function main() {
     }
     if (replay.header.gameFamily !== "smash64" || !replay.matchSettings)
       continue;
-    if (replay.matchSettings.stageId !== DREAM_LAND_STAGE_ID) continue;
+    if (!supportsNeutralAnalysis(replay.matchSettings.stageId)) continue;
 
     const fileLabel = path.split("/").pop()!;
     const situations = computeClassifiedSituations(replay);

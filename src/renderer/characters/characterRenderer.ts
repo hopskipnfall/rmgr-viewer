@@ -15,7 +15,6 @@ import {
   isTurnState,
   isShieldState,
   isShieldStunState,
-  isGrabbedState,
   isEggEncasedState,
   getAttackInfo,
   canAngleAttack,
@@ -91,7 +90,6 @@ import {
 import { characterSize } from "../../characterSizes.js";
 import { actionStateName } from "../../lookups.js";
 import type { RecoveryVerdictFrame } from "../../recoveryVerdicts.js";
-import { drawGrabbedBrackets } from "./capsuleRenderer.js";
 import {
   drawShieldBubble,
   drawShieldBreakPop,
@@ -111,7 +109,7 @@ import {
   drawRecoveryJumpCount,
   drawChargeMeter,
 } from "./hudRenderer.js";
-import { drawAttackArc } from "./attackArc.js";
+import { drawAttackArc, type AttackPoseBounds } from "./attackArc.js";
 import { drawYoshiEggShell } from "./yoshiEgg.js";
 import {
   drawCharacterSkeleton,
@@ -120,7 +118,9 @@ import {
 } from "./skeleton.js";
 import {
   getCharacterSkeleton,
-  getSkeletonPose,
+  getArtPose,
+  getSkeletonModePose,
+  hasArtPoseForState,
   type CharacterSkeleton,
 } from "./skeletonPose.js";
 import { getAttackAnimationAngle } from "./attackAnimation.js";
@@ -254,6 +254,124 @@ export function isInvincibleOrInvulnerable(
   return false;
 }
 
+function supportsArtAttackPose(characterId: number): boolean {
+  return (
+    isMarioCharacter(characterId) ||
+    isFoxCharacter(characterId) ||
+    isDonkeyKongCharacter(characterId) ||
+    isSamusCharacter(characterId) ||
+    isLuigiCharacter(characterId) ||
+    isLinkCharacter(characterId) ||
+    isYoshiCharacter(characterId) ||
+    isFalconCharacter(characterId) ||
+    isKirbyCharacter(characterId) ||
+    isPikachuCharacter(characterId) ||
+    isJigglypuffCharacter(characterId) ||
+    isNessCharacter(characterId)
+  );
+}
+
+function computeAttackPoseBounds(
+  joints: CharacterSkeleton,
+  x: number,
+  y: number,
+  centerY: number,
+  worldUnit: number,
+  effectiveDir: number,
+): AttackPoseBounds | null {
+  if (joints.length === 0) return null;
+  const standingCenterWorldY = worldUnit > 0 ? (y - centerY) / worldUnit : 0;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let sumX = 0;
+  let sumY = 0;
+  let frontTip = joints[0]!;
+  let reachForward = 0;
+  let reachBack = 0;
+  let reachUp = 0;
+  let reachDown = 0;
+  let maxFrontX = 0;
+  let maxBackX = 0;
+
+  for (const joint of joints) {
+    if (joint.x < minX) minX = joint.x;
+    if (joint.x > maxX) {
+      maxX = joint.x;
+      frontTip = joint;
+    }
+    if (joint.y < minY) minY = joint.y;
+    if (joint.y > maxY) maxY = joint.y;
+    sumX += joint.x;
+    sumY += joint.y;
+
+    const dy = joint.y - standingCenterWorldY;
+    const dist = Math.hypot(joint.x, dy);
+    if (joint.x > 0) {
+      if (dist > reachForward) reachForward = dist;
+      if (joint.x > maxFrontX) maxFrontX = joint.x;
+    } else if (joint.x < 0) {
+      if (dist > reachBack) reachBack = dist;
+      if (-joint.x > maxBackX) maxBackX = -joint.x;
+    }
+    if (dy > 0 && dist > reachUp) reachUp = dist;
+    if (dy < 0 && dist > reachDown) reachDown = dist;
+  }
+
+  // Blend bounding-box midpoint with joint centroid so the circle stays centered on the
+  // fighter's body without being pulled off-center by a single long tail/ear joint or dense limbs.
+  const bboxCx = (minX + maxX) / 2;
+  const bboxCy = (minY + maxY) / 2;
+  const avgX = sumX / joints.length;
+  const avgY = sumY / joints.length;
+  const cx = 0.5 * bboxCx + 0.5 * avgX;
+  const cy = 0.5 * bboxCy + 0.5 * avgY;
+
+  const dists = joints
+    .map((joint) => Math.hypot(joint.x - cx, joint.y - cy))
+    .sort((a, b) => a - b);
+  const p85 = dists[Math.floor((dists.length - 1) * 0.85)]!;
+
+  const frontParent =
+    frontTip.parent >= 0 ? joints[frontTip.parent]! : frontTip;
+  // Many fighters' *_hand_tip joints droop vertically below the wrist/fist joint
+  // (e.g. DK jab1 l_hand_tip drops 142u below l_hand). Taking the higher of tip
+  // and parent keeps the jab glove aligned with the outstretched punching arm.
+  const frontTipWorldY = Math.max(frontTip.y, frontParent.y);
+
+  // For grab gloves, ignore low foot/toe joints that stick out ahead of tucked
+  // holding hands (e.g. Fox/DK/Falcon GrabPull/GrabWait) by filtering to the
+  // upper body (y >= 28% of pose top).
+  const grabMinY = maxY * 0.28;
+  let grabTip = frontTip;
+  let hasGrabTip = false;
+  for (const joint of joints) {
+    if (joint.y >= grabMinY && (!hasGrabTip || joint.x > grabTip.x)) {
+      grabTip = joint;
+      hasGrabTip = true;
+    }
+  }
+  const grabParent = grabTip.parent >= 0 ? joints[grabTip.parent]! : grabTip;
+  const grabTipWorldY = Math.max(grabTip.y, grabParent.y);
+
+  return {
+    centerX: x + effectiveDir * cx * worldUnit,
+    centerY: y - cy * worldUnit,
+    bodyRadius: p85 * 0.85 * worldUnit,
+    frontTipX: x + effectiveDir * frontTip.x * worldUnit,
+    frontTipY: y - frontTipWorldY * worldUnit,
+    grabTipX: x + effectiveDir * grabTip.x * worldUnit,
+    grabTipY: y - grabTipWorldY * worldUnit,
+    reachForward: reachForward * worldUnit,
+    reachBack: reachBack * worldUnit,
+    reachUp: reachUp * worldUnit,
+    reachDown: reachDown * worldUnit,
+    maxFrontX: maxFrontX * worldUnit,
+    maxBackX: maxBackX * worldUnit,
+  };
+}
+
 function resolveArtIdleSkeleton(
   characterId: number,
   goodName?: string,
@@ -324,6 +442,7 @@ export function drawPlayer(
   animationModeEnabled?: boolean,
   /** Leave out text and HUD, as inside the off-screen magnifying glass. */
   worldOnly?: boolean,
+  holdAttackPoseUntilEnd?: boolean,
 ): void {
   // In daylight mode on mountain (cherry tree) theme, fighters are illuminated with
   // standard daylight colors rather than nocturnal moonlit skins.
@@ -369,9 +488,10 @@ export function drawPlayer(
   const topY = y - heightPx;
   const noseY = centerY;
 
+  const standingSkeleton = getCharacterSkeleton(post.characterId, goodName);
   const skeletonPose =
     skeletonModeEnabled && !isEggEncasedState(post.actionStateId)
-      ? getSkeletonPose(post, replay?.header?.goodName)
+      ? getSkeletonModePose(post, replay?.header?.goodName)
       : null;
   const skeleton = skeletonPose?.joints ?? null;
   const heldGun = skeletonPose?.heldGun;
@@ -379,10 +499,31 @@ export function drawPlayer(
     ? camera.worldLengthToScreen(skeletonHeight(skeleton))
     : 0;
 
+  // Normal-art poses (all 12 original fighters: attacks, Fox blaster, ledge hangs,
+  // grabs, holding, being held, throws, and specials). Whole-action poses have
+  // activeFrames === null, so compare joints against the standing skeleton instead.
+  const artPose =
+    !skeletonModeEnabled &&
+    !isEggEncasedState(post.actionStateId) &&
+    supportsArtAttackPose(post.characterId)
+      ? getArtPose(post, goodName, holdAttackPoseUntilEnd)
+      : null;
+  const isArtPose = Boolean(artPose && artPose.joints !== standingSkeleton);
+  const artPoseJoints = isArtPose ? artPose!.joints : idleSkeleton;
+  const artPoseStateId = isArtPose ? post.actionStateId : undefined;
+  const hasPosedBlasterGun = Boolean(
+    isArtPose && artPose?.heldGun !== undefined,
+  );
+  const artPosePx =
+    isArtPose && artPose
+      ? camera.worldLengthToScreen(skeletonHeight(artPose.joints))
+      : 0;
+
   // Default label vertical position is generously above the character model
   let labelY = topY - 18;
-  // A skeleton is drawn at true size, which can be taller than the art's box.
+  // A skeleton or posed drawing is drawn at true size, which can be taller than the art's box.
   if (skeleton) labelY = Math.min(labelY, y - skeletonPx - 18);
+  else if (isArtPose) labelY = Math.min(labelY, y - artPosePx - 18);
 
   // Check shield state for label vertical offset
   const shielding = isShieldState(post.actionStateId);
@@ -394,12 +535,6 @@ export function drawPlayer(
     const shieldRadius =
       (Math.max(halfWidth * 1.35, heightPx * 0.58) + 3) * radiusScale;
     labelY = Math.min(labelY, centerY - shieldRadius - (isPaused ? 30 : 16));
-  }
-
-  // Draw capture lock brackets if character is trapped in a grab
-  const grabbed = isGrabbedState(post.actionStateId);
-  if (grabbed) {
-    drawGrabbedBrackets(ctx, x, topY, y, halfWidth);
   }
 
   // Check attacks and specials for label offsets and rendering
@@ -535,8 +670,8 @@ export function drawPlayer(
     perspectivePort !== undefined &&
     port !== perspectivePort;
 
-  // A get-up attack's skeleton stands at true height, so its label stays above it.
-  if (isProne || (isGetUpAttack && !skeleton)) {
+  // A get-up attack's skeleton or posed drawing stands at true height, so its label stays above it.
+  if (isProne || (isGetUpAttack && !skeleton && !isArtPose)) {
     labelY = y - 28;
   } else if (
     isGroundTechInPlaceState(post.actionStateId) &&
@@ -615,11 +750,11 @@ export function drawPlayer(
   }
 
   ctx.save();
-  if (skeleton) {
-    // A skeleton shows true proportions at the tracked position, so it takes none of the
-    // squashes, bobs and leans that act out a state on the drawn art: only the tumble spin here,
-    // and lying flat when prone (in drawCharacterSkeleton).
-    if (isTumble) {
+  if (skeleton || isArtPose) {
+    // A skeleton or posed drawing shows true proportions at the tracked position, so it takes
+    // none of the squashes, bobs and leans that act out a state on standing art: only the tumble
+    // spin for skeletons (and lying flat when prone, in drawCharacterSkeleton).
+    if (skeleton && isTumble) {
       const pivotY = y - skeletonPx / 2;
       ctx.translate(x, pivotY);
       ctx.rotate(post.actionFrameCounter * 0.22 * (facingRight ? 1 : -1));
@@ -760,8 +895,15 @@ export function drawPlayer(
     ctx.translate(x, y);
     ctx.rotate(runLean);
     ctx.translate(-x, -y + runBounce);
-  } else if (isDashAttackState(post.actionStateId)) {
+  } else if (
+    isDashAttackState(post.actionStateId) &&
+    !(
+      supportsArtAttackPose(post.characterId) &&
+      hasArtPoseForState(post.characterId, post.actionStateId)
+    )
+  ) {
     // Dash attack: aggressive low sliding lunge / tackle along the ground
+    // (only for fighters without custom dash-attack pose drawings).
     const dir = facingRight ? 1 : -1;
     const f = post.actionFrameCounter;
     // Strong forward lean during initial slide (frames 0..15), easing as friction slows the fighter (frames 16..30)
@@ -865,9 +1007,9 @@ export function drawPlayer(
   // around the character's own center over the move's real duration, instead of drawing a still
   // pose - see attackAnimation.ts. Falls back to the normal still art when off or undefined for
   // this character/move.
-  // (A skeleton keeps to its real poses.)
+  // (A skeleton or posed attack drawing keeps to its real poses.)
   const attackAnimationAngle =
-    animationModeEnabled && !skeleton
+    animationModeEnabled && !skeleton && !isArtPose
       ? getAttackAnimationAngle(
           post.characterId,
           post.actionStateId,
@@ -1392,6 +1534,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
+        isArtPose ? artPose!.joints : null,
+        worldUnit,
+        artPoseStateId,
       );
     } else if (isFalconCharacter(post.characterId)) {
       drawFalconPolygons(
@@ -1406,8 +1551,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isMarioCharacter(post.characterId)) {
       drawMarioPolygons(
@@ -1422,8 +1568,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isLuigiCharacter(post.characterId)) {
       drawLuigiPolygons(
@@ -1438,8 +1585,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isKirbyCharacter(post.characterId)) {
       drawKirbyPolygons(
@@ -1454,8 +1602,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isJigglypuffCharacter(post.characterId)) {
       drawJigglypuffPolygons(
@@ -1470,8 +1619,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isFoxCharacter(post.characterId)) {
       drawFoxPolygons(
@@ -1486,8 +1636,10 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
+        isArtPose ? artPose!.heldGun : undefined,
       );
     } else if (isYoshiCharacter(post.characterId)) {
       drawYoshiPolygons(
@@ -1502,8 +1654,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isDonkeyKongCharacter(post.characterId)) {
       drawDonkeyKongPolygons(
@@ -1518,8 +1671,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isLinkCharacter(post.characterId)) {
       drawLinkPolygons(
@@ -1534,8 +1688,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isNessCharacter(post.characterId)) {
       drawNessPolygons(
@@ -1550,8 +1705,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isSamusCharacter(post.characterId)) {
       drawSamusPolygons(
@@ -1566,8 +1722,9 @@ export function drawPlayer(
         effectiveDir,
         color,
         animState,
-        idleSkeleton,
+        artPoseJoints,
         worldUnit,
+        artPoseStateId,
       );
     } else if (isBowserCharacter(post.characterId)) {
       drawBowserPolygons(
@@ -1689,6 +1846,18 @@ export function drawPlayer(
         : null;
     const angleable = canAngleAttack(post.characterId, attack);
 
+    const activeAttackJoints = skeleton ?? (isArtPose ? artPose!.joints : null);
+    const attackPoseBounds = activeAttackJoints
+      ? computeAttackPoseBounds(
+          activeAttackJoints,
+          x,
+          y,
+          centerY,
+          worldUnit,
+          effectiveDir,
+        )
+      : null;
+
     drawAttackArc(
       ctx,
       x,
@@ -1702,6 +1871,7 @@ export function drawPlayer(
       angleable,
       post.actionFrameCounter,
       post.characterId,
+      attackPoseBounds,
     );
   }
 
@@ -1731,8 +1901,11 @@ export function drawPlayer(
       pikaSpecial,
     );
   }
-  // A skeleton holds the game's own gun, drawn with it above.
-  if (foxSpecial && !(foxSpecial === "blaster_gun" && heldGun)) {
+  // A skeleton or posed Fox blaster holds the game's own gun, drawn with it above.
+  if (
+    foxSpecial &&
+    !(foxSpecial === "blaster_gun" && (heldGun || hasPosedBlasterGun))
+  ) {
     drawFoxSpecial(
       ctx,
       x,

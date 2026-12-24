@@ -30,7 +30,7 @@ import {
   missedZCancelAerialMove,
   type NeutralMoveId,
 } from "./neutralMoves.js";
-import { stageGeometry } from "./stageGeometry.js";
+import { stageGeometry, supportsNeutralAnalysis } from "./stageGeometry.js";
 
 const PORTS: readonly PortIndex[] = [0, 1, 2, 3];
 
@@ -1812,6 +1812,7 @@ export function computeNeutralHitEvents(replay: Replay): NeutralHitEvent[] {
   const events: NeutralHitEvent[] = [];
   const seated = getSeatedPorts(replay);
   if (seated.length !== 2) return events;
+  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) return events;
 
   const [portA, portB] = seated as [PortIndex, PortIndex];
   const recoveryMap = buildRecoveryMap(replay);
@@ -2515,7 +2516,10 @@ export function computeNeutralHitsStats(
   const opponents: PortIndex[] = (seated as PortIndex[]).filter(
     (p: PortIndex) => p !== attackerPort,
   );
-  if (opponents.length === 0) {
+  if (
+    opponents.length === 0 ||
+    !supportsNeutralAnalysis(replay.matchSettings?.stageId)
+  ) {
     return { stocksTaken: 0, totalHitsLanded: 0, averageHitsPerStock: null };
   }
 

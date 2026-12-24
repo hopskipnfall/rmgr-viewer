@@ -9,6 +9,7 @@ import {
   resolveOpponentPort,
 } from "../data/identity.js";
 import { hasVideoLink } from "../video/youtubeSync.js";
+import { supportsNeutralAnalysis } from "../stageGeometry.js";
 import { groupGamesIntoSessions, type SessionGroup } from "../data/session.js";
 import { edgeGuardEffectivenessGrade } from "../classifiedSituations.js";
 
@@ -685,7 +686,7 @@ export class GameList {
           `<span class="game-stat-chip"><span class="chip-label">Getup</span> ${pct}% (${stats.ledgeGetupSuccesses}/${stats.ledgeGetupSituations})</span>`,
         );
       }
-      if (stats.stocksTaken > 0) {
+      if (stats.stocksTaken > 0 && supportsNeutralAnalysis(summary.stageId)) {
         const hitsPerStock = (
           stats.neutralHitsLanded / stats.stocksTaken
         ).toFixed(1);

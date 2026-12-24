@@ -6,6 +6,28 @@ import {
   isYoshiCharacter,
 } from "../common/index.js";
 
+export interface AttackPoseBounds {
+  /** Center of the fighter's active pose in screen coordinates. */
+  readonly centerX: number;
+  readonly centerY: number;
+  /** Half-extent covering the fighter's active pose body in screen pixels. */
+  readonly bodyRadius: number;
+  /** Screen position of the forward-most limb tip of the active pose. */
+  readonly frontTipX: number;
+  readonly frontTipY: number;
+  /** Screen position of the forward-most upper-body joint (for grab hands). */
+  readonly grabTipX: number;
+  readonly grabTipY: number;
+  /** Max radial reach (in screen px) from standing (x, centerY) in each direction. */
+  readonly reachForward: number;
+  readonly reachBack: number;
+  readonly reachUp: number;
+  readonly reachDown: number;
+  /** Max horizontal extent (in screen px) forward and backward from x. */
+  readonly maxFrontX: number;
+  readonly maxBackX: number;
+}
+
 export function drawAttackArc(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -19,6 +41,7 @@ export function drawAttackArc(
   canAngle?: boolean,
   actionFrameCounter?: number,
   characterId?: number,
+  poseBounds?: AttackPoseBounds | null,
 ): void {
   const frame = actionFrameCounter !== undefined ? actionFrameCounter : 7;
   const baseRadius = Math.max(halfWidth, heightPx * 0.5);
@@ -27,11 +50,16 @@ export function drawAttackArc(
     // Nair: 360-degree rotating 4-vane aerodynamic cyclone / turbine vortex with concentric trailing echo ripple
     // Outward expansion in frames 0-6 (7 frames of travel), then sustained at peak reach with energized shimmer
     //
-    // Sized off halfWidth rather than baseRadius (which is dominated by heightPx * 0.5 for most
-    // characters): a ring scaled to half the character's full height reads as detached from the
-    // body, and the effect is worst on the tallest models (e.g. Captain Falcon, Samus) since a
-    // taller heightPx pushes baseRadius - and the ring - proportionally larger.
-    const nairBaseRadius = halfWidth;
+    // When an active skeleton/art pose is present, center on the pose body and size to wrap it
+    // cleanly (handling fighters whose nair pose rises above standing centerY like Pikachu, or
+    // whose standing width is narrow relative to height like Ness).
+    const nairX = poseBounds ? poseBounds.centerX : x;
+    const nairY = poseBounds ? poseBounds.centerY : centerY;
+    const nairBaseRadius = Math.max(
+      poseBounds ? poseBounds.bodyRadius : 0,
+      halfWidth,
+      heightPx * 0.42,
+    );
     const isEndlag = frame >= 9;
     const activeAlpha = isEndlag
       ? Math.max(0.4, 1.0 - (frame - 8) * 0.045)
@@ -48,7 +76,7 @@ export function drawAttackArc(
     // Concentric trailing ripple ring (expanding behind the main wave)
     const echoRadius = Math.max(nairBaseRadius * 0.7, radius * 0.82);
     ctx.beginPath();
-    ctx.arc(x, centerY, echoRadius, 0, Math.PI * 2);
+    ctx.arc(nairX, nairY, echoRadius, 0, Math.PI * 2);
     ctx.strokeStyle = hexToRgba(color, 0.45 * activeAlpha);
     ctx.lineWidth = 2.4;
     ctx.stroke();
@@ -56,7 +84,7 @@ export function drawAttackArc(
     // Primary aerodynamic ring in port color with energetic glow
     ctx.save();
     ctx.beginPath();
-    ctx.arc(x, centerY, radius, 0, Math.PI * 2);
+    ctx.arc(nairX, nairY, radius, 0, Math.PI * 2);
     ctx.strokeStyle = hexToRgba(color, 0.95 * activeAlpha);
     ctx.lineWidth = 4.2;
     ctx.shadowColor = color;
@@ -68,15 +96,16 @@ export function drawAttackArc(
     const spinAngle = frame * 0.22;
     for (let i = 0; i < 4; i++) {
       const vaneAngle = spinAngle + (i * Math.PI) / 2;
-      const innerX = x + Math.cos(vaneAngle - 0.32) * echoRadius;
-      const innerY = centerY + Math.sin(vaneAngle - 0.32) * echoRadius;
-      const outerX = x + Math.cos(vaneAngle) * (radius + (isEndlag ? 0 : 2));
+      const innerX = nairX + Math.cos(vaneAngle - 0.32) * echoRadius;
+      const innerY = nairY + Math.sin(vaneAngle - 0.32) * echoRadius;
+      const outerX =
+        nairX + Math.cos(vaneAngle) * (radius + (isEndlag ? 0 : 2));
       const outerY =
-        centerY + Math.sin(vaneAngle) * (radius + (isEndlag ? 0 : 2));
+        nairY + Math.sin(vaneAngle) * (radius + (isEndlag ? 0 : 2));
       const ctrlX =
-        x + Math.cos(vaneAngle - 0.12) * ((echoRadius + radius) / 2);
+        nairX + Math.cos(vaneAngle - 0.12) * ((echoRadius + radius) / 2);
       const ctrlY =
-        centerY + Math.sin(vaneAngle - 0.12) * ((echoRadius + radius) / 2);
+        nairY + Math.sin(vaneAngle - 0.12) * ((echoRadius + radius) / 2);
 
       ctx.beginPath();
       ctx.moveTo(innerX, innerY);
@@ -97,10 +126,10 @@ export function drawAttackArc(
 
         // Tangential kinetic spark streak at perimeter tip
         const sparkAngle = vaneAngle + 0.08;
-        const sx = x + Math.cos(sparkAngle) * (radius + 1.5);
-        const sy = centerY + Math.sin(sparkAngle) * (radius + 1.5);
-        const ex = x + Math.cos(sparkAngle + 0.05) * (radius + 2.5);
-        const ey = centerY + Math.sin(sparkAngle + 0.05) * (radius + 2.5);
+        const sx = nairX + Math.cos(sparkAngle) * (radius + 1.5);
+        const sy = nairY + Math.sin(sparkAngle) * (radius + 1.5);
+        const ex = nairX + Math.cos(sparkAngle + 0.05) * (radius + 2.5);
+        const ey = nairY + Math.sin(sparkAngle + 0.05) * (radius + 2.5);
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(ex, ey);
@@ -113,7 +142,7 @@ export function drawAttackArc(
     // 4. White-hot outer rim core (dissolves during endlag)
     if (!isEndlag) {
       ctx.beginPath();
-      ctx.arc(x, centerY, radius, 0, Math.PI * 2);
+      ctx.arc(nairX, nairY, radius, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
       ctx.lineWidth = 2.0;
       ctx.stroke();
@@ -129,6 +158,15 @@ export function drawAttackArc(
     const dir = facingRight ? 1 : -1;
     const floorY = centerY + heightPx * 0.48; // Stage floor contact
     const sweepRadius = Math.max(halfWidth * 1.5, heightPx * 0.7);
+    const frontSweepRadius = Math.max(
+      sweepRadius,
+      poseBounds ? (poseBounds.reachForward * 1.06) / 1.2 : 0,
+    );
+    const backSweepRadius = Math.max(
+      sweepRadius,
+      poseBounds ? (poseBounds.reachBack * 1.06) / 1.1 : 0,
+    );
+    const maxSweepRadius = Math.max(frontSweepRadius, backSweepRadius);
 
     // Front sweep: active on early frames (frames 0..15)
     // Back sweep: active on middle frames (frames 4..19)
@@ -143,7 +181,7 @@ export function drawAttackArc(
       ctx.ellipse(
         x,
         floorY,
-        sweepRadius * (0.6 + 0.8 * ringProgress),
+        maxSweepRadius * (0.6 + 0.8 * ringProgress),
         Math.max(3, heightPx * 0.12 * (0.6 + 0.8 * ringProgress)),
         0,
         0,
@@ -158,17 +196,21 @@ export function drawAttackArc(
     if (frontActive) {
       const frontProgress = Math.min(1.0, (frame + 1) / 7);
       const frontEase = 1 - Math.pow(1 - frontProgress, 3);
-      const rFront = sweepRadius * (0.7 + 0.5 * frontEase);
+      const rFront = frontSweepRadius * (0.7 + 0.5 * frontEase);
       const frontSpan = (70 * Math.PI) / 180;
       const fCenter = facingRight
         ? (30 * Math.PI) / 180
         : (150 * Math.PI) / 180;
       const fStart = fCenter - frontSpan / 2;
       const fEnd = fCenter + frontSpan / 2;
+      const rFrontEcho = Math.max(
+        frontSweepRadius * 0.65,
+        rFront - Math.min(rFront * 0.18, sweepRadius * 0.28),
+      );
 
       // Trailing speed echo
       ctx.beginPath();
-      ctx.arc(x, centerY + heightPx * 0.15, rFront * 0.82, fStart, fEnd);
+      ctx.arc(x, centerY + heightPx * 0.15, rFrontEcho, fStart, fEnd);
       ctx.strokeStyle = hexToRgba(color, 0.4);
       ctx.lineWidth = 2.2;
       ctx.lineCap = "round";
@@ -209,17 +251,21 @@ export function drawAttackArc(
     if (backActive) {
       const backProgress = Math.min(1.0, (frame - 3) / 7);
       const backEase = 1 - Math.pow(1 - backProgress, 3);
-      const rBack = sweepRadius * (0.65 + 0.45 * backEase);
+      const rBack = backSweepRadius * (0.65 + 0.45 * backEase);
       const backSpan = (65 * Math.PI) / 180;
       const bCenter = facingRight
         ? (150 * Math.PI) / 180
         : (30 * Math.PI) / 180;
       const bStart = bCenter - backSpan / 2;
       const bEnd = bCenter + backSpan / 2;
+      const rBackEcho = Math.max(
+        backSweepRadius * 0.65,
+        rBack - Math.min(rBack * 0.18, sweepRadius * 0.28),
+      );
 
       // Trailing speed echo
       ctx.beginPath();
-      ctx.arc(x, centerY + heightPx * 0.15, rBack * 0.82, bStart, bEnd);
+      ctx.arc(x, centerY + heightPx * 0.15, rBackEcho, bStart, bEnd);
       ctx.strokeStyle = hexToRgba(color, 0.4);
       ctx.lineWidth = 2.0;
       ctx.lineCap = "round";
@@ -290,7 +336,14 @@ export function drawAttackArc(
     // Slow (>=100%): heavier dual-layer concussive crescent with windup pulse.
     ctx.save();
     const isSlow = attack.subType === "slow";
-    const sweepRadius = Math.max(halfWidth * 1.6, heightPx * 0.8);
+    const ledgePoseReach = poseBounds
+      ? Math.max(poseBounds.reachForward, poseBounds.reachUp) * 1.06
+      : 0;
+    const sweepRadius = Math.max(
+      halfWidth * 1.6,
+      heightPx * 0.8,
+      ledgePoseReach / 1.25,
+    );
 
     // Timing & animation progress
     const startupFrames = isSlow ? 4 : 2;
@@ -402,10 +455,20 @@ export function drawAttackArc(
     ctx.save();
     const dir = facingRight ? 1 : -1;
     const noseX = x + dir * halfWidth;
-    const gloveW = Math.max(8, halfWidth * 0.52);
+    const gloveW = Math.max(8, Math.max(halfWidth, heightPx * 0.35) * 0.52);
     const gloveH = Math.max(8, heightPx * 0.24);
-    const gloveX = noseX + dir * Math.max(3, halfWidth * 0.18);
-    const gloveY = centerY - heightPx * 0.05;
+    // When a posed skeleton lunges forward past standing halfWidth (e.g. Fox jab1),
+    // place the boxing glove ahead of the outstretched strike tip instead of over the face.
+    const usePoseTip =
+      poseBounds !== null &&
+      poseBounds !== undefined &&
+      dir * (poseBounds.frontTipX - x) > halfWidth;
+    const gloveX = usePoseTip
+      ? poseBounds.frontTipX + dir * Math.max(3, gloveW * 0.35)
+      : noseX + dir * Math.max(3, halfWidth * 0.18);
+    const gloveY = usePoseTip
+      ? poseBounds.frontTipY
+      : centerY - heightPx * 0.05;
 
     // 1. Motion thrust speed lines behind the glove
     ctx.beginPath();
@@ -527,9 +590,21 @@ export function drawAttackArc(
     // Comically large Mickey Mouse-style cartoon gloved grabbing hand
     const dir = facingRight ? 1 : -1;
     const noseX = x + dir * halfWidth;
-    const handCenterX = noseX + dir * (halfWidth * 0.45);
-    const handCenterY = centerY - heightPx * 0.02;
     const handScale = Math.max(16, heightPx * 0.36);
+    const defaultHandX = noseX + dir * (halfWidth * 0.45);
+    const poseHandX = poseBounds
+      ? poseBounds.grabTipX + dir * (handScale * 0.45)
+      : defaultHandX;
+    // Place the grab glove ahead of the reaching hand whenever the active pose
+    // reaches past the default grab position (e.g. Jigglypuff, Kirby, DK, Mario, Ness).
+    const usePoseGrab =
+      poseBounds !== null &&
+      poseBounds !== undefined &&
+      dir * (poseHandX - x) > dir * (defaultHandX - x);
+    const handCenterX = usePoseGrab ? poseHandX : defaultHandX;
+    const handCenterY = usePoseGrab
+      ? poseBounds.grabTipY
+      : centerY - heightPx * 0.02;
 
     ctx.save();
     ctx.translate(handCenterX, handCenterY);
@@ -692,16 +767,19 @@ export function drawAttackArc(
     }
 
     // 1. Billowing ground slide friction dust plumes behind sliding feet
+    const backOffsetBase = poseBounds
+      ? Math.max(halfWidth, poseBounds.maxBackX)
+      : halfWidth;
     const dustPuffs = [
-      { offsetDist: halfWidth * 0.7, r: 4.5, yOff: -3, alphaMul: 0.7 },
+      { offsetDist: backOffsetBase * 0.7, r: 4.5, yOff: -3, alphaMul: 0.7 },
       {
-        offsetDist: halfWidth * 1.1 + progress * 6,
+        offsetDist: backOffsetBase * 1.1 + progress * 6,
         r: 3.5,
         yOff: -5,
         alphaMul: 0.55,
       },
       {
-        offsetDist: halfWidth * 1.5 + progress * 10,
+        offsetDist: backOffsetBase * 1.5 + progress * 10,
         r: 2.5,
         yOff: -6,
         alphaMul: 0.4,
@@ -724,7 +802,7 @@ export function drawAttackArc(
     ];
     for (const s of slipstreams) {
       const sy = centerY + heightPx * s.yRatio;
-      const sx = x + dir * (halfWidth * s.startOff);
+      const sx = x + dir * (backOffsetBase * s.startOff);
       const ex = x + dir * (halfWidth * (s.endOff * easeOut));
       ctx.beginPath();
       ctx.moveTo(sx, sy);
@@ -746,13 +824,22 @@ export function drawAttackArc(
     }
 
     // 3. Sweeping ground-slide crescent wave (expansive forward curved cutting blade)
-    // Starts near the sliding base on the stage floor, arcs forward and swoops upward
-    const reachX = halfWidth * (1.2 + 0.7 * easeOut);
+    // When a posed dash attack is active, anchor the prow wave ahead of the fighter's
+    // leading edge (so it sweeps in front of Kirby/Link/Ness instead of over their body).
+    const frontRef = Math.max(halfWidth, heightPx * 0.35);
+    const leadingEdge = poseBounds
+      ? Math.max(frontRef, poseBounds.maxFrontX)
+      : halfWidth;
+    const reachX = poseBounds
+      ? leadingEdge + frontRef * (0.45 + 0.55 * easeOut)
+      : halfWidth * (1.2 + 0.7 * easeOut);
     const tipX = x + dir * reachX;
     const tipY = centerY - heightPx * 0.12;
-    const baseFloorX = x + dir * (halfWidth * 0.2);
+    const baseFloorX =
+      x + dir * (poseBounds ? leadingEdge * 0.72 : halfWidth * 0.2);
     const baseFloorY = floorY - 2;
-    const tailX = x - dir * (halfWidth * 0.4);
+    const tailX =
+      x + dir * (poseBounds ? leadingEdge * 0.38 : -halfWidth * 0.4);
     const tailY = floorY - heightPx * 0.18;
 
     // Translucent crescent body fill
@@ -760,7 +847,7 @@ export function drawAttackArc(
     ctx.moveTo(baseFloorX, baseFloorY);
     // Outer leading edge curve: sweeps from floor up to the forward tip
     ctx.bezierCurveTo(
-      x + dir * (reachX * 0.7),
+      baseFloorX + dir * ((reachX - Math.abs(baseFloorX - x)) * 0.75),
       floorY + 2,
       tipX + dir * 6,
       centerY + heightPx * 0.2,
@@ -769,9 +856,9 @@ export function drawAttackArc(
     );
     // Inner trailing edge curve: scoops back inward to the tail
     ctx.bezierCurveTo(
-      x + dir * (reachX * 0.4),
+      tailX + dir * ((reachX - (tailX - x) * dir) * 0.55),
       centerY + heightPx * 0.05,
-      tailX + dir * (halfWidth * 0.3),
+      tailX + dir * (frontRef * 0.25),
       floorY - heightPx * 0.1,
       tailX,
       tailY,
@@ -788,10 +875,12 @@ export function drawAttackArc(
     ctx.fill();
 
     // 4. Vibrant outer cutting blade stroke along the leading edge
+    const outerCtrl1X =
+      baseFloorX + dir * ((reachX - Math.abs(baseFloorX - x)) * 0.75);
     ctx.beginPath();
     ctx.moveTo(baseFloorX, baseFloorY);
     ctx.bezierCurveTo(
-      x + dir * (reachX * 0.7),
+      outerCtrl1X,
       floorY + 2,
       tipX + dir * 6,
       centerY + heightPx * 0.2,
@@ -809,7 +898,7 @@ export function drawAttackArc(
     ctx.beginPath();
     ctx.moveTo(baseFloorX + dir * 2, baseFloorY - 1);
     ctx.bezierCurveTo(
-      x + dir * (reachX * 0.7),
+      outerCtrl1X,
       floorY,
       tipX + dir * 4,
       centerY + heightPx * 0.2,
@@ -859,18 +948,28 @@ export function drawAttackArc(
     // Directional aerial attacks (Fair, Bair, Uair, Dair):
     // Fast, agile, aerodynamic razor slash with multi-layered luminous blade ribbon,
     // move-specific angular spans, threat-level timing, and kinetic accents.
+    const aerialDirReach = poseBounds
+      ? attack.direction === "forward"
+        ? poseBounds.reachForward
+        : attack.direction === "back"
+          ? poseBounds.reachBack
+          : attack.direction === "up"
+            ? poseBounds.reachUp
+            : poseBounds.reachDown
+      : 0;
+    const aerialBase = Math.max(baseRadius, (aerialDirReach * 1.08) / 1.85);
     const isEndlag = frame >= 9;
     const activeAlpha = isEndlag
       ? Math.max(0.42, 1.0 - (frame - 8) * 0.045)
       : 1.0;
     const progress = Math.min(1.0, (frame + 1) / 7);
     const easeOut = 1 - Math.pow(1 - progress, 3);
-    const startRadius = baseRadius * 0.75;
-    const peakRadius = baseRadius * 1.85;
+    const startRadius = aerialBase * 0.75;
+    const peakRadius = aerialBase * 1.85;
     const currentRadius = startRadius + (peakRadius - startRadius) * easeOut;
     // Subtle energized shimmer once at peak (persists for entire duration of aerial state)
     const pulse =
-      frame >= 7 ? Math.sin((frame - 7) * 0.4) * (baseRadius * 0.035) : 0;
+      frame >= 7 ? Math.sin((frame - 7) * 0.4) * (aerialBase * 0.035) : 0;
     const radius = currentRadius + pulse;
 
     // Move-specific angular spans:
@@ -893,7 +992,10 @@ export function drawAttackArc(
     const endAngle = effectiveCenter + span / 2;
 
     // 1. Trailing speed echo arc (wind smear behind the nimble razor slash)
-    const echoRadius = Math.max(baseRadius * 0.7, radius * 0.82);
+    const echoRadius = Math.max(
+      aerialBase * 0.7,
+      radius - Math.min(radius * 0.18, baseRadius * 0.36),
+    );
     ctx.beginPath();
     ctx.arc(x, centerY, echoRadius, startAngle + 0.08, endAngle - 0.08);
     ctx.strokeStyle = hexToRgba(color, 0.5 * activeAlpha);
@@ -1040,8 +1142,16 @@ export function drawAttackArc(
     // Smash attack: slow, heavy, massive energy crescents with concussive power
     // Multi-phase animation:
     // - Gather phase (frame < 3): dense compact crescent close to body
-    // - Concussive surge phase (frame 3..8): expands heavily outward to peak reach (2.3 * baseRadius)
+    // - Concussive surge phase (frame 3..8): expands heavily outward to peak reach (2.3 * smashBase)
     // - Sustained impact / recovery phase (frame >= 9): holds full wide crescent throughout endlag
+    const smashDirReach = poseBounds
+      ? attack.direction === "up"
+        ? poseBounds.reachUp
+        : attack.direction === "down"
+          ? Math.max(poseBounds.reachForward, poseBounds.reachBack)
+          : poseBounds.reachForward
+      : 0;
+    const smashBase = Math.max(baseRadius, (smashDirReach * 1.08) / 2.3);
     const isEndlag = frame >= 15;
     const activeAlpha = isEndlag
       ? Math.max(0.4, 1.0 - (frame - 14) * 0.045)
@@ -1052,20 +1162,22 @@ export function drawAttackArc(
 
     if (frame < 3) {
       // Energy gather close to fighter
-      radiusOuter = baseRadius * (1.25 + frame * 0.08);
-      radiusInner = baseRadius * 0.95;
+      radiusOuter = smashBase * (1.25 + frame * 0.08);
+      radiusInner = smashBase * 0.95;
     } else if (frame <= 8) {
       // Heavy concussive outward expansion
       const surgeProgress = Math.min(1.0, (frame - 2) / 6);
       const surgeEase = 1 - Math.pow(1 - surgeProgress, 3);
-      radiusOuter = baseRadius * (1.45 + 0.85 * surgeEase);
-      radiusInner = baseRadius * (1.05 + 0.45 * surgeEase);
+      radiusOuter = smashBase * (1.45 + 0.85 * surgeEase);
+      radiusInner = smashBase * (1.05 + 0.45 * surgeEase);
     } else {
       // Sustained power holding peak reach until smash state finishes
-      const deepHum = Math.sin((frame - 8) * 0.3) * (baseRadius * 0.02);
-      radiusOuter = baseRadius * 2.3 + deepHum;
-      radiusInner = baseRadius * 1.5 + deepHum * 0.5;
+      const deepHum = Math.sin((frame - 8) * 0.3) * (smashBase * 0.02);
+      radiusOuter = smashBase * 2.3 + deepHum;
+      radiusInner = smashBase * 1.5 + deepHum * 0.5;
     }
+    // Keep crescent band sleek when expanding for long-reach smashes (e.g. Kirby usmash, Ness yo-yo)
+    radiusInner = Math.max(radiusInner, radiusOuter - baseRadius * 0.85);
 
     if (attack.direction === "down") {
       // Down Smash: low-to-the-ground bidirectional split sweeps hugging the stage floor on both sides
@@ -1448,17 +1560,23 @@ export function drawAttackArc(
     }
   } else {
     // Grounded Tilts: crisp, sharp direct slash arc with 7-frame outward sweep, mid-blade ribbon, and trailing echo
+    const tiltDirReach = poseBounds
+      ? attack.direction === "up"
+        ? poseBounds.reachUp
+        : poseBounds.reachForward
+      : 0;
+    const tiltBase = Math.max(baseRadius, (tiltDirReach * 1.08) / 1.7);
     const isEndlag = frame >= 8;
     const activeAlpha = isEndlag
       ? Math.max(0.42, 1.0 - (frame - 7) * 0.05)
       : 1.0;
     const progress = Math.min(1.0, (frame + 1) / 7);
     const easeOut = 1 - Math.pow(1 - progress, 3);
-    const startRadius = baseRadius * 0.7;
-    const peakRadius = baseRadius * 1.7;
+    const startRadius = tiltBase * 0.7;
+    const peakRadius = tiltBase * 1.7;
     const radius = startRadius + (peakRadius - startRadius) * easeOut;
     const pulse =
-      frame >= 7 ? Math.sin((frame - 7) * 0.35) * (baseRadius * 0.025) : 0;
+      frame >= 7 ? Math.sin((frame - 7) * 0.35) * (tiltBase * 0.025) : 0;
     const effectiveRadius = radius + pulse;
 
     const dir = facingRight ? 1 : -1;
@@ -1471,8 +1589,20 @@ export function drawAttackArc(
     let tiltCenter: number;
     let span: number;
     if (attack.direction === "down") {
-      tiltCenter = facingRight ? (14 * Math.PI) / 180 : (166 * Math.PI) / 180;
-      span = (78 * Math.PI) / 180;
+      if (poseBounds && effectiveRadius > baseRadius * 1.8) {
+        // Long-reach posed dtilt (e.g. Kirby, Jigglypuff, Pikachu, Link): keep the bottom tip
+        // grazing the stage floor instead of diving deep underground through the platform.
+        const maxDownAngle = Math.asin(
+          Math.min(0.95, (floorY - centerY + 4) / effectiveRadius),
+        );
+        span = (46 * Math.PI) / 180;
+        tiltCenter = facingRight
+          ? maxDownAngle - span / 2
+          : Math.PI - (maxDownAngle - span / 2);
+      } else {
+        tiltCenter = facingRight ? (14 * Math.PI) / 180 : (166 * Math.PI) / 180;
+        span = (78 * Math.PI) / 180;
+      }
     } else if (attack.direction === "up") {
       tiltCenter = -Math.PI / 2;
       span = (92 * Math.PI) / 180;
@@ -1485,7 +1615,10 @@ export function drawAttackArc(
     const endAngle = tiltCenter + span / 2;
 
     // 1. Trailing speed echo arc (arc index 0)
-    const echoRadius = Math.max(baseRadius * 0.65, effectiveRadius * 0.82);
+    const echoRadius = Math.max(
+      tiltBase * 0.65,
+      effectiveRadius - Math.min(effectiveRadius * 0.18, baseRadius * 0.34),
+    );
     ctx.beginPath();
     ctx.arc(x, centerY, echoRadius, startAngle + 0.08, endAngle - 0.08);
     ctx.strokeStyle = hexToRgba(color, 0.45 * activeAlpha);

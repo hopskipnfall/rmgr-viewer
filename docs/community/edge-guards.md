@@ -2,7 +2,7 @@
 
 _For the competitive SSB64 community: how rmgr-viewer decides what counts as an edge guard, and how it grades them. No code knowledge needed. Feedback is very welcome — see [Questions for you](#questions-for-you) at the end._
 
-_Applies to: Dream Land, 1v1. Numbers below come from 356 real games (the reference replays), analysis version 5._
+_Applies to: Dream Land and stages with the same ground (DL and Omega variants), 1v1. Numbers below come from 356 real games (the reference replays), analysis version 5._
 
 ---
 
@@ -152,7 +152,7 @@ The boundaries match the tiers, so if every situation lands on one tier you get 
 
 ## Known limits
 
-- **Dream Land 1v1 only.** Other stages have different ledges and blast zones.
+- **1v1 on Dream Land's ground only.** That is Dream Land, the Smash Remix stages with the same collision and blast zone (the DL variants and Fray's Stage), and the omega stages with the same ground and no platforms (Mushroom Kingdom, Hyrule Castle, Congo Jungle, Peach's Castle, Saffron City, Yoshi's Island, Dream Land and Planet Zebes Omega). Not Sector Z DL, Sector Z Omega, Saffron City DL or Final Destination. Other stages have different ledges or blast zones.
 - **Mario, Luigi and Ness** aren't simulated — their situations are scored as if they could always reach the stage.
 - The simulator assumes a **free ledge**; it doesn't model the edge-guarder being in the way except through the "ledge only" verdict.
 - **Straight-down spikes** that stay inside the zone horizontally may never open a situation.

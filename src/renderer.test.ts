@@ -2545,7 +2545,7 @@ describe("StageRenderer background themes", () => {
     renderer.setBackgroundTheme("beach");
 
     expect(() => {
-      renderer["drawStage"](fakeCamera, 0x02); // Dream Land
+      renderer["drawStage"](fakeCamera, 0x06); // Dream Land
     }).not.toThrow();
 
     expect(strokes).toContain("#451a03"); // Palm tree trunk
@@ -2602,7 +2602,7 @@ describe("StageRenderer background themes", () => {
     renderer.setBackgroundTheme("autumn");
 
     expect(() => {
-      renderer["drawStage"](fakeCamera, 0x02); // Dream Land
+      renderer["drawStage"](fakeCamera, 0x06); // Dream Land
     }).not.toThrow();
 
     expect(strokes).toContain("#292524"); // Maple trunk
@@ -3473,7 +3473,7 @@ describe("StageRenderer background themes", () => {
     renderer.setBackgroundTheme("mountain");
 
     expect(() => {
-      renderer["drawStage"](fakeCamera, 0x02, 10); // Dream Land
+      renderer["drawStage"](fakeCamera, 0x06, 10); // Dream Land
     }).not.toThrow();
 
     expect(strokes).toContain("#1e1b4b"); // Indigo-tinted sakura trunk
@@ -6768,6 +6768,7 @@ describe("StageRenderer background themes", () => {
           lineTo: () => {},
           arc: () => {},
           ellipse: () => {},
+          rect: () => {},
           roundRect: () => {},
           clip: () => {},
           translate: () => {},
@@ -6802,12 +6803,14 @@ describe("StageRenderer background themes", () => {
       };
 
       // 1. Dtilt (0x0c9): crouch scale (1.15, 0.78)
+      // Use a Remix fighter without posed attack skeletons so the legacy
+      // standing-art squash/lunge/stretch transforms still apply on active frames.
       renderer["drawPlayer"](fakeCamera, 0, {
         positionX: 0,
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x01, // Fox
+        characterId: 0x1d, // Falco (standing art)
         actionStateId: 0x0c9, // Dtilt
         actionFrameCounter: 3,
         stocksRemaining: 4,
@@ -6822,7 +6825,7 @@ describe("StageRenderer background themes", () => {
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x01, // Fox
+        characterId: 0x1d, // Falco (standing art)
         actionStateId: 0x0d0, // Dsmash
         actionFrameCounter: 5,
         stocksRemaining: 4,
@@ -6836,7 +6839,7 @@ describe("StageRenderer background themes", () => {
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x01, // Fox
+        characterId: 0x1d, // Falco (standing art)
         actionStateId: 0x0ca, // Fsmash
         actionFrameCounter: 6,
         stocksRemaining: 4,
@@ -6851,7 +6854,7 @@ describe("StageRenderer background themes", () => {
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x01, // Fox
+        characterId: 0x1d, // Falco (standing art)
         actionStateId: 0x0cf, // Usmash
         actionFrameCounter: 6,
         stocksRemaining: 4,

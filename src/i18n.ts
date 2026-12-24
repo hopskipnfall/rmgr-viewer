@@ -489,6 +489,7 @@ export interface Translations {
   neutralOpeningsGroupTitle: (count: number) => string;
   neutralPunishesGroupTitle: (count: number) => string;
   noNeutralHits: string;
+  neutralAnalysisDreamLandOnly: string;
   addNoteButtonTitle: string;
   addNoteRowTitle: string;
   notePlaceholder: string;
@@ -1061,7 +1062,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     edgeGuardWorkshopExportingVideo: (elapsed, total) =>
       `Recording (${elapsed.toFixed(1)}/${total.toFixed(1)}s)...`,
     matchupExcludedGames: (count) =>
-      `${count} excluded (non-Dream Land or unsupported)`,
+      `${count} excluded (different stage ground or unsupported)`,
     matchupEdgeGuardEffectivenessLabel: "Edge Guard Effectiveness",
     matchupEdgeGuardConversionLabel: "Edge Guard Conversion",
     matchupOpeningShareLabel: "Neutral Opening Share",
@@ -1266,6 +1267,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     neutralOpeningsGroupTitle: (count) => `Neutral Openings (${count})`,
     neutralPunishesGroupTitle: (count) => `Neutral Punishes Taken (${count})`,
     noNeutralHits: "No neutral hits in this match.",
+    neutralAnalysisDreamLandOnly:
+      "Neutral analysis is only available on Dream Land and stages with the same ground (DL and Omega variants).",
     addNoteButtonTitle: "Add a note at the current frame",
     addNoteRowTitle: "Add a note for this interaction",
     notePlaceholder: "Write a note...",
@@ -1830,7 +1833,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     edgeGuardWorkshopExportingVideo: (elapsed, total) =>
       `録画中 (${elapsed.toFixed(1)}/${total.toFixed(1)}秒)...`,
     matchupExcludedGames: (count) =>
-      `${count}件除外 (プププランド以外または非対応キャラ)`,
+      `${count}件除外 (地面の形が異なるステージまたは非対応キャラ)`,
     matchupEdgeGuardEffectivenessLabel: "復帰阻止の有効性",
     matchupEdgeGuardConversionLabel: "復帰阻止の成功率",
     matchupOpeningShareLabel: "起点獲得率",
@@ -2028,6 +2031,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     neutralOpeningsGroupTitle: (count) => `差し込み成功 (${count})`,
     neutralPunishesGroupTitle: (count) => `被弾・被差し返し (${count})`,
     noNeutralHits: "この試合で差し込みヒットはありません。",
+    neutralAnalysisDreamLandOnly:
+      "立ち回り分析はプププランドと、同じ地面を持つステージ（DL版・終点化版）のみ対応です。",
     addNoteButtonTitle: "現在のフレームにメモを追加",
     addNoteRowTitle: "この場面にメモを追加",
     notePlaceholder: "メモを入力...",

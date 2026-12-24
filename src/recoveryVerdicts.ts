@@ -15,7 +15,10 @@ import {
   isLedgeState,
 } from "@hopskipnfall/rmgr";
 import { isOutsideZone, isHitstunState } from "./edgeGuard.js";
-import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
+import {
+  hasDreamLandLayout,
+  supportsNeutralAnalysis,
+} from "./stageGeometry.js";
 import {
   classify,
   isCommittedSpecialAirHiState,
@@ -40,7 +43,10 @@ export interface RecoveryVerdictFrame {
   readonly side: "left" | "right";
 }
 
-function classifyState(state: StateFrame): RecoveryVerdict | null {
+function classifyState(
+  replay: Replay,
+  state: StateFrame,
+): RecoveryVerdict | null {
   if (!SUPPORTED_CHARACTERS.has(state.characterId)) return null;
   return classify(
     state.characterId,
@@ -51,6 +57,7 @@ function classifyState(state: StateFrame): RecoveryVerdict | null {
     state.jumpsRemaining,
     state.actionStateId,
     state.facingDirection,
+    hasDreamLandLayout(replay.matchSettings?.stageId),
   );
 }
 
@@ -119,7 +126,7 @@ function findFirstVerdictFrame(
     if (abortOnFreshJump && i !== startIndex && isFreshDoubleJump(state))
       return null;
     if (isNonActionableForRecovery(state)) continue;
-    const verdict = classifyState(state);
+    const verdict = classifyState(replay, state);
     if (verdict !== null && verdict !== "not-implemented") {
       return { frameIndex: i, verdict };
     }
@@ -211,7 +218,7 @@ export function computeRecoveryVerdictSpans(replay: Replay): VerdictSpan[] {
 
 function computeRecoveryVerdictSpansUncached(replay: Replay): VerdictSpan[] {
   const spans: VerdictSpan[] = [];
-  if (replay.matchSettings?.stageId !== DREAM_LAND_STAGE_ID) return spans;
+  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) return spans;
 
   const seated = getSeatedPorts(replay);
   if (seated.length !== 2) return spans;
@@ -293,7 +300,7 @@ function computeRecoveryVerdictSpansUncached(replay: Replay): VerdictSpan[] {
               )) &&
             isOutsideZone(prevState.positionX, prevState.positionY)
           ) {
-            const preInputVerdict = classifyState({
+            const preInputVerdict = classifyState(replay, {
               ...prevState,
               actionStateId: ActionStateId.Fall,
             });

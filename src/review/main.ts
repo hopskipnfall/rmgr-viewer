@@ -3,6 +3,8 @@ import { INDEX_ONLY, ANALYSIS_VERSION } from "../data/analysisVersion";
 import type { GameSummary } from "../data/gameSummary";
 
 import { stageName } from "../lookups";
+import { t } from "../i18n";
+import { supportsNeutralAnalysis } from "../stageGeometry";
 import { loadSessionComment, saveSessionComment } from "../sessionComments";
 import { loadMatchupComment, saveMatchupComment } from "../matchupComments";
 import { loadMatchNotes } from "../notes";
@@ -242,6 +244,8 @@ function shortcuts(rows: Entry[]) {
       "</div>"
     );
   }
+  if (!rows.some((e) => supportsNeutralAnalysis(e.game.stageId)))
+    return `<p>${t().neutralAnalysisDreamLandOnly}</p>`;
   const n = categories.slice(0, 3).map((c) => {
     const t = totals(rows, c);
     return t.count - t.wins;
@@ -344,6 +348,11 @@ function progress() {
     return (
       heading +
       '<section class="sheet"><h2>Ready to watch</h2><p>Analyze these games to see your Progress. You can still review moments from the session.</p></section>'
+    );
+  if (!list.flat().some((e) => supportsNeutralAnalysis(e.game.stageId)))
+    return (
+      heading +
+      `<section class="sheet"><p>${t().neutralAnalysisDreamLandOnly}</p>${note("Practice focus", loadMatchupComment(entry.me.characterId, entry.opp.characterId))}</section>`
     );
   return (
     heading +

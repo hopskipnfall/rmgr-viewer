@@ -2,6 +2,8 @@ import type { StartingAreaBox } from "./playlist.js";
 
 export type SearchType = "edgeGuards" | "combos";
 
+export type PreviewSectionName = "character" | "items" | "stage";
+
 export interface SearchRouteCriteria {
   readonly type: SearchType;
   /** Edge guards only. */
@@ -39,7 +41,14 @@ export interface EgwFilters {
 export type Route =
   | { view: "library" }
   | { view: "match"; id: string }
-  | { view: "preview" }
+  | {
+      view: "preview";
+      section?: PreviewSectionName;
+      /** Fighter id, item link id or stage id. */
+      id?: number;
+      /** Action state id or item kind. */
+      sub?: number;
+    }
   | { view: "session"; id: string }
   | { view: "matchup"; myChar: number; oppChar: number }
   | {
@@ -104,14 +113,28 @@ function parseEgwFilters(queryStr: string): EgwFilters {
   };
 }
 
+/** #/preview[/{section}[/{id}[/{sub}]]] */
+function parsePreview(clean: string): Route {
+  const match =
+    /^preview\/(character|items|stage)(?:\/(\d+))?(?:\/(\d+))?/.exec(clean);
+  if (!match) return { view: "preview" };
+  const [, section, id, sub] = match;
+  return {
+    view: "preview",
+    section: section as PreviewSectionName,
+    ...(id !== undefined && { id: Number(id) }),
+    ...(sub !== undefined && { sub: Number(sub) }),
+  };
+}
+
 export function parseRoute(hash: string): Route {
   const clean = hash.replace(/^#\/?/, "");
   if (clean.startsWith("match/")) {
     const id = clean.slice("match/".length);
     if (id) return { view: "match", id };
   }
-  if (clean === "preview" || clean.startsWith("preview") || clean === "debug") {
-    return { view: "preview" };
+  if (clean.startsWith("preview") || clean === "debug") {
+    return parsePreview(clean);
   }
   if (clean.startsWith("session/")) {
     try {
@@ -181,6 +204,19 @@ export function navigateToMatch(id: string): void {
 
 export function navigateToPreview(): void {
   window.location.hash = "#/preview";
+}
+
+export function previewHash(
+  section: PreviewSectionName,
+  id?: number,
+  sub?: number,
+): string {
+  let hash = `#/preview/${section}`;
+  if (id !== undefined) {
+    hash += `/${id}`;
+    if (sub !== undefined) hash += `/${sub}`;
+  }
+  return hash;
 }
 
 export function sessionHash(id: string): string {

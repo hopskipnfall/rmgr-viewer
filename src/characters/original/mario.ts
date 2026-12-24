@@ -2,15 +2,366 @@ import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.j
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
 import {
+  addPt,
+  basisPt,
+  boneBasis,
+  dotPt,
   drawEllipse,
   drawOrderedSides,
+  drawOrientedEllipse,
+  drawOrientedLimb,
   drawPoly,
   jointPt,
+  lenPt,
+  makeFacingBasis,
   makeJointRig,
+  midPt,
+  mulPt,
+  normPt,
   offsetPt,
+  perpPt,
+  subPt,
+  worldPt,
+  type JointPoint,
 } from "./jointDraw.js";
 
 const MARIO_TRUE_HEIGHT = 447;
+const MARIO_HEAD_LEN = 198;
+
+export interface PlumberPalette {
+  shirt: string;
+  overalls: string;
+  gold: string;
+  white: string;
+  skin: string;
+  shoes: string;
+  hair: string;
+  outline: string;
+  outlineWidth: number;
+}
+
+/**
+ * Shared posed-attack renderer for Mario & Luigi (identical 20-joint layout,
+ * US & JP proportions via `neck -> head_top` head scaling).
+ */
+export function drawPlumberAttackPose(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  skeleton: CharacterSkeleton,
+  u: number,
+  dir: number,
+  _actionStateId: number,
+  pal: PlumberPalette,
+  refHeadLen: number,
+  torsoHW: number,
+  isLuigi: boolean,
+): void {
+  const facingRight = dir >= 0;
+  const j = (i: number): JointPoint => {
+    const jt = skeleton[i]!;
+    return worldPt(ox, oy, dir, u, jt.x, jt.y);
+  };
+
+  const pelvis = j(0);
+  const neck = j(1);
+  const headTop = j(2);
+  const faceFront = j(3);
+  const lSh = j(4);
+  const lElb = j(5);
+  const lHand = j(6);
+  const lTip = j(7);
+  const rSh = j(8);
+  const rElb = j(9);
+  const rHand = j(10);
+  const rTip = j(11);
+  const lHip = j(12);
+  const lKnee = j(13);
+  const lFoot = j(14);
+  const lToe = j(15);
+  const rHip = j(16);
+  const rKnee = j(17);
+  const rFoot = j(18);
+  const rToe = j(19);
+
+  const worldUp: JointPoint = { x: 0, y: -1 };
+  const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
+
+  const headBasis = makeFacingBasis(
+    neck,
+    headTop,
+    faceFront,
+    worldUp,
+    worldFwd,
+  );
+  const headUp = headBasis.up;
+  const headFwd = headBasis.fwd;
+  const hs = Math.max(0.85, lenPt(subPt(headTop, neck)) / (u * refHeadLen));
+
+  const torsoUp = normPt(subPt(neck, pelvis), worldUp);
+  const torsoRight = perpPt(torsoUp);
+  const torsoFwdSign = dotPt(headFwd, torsoRight) >= -0.05 ? 1 : -1;
+  const torsoFwd = mulPt(torsoRight, torsoFwdSign);
+
+  const drawLeg = (
+    hip: JointPoint,
+    knee: JointPoint,
+    foot: JointPoint,
+    toe: JointPoint,
+  ) => {
+    const thigh = boneBasis(hip, knee, mulPt(torsoUp, -1));
+    drawOrientedLimb(
+      ctx,
+      hip,
+      knee,
+      25 * u,
+      23 * u,
+      pal.overalls,
+      pal.outline,
+      pal.outlineWidth,
+      thigh.dir,
+    );
+    drawEllipse(ctx, knee.x, knee.y, 22 * u, 22 * u, pal.overalls);
+    drawOrientedLimb(
+      ctx,
+      knee,
+      foot,
+      23 * u,
+      21 * u,
+      pal.overalls,
+      pal.outline,
+      pal.outlineWidth,
+      thigh.dir,
+    );
+    const footVec = subPt(toe, foot);
+    const footLen = lenPt(footVec);
+    const shoeDir = footLen > 10 * u ? normPt(footVec, torsoFwd) : torsoFwd;
+    // Scale shoe size up for oversized kicks (e.g. jab3!)
+    const shoeRx = Math.max(46 * u, Math.min(115 * u, 26 * u + footLen * 0.48));
+    const shoeRy = Math.max(22 * u, Math.min(54 * u, 16 * u + footLen * 0.18));
+    const shoeCenter =
+      footLen > 10 * u ? addPt(foot, mulPt(shoeDir, footLen * 0.48)) : foot;
+    drawOrientedEllipse(
+      ctx,
+      shoeCenter,
+      shoeRx,
+      shoeRy,
+      shoeDir,
+      pal.shoes,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawArm = (
+    sh: JointPoint,
+    elb: JointPoint,
+    hand: JointPoint,
+    tip: JointPoint,
+  ) => {
+    drawOrientedLimb(
+      ctx,
+      sh,
+      elb,
+      19 * u,
+      17 * u,
+      pal.shirt,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawEllipse(ctx, elb.x, elb.y, 16 * u, 16 * u, pal.shirt);
+    drawOrientedLimb(
+      ctx,
+      elb,
+      hand,
+      17 * u,
+      15.5 * u,
+      pal.shirt,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    const tipVec = subPt(tip, hand);
+    const tipLen = lenPt(tipVec);
+    const gloveDir =
+      tipLen > 8 * u
+        ? normPt(tipVec, boneBasis(elb, hand, torsoFwd).dir)
+        : torsoFwd;
+    // Scale glove up for oversized punches (jab1/2, fsmash!)
+    const gloveRx = Math.max(29 * u, Math.min(110 * u, 16 * u + tipLen * 0.42));
+    const gloveRy = Math.max(27 * u, Math.min(82 * u, 16 * u + tipLen * 0.3));
+    const gloveCenter =
+      tipLen > 8 * u ? addPt(hand, mulPt(gloveDir, tipLen * 0.45)) : hand;
+    drawOrientedEllipse(
+      ctx,
+      gloveCenter,
+      gloveRx,
+      gloveRy,
+      gloveDir,
+      pal.white,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawTorso = () => {
+    const hipMid = midPt(lHip, rHip);
+    const bot = addPt(
+      pelvis,
+      mulPt(
+        torsoUp,
+        Math.min(-16 * u, dotPt(subPt(hipMid, pelvis), torsoUp) * 0.7),
+      ),
+    );
+    const top = addPt(neck, mulPt(torsoUp, -6 * u));
+    const hw = torsoHW * u;
+    const bibHW = hw * 0.78;
+    const bibBotHW = hw * 0.92;
+
+    // Shirt
+    drawPoly(
+      ctx,
+      [
+        basisPt(top, torsoFwd, torsoUp, -hw, 0),
+        basisPt(top, torsoFwd, torsoUp, hw, 0),
+        basisPt(bot, torsoFwd, torsoUp, hw, 0),
+        basisPt(bot, torsoFwd, torsoUp, -hw, 0),
+      ],
+      pal.shirt,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Overalls bib
+    drawPoly(
+      ctx,
+      [
+        basisPt(top, torsoFwd, torsoUp, -bibHW, -10 * u),
+        basisPt(top, torsoFwd, torsoUp, bibHW, -10 * u),
+        basisPt(bot, torsoFwd, torsoUp, bibBotHW, 0),
+        basisPt(bot, torsoFwd, torsoUp, -bibBotHW, 0),
+      ],
+      pal.overalls,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    // Gold overall button
+    const btnPos = basisPt(top, torsoFwd, torsoUp, hw * 0.45, -34 * u);
+    drawEllipse(ctx, btnPos.x, btnPos.y, 12 * u, 12 * u, pal.gold);
+  };
+
+  const drawHead = () => {
+    const headCenter = basisPt(neck, headFwd, headUp, 12 * u * hs, 74 * u * hs);
+    drawOrientedEllipse(
+      ctx,
+      headCenter,
+      (isLuigi ? 70 : 76) * u * hs,
+      (isLuigi ? 72 : 66) * u * hs,
+      headFwd,
+      pal.skin,
+    );
+
+    // Big round nose
+    const nosePos = basisPt(
+      neck,
+      headFwd,
+      headUp,
+      (isLuigi ? 104 : 108) * u * hs,
+      64 * u * hs,
+    );
+    drawOrientedEllipse(
+      ctx,
+      nosePos,
+      (isLuigi ? 30 : 32) * u * hs,
+      23 * u * hs,
+      headFwd,
+      pal.skin,
+      pal.outline,
+      pal.outlineWidth,
+    );
+
+    // Mustache
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, headFwd, headUp, 32 * u * hs, 46 * u * hs),
+        basisPt(neck, headFwd, headUp, 108 * u * hs, 46 * u * hs),
+        basisPt(neck, headFwd, headUp, 110 * u * hs, 26 * u * hs),
+        basisPt(neck, headFwd, headUp, 48 * u * hs, 26 * u * hs),
+      ],
+      pal.hair,
+    );
+
+    // Eye
+    const eyePos = basisPt(neck, headFwd, headUp, 48 * u * hs, 90 * u * hs);
+    drawOrientedEllipse(
+      ctx,
+      eyePos,
+      14 * u * hs,
+      23 * u * hs,
+      headFwd,
+      pal.overalls,
+    );
+    const glintPos = basisPt(neck, headFwd, headUp, 53 * u * hs, 96 * u * hs);
+    drawOrientedEllipse(
+      ctx,
+      glintPos,
+      6 * u * hs,
+      9 * u * hs,
+      headFwd,
+      pal.white,
+    );
+
+    // Cap dome & visor anchored to headTop
+    const capTopDist = Math.max(
+      (isLuigi ? 195 : 178) * u * hs,
+      dotPt(subPt(headTop, neck), headUp),
+    );
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, headFwd, headUp, -58 * u * hs, 96 * u * hs),
+        basisPt(neck, headFwd, headUp, -66 * u * hs, capTopDist * 0.78),
+        basisPt(neck, headFwd, headUp, 16 * u * hs, capTopDist),
+        basisPt(neck, headFwd, headUp, 98 * u * hs, capTopDist * 0.76),
+        basisPt(neck, headFwd, headUp, 56 * u * hs, 114 * u * hs),
+      ],
+      pal.shirt,
+      pal.outline,
+      pal.outlineWidth,
+    );
+    drawPoly(
+      ctx,
+      [
+        basisPt(neck, headFwd, headUp, 36 * u * hs, 128 * u * hs),
+        basisPt(neck, headFwd, headUp, 138 * u * hs, 118 * u * hs),
+        basisPt(neck, headFwd, headUp, 98 * u * hs, 102 * u * hs),
+      ],
+      pal.shirt,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const leftIsNear = !facingRight;
+  const farLeg = leftIsNear
+    ? { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe }
+    : { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe };
+  const nearLeg = leftIsNear
+    ? { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe }
+    : { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe };
+  const farArm = leftIsNear
+    ? { sh: rSh, elb: rElb, hand: rHand, tip: rTip }
+    : { sh: lSh, elb: lElb, hand: lHand, tip: lTip };
+  const nearArm = leftIsNear
+    ? { sh: lSh, elb: lElb, hand: lHand, tip: lTip }
+    : { sh: rSh, elb: rElb, hand: rHand, tip: rTip };
+
+  drawLeg(farLeg.hip, farLeg.knee, farLeg.foot, farLeg.toe);
+  drawArm(farArm.sh, farArm.elb, farArm.hand, farArm.tip);
+  drawTorso();
+  drawHead();
+  drawLeg(nearLeg.hip, nearLeg.knee, nearLeg.foot, nearLeg.toe);
+  drawArm(nearArm.sh, nearArm.elb, nearArm.hand, nearArm.tip);
+}
 
 export function drawMarioPolygons(
   ctx: CanvasRenderingContext2D,
@@ -26,6 +377,7 @@ export function drawMarioPolygons(
   state: CharacterAnimState,
   idleSkeleton?: CharacterSkeleton | null,
   worldUnit?: number,
+  attackActionStateId?: number,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -116,6 +468,44 @@ export function drawMarioPolygons(
     idleSkeleton,
     worldUnit,
   );
+
+  if (attackActionStateId !== undefined && idleSkeleton) {
+    drawPlumberAttackPose(
+      ctx,
+      posX,
+      y,
+      idleSkeleton,
+      rig.unit,
+      effectiveDir,
+      attackActionStateId,
+      {
+        shirt: redColor,
+        overalls: blueColor,
+        gold: goldColor,
+        white: whiteColor,
+        skin: skinColor,
+        shoes: brownColor,
+        hair: hairColor,
+        outline: outlineColor,
+        outlineWidth,
+      },
+      MARIO_HEAD_LEN,
+      58,
+      false,
+    );
+    drawCharacterStateAuras(
+      ctx,
+      posX,
+      y,
+      halfWidth,
+      heightPx,
+      effectiveDir,
+      state,
+    );
+    ctx.restore();
+    return;
+  }
+
   const u = rig.unit;
   const xs = rig.xScale;
 

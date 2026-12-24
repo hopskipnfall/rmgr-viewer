@@ -10,6 +10,7 @@ const COLOR_BY_CLASSIFICATION: Record<FrameClassification, string> = {
   advantage: MAIN_PLAYER_COLOR,
   disadvantage: DISADVANTAGE_COLOR,
   other: OTHER_COLOR,
+  unanalyzed: "#334155",
 };
 
 export const OPPONENT_STOCK_LOSS_COLOR = "#ef4444";

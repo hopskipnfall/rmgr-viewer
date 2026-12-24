@@ -3,7 +3,10 @@ import {
   type Replay,
   type PortIndex,
 } from "@hopskipnfall/rmgr";
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
+import {
+  hasDreamLandLayout,
+  supportsNeutralAnalysis,
+} from "../stageGeometry.js";
 import { computeEdgeGuardEvents, isHitstunState } from "../edgeGuard.js";
 import { classify, SUPPORTED_CHARACTERS } from "../recoveryHeuristics.js";
 import {
@@ -133,7 +136,7 @@ export function extractEdgeGuardSituations(
   oppPort: PortIndex,
   sessionId?: string,
 ): EdgeGuardSituationData[] {
-  if (replay.matchSettings?.stageId !== DREAM_LAND_STAGE_ID) {
+  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) {
     return [];
   }
 
@@ -210,6 +213,7 @@ export function extractEdgeGuardSituations(
               recoveringState.jumpsRemaining ?? 0,
               recoveringState.actionStateId,
               recoveringState.facingDirection as 1 | -1,
+              hasDreamLandLayout(replay.matchSettings?.stageId),
             );
             if (entryVerdict === "dead") {
               openSituation = null;

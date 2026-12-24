@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   parseRoute,
+  previewHash,
   searchHash,
   sessionHash,
   type SearchRouteCriteria,
@@ -67,5 +68,30 @@ describe("session links", () => {
   it("falls back to the library for empty or broken links", () => {
     for (const hash of ["#/session/", "#/session/%xx"])
       expect(parseRoute(hash)).toEqual({ view: "library" });
+  });
+});
+
+describe("preview links", () => {
+  it("keeps #/preview and #/debug working", () => {
+    expect(parseRoute("#/preview")).toEqual({ view: "preview" });
+    expect(parseRoute("#/debug")).toEqual({ view: "preview" });
+  });
+
+  it("reads the section and selection back from previewHash()", () => {
+    expect(parseRoute(previewHash("stage", 16))).toEqual({
+      view: "preview",
+      section: "stage",
+      id: 16,
+    });
+    expect(parseRoute(previewHash("character", 7, 228))).toEqual({
+      view: "preview",
+      section: "character",
+      id: 7,
+      sub: 228,
+    });
+    expect(parseRoute(previewHash("items"))).toEqual({
+      view: "preview",
+      section: "items",
+    });
   });
 });

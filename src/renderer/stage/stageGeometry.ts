@@ -6,6 +6,12 @@ import {
   type PlatformSpec,
 } from "../../stageGeometry.js";
 import {
+  stageData,
+  stageShape,
+  type ShapePoint,
+  type StageShape,
+} from "../../stageShape.js";
+import {
   LEDGE_GRAB_ZONE_WIDTH,
   LEDGE_GRAB_DOT_RADIUS_WORLD_UNITS,
 } from "../../ledgeGrabRange.js";
@@ -18,7 +24,15 @@ import {
   drawStagePalmTrees,
 } from "./decorations.js";
 
-/** Real platform/ground geometry for stages we've measured (see stageGeometry.ts); a plain Y=0 reference line otherwise. */
+/** The flat colour behind a stage body. */
+function silhouetteColor(theme: BackgroundTheme, isLight: boolean): string {
+  if (theme === "autumn") return isLight ? "#573010" : "#180b07";
+  if (theme === "grid") return isLight ? "#e2e8f0" : "#020617";
+  if (theme === "beach") return isLight ? "#b45309" : "#78350f";
+  return isLight ? "#334155" : "#0c0a1a"; // Mountain
+}
+
+/** Dream Land's measured geometry (stageGeometry.ts), another known stage's collision data (stageData.ts), or a plain Y=0 reference line. */
 export function drawStage(
   ctx: CanvasRenderingContext2D,
   camera: Camera,
@@ -30,6 +44,12 @@ export function drawStage(
 ): void {
   const platforms = stageGeometry(stageId);
   if (!platforms) {
+    const data = stageData(stageId);
+    // A stage whose collision all moves gets the reference line too.
+    if (data?.lines.length) {
+      drawStageShape(ctx, camera, stageShape(data), theme, isLight);
+      return;
+    }
     drawFallbackGroundLine(ctx, camera, theme, isLight, canvas);
     if (theme === "beach") {
       drawStagePalmTrees(ctx, camera, stageId);
@@ -82,16 +102,7 @@ export function drawStageSlopesAndSilhouette(
     ctx.lineTo(pt.x, pt.y);
   }
   ctx.closePath();
-  if (theme === "autumn") {
-    ctx.fillStyle = isLight ? "#573010" : "#180b07";
-  } else if (theme === "grid") {
-    ctx.fillStyle = isLight ? "#e2e8f0" : "#020617";
-  } else if (theme === "beach") {
-    ctx.fillStyle = isLight ? "#b45309" : "#78350f";
-  } else {
-    // Mountain
-    ctx.fillStyle = isLight ? "#334155" : "#0c0a1a";
-  }
+  ctx.fillStyle = silhouetteColor(theme, isLight);
   ctx.fill();
   // 2. Themed interior faceted structure
   const drawWorldPoly = (
@@ -816,6 +827,66 @@ export function drawPlatform(
   ctx.moveTo(left.x, left.y + lineSpacing);
   ctx.lineTo(right.x, right.y + lineSpacing);
   ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * A stage drawn from its collision data: filled bodies, outlined walls and
+ * ceilings, and every surface in the platform style.
+ */
+export function drawStageShape(
+  ctx: CanvasRenderingContext2D,
+  camera: Camera,
+  shape: StageShape,
+  theme: BackgroundTheme = "mountain",
+  isLight = false,
+): void {
+  const palette = platformPalette(theme, isLight);
+  const trace = (points: readonly ShapePoint[], offsetY = 0) => {
+    ctx.beginPath();
+    points.forEach((point, i) => {
+      const { x, y } = camera.worldToScreen(point.x, point.y);
+      if (i === 0) ctx.moveTo(x, y + offsetY);
+      else ctx.lineTo(x, y + offsetY);
+    });
+  };
+
+  ctx.save();
+  ctx.fillStyle = silhouetteColor(theme, isLight);
+  for (const body of shape.bodies) {
+    trace(body);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.lineCap = "butt";
+  ctx.strokeStyle = palette.middle;
+  ctx.lineWidth = Math.max(1, camera.worldLengthToScreen(16));
+  for (const edge of shape.edges) {
+    trace(edge);
+    ctx.stroke();
+  }
+  // Three stacked lines, as drawPlatform() draws Dream Land's.
+  for (const { kind, points } of shape.surfaces) {
+    const lineSpacing = Math.max(
+      1,
+      camera.worldLengthToScreen(kind === "ground" ? 20 : 16),
+    );
+    const start = camera.worldToScreen(points[0]!.x, points[0]!.y);
+    const last = points[points.length - 1]!;
+    const end = camera.worldToScreen(last.x, last.y);
+    const outer = ctx.createLinearGradient(start.x, start.y, end.x, end.y);
+    addPaletteStops(outer, palette);
+    ctx.lineWidth = lineSpacing * 1.3;
+    for (const [offset, style] of [
+      [-lineSpacing, outer],
+      [0, palette.core],
+      [lineSpacing, outer],
+    ] as const) {
+      ctx.strokeStyle = style;
+      trace(points, offset);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 }
 

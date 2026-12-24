@@ -1,4 +1,4 @@
-import { DREAM_LAND_STAGE_ID } from "../stageGeometry.js";
+import { supportsNeutralAnalysis } from "../stageGeometry.js";
 import type {
   GameSummary,
   OpeningMoveCounts,
@@ -41,6 +41,7 @@ export interface FilterCriteria {
 
 export interface DerivedRates {
   totalGames: number;
+  /** Games on Dream Land or a stage with the same ground. */
   dreamLandGames: number;
   wins: number;
   losses: number;
@@ -80,7 +81,7 @@ export interface DerivedRates {
   neutralHitsLanded: number;
   stocksTaken: number;
 
-  /** Total frames across the resolved games, for opportunity-rate ("per minute") displays (§5.3). */
+  /** Total frames across the Dream Land ground games, for opportunity-rate ("per minute") displays (§5.3). */
   totalFrames: number;
 
   // Neutral game / opening share (§5.1-5.2) — symmetric, self-normalizing.
@@ -233,7 +234,7 @@ export function aggregateFilteredGames(
   let wins = 0;
   let losses = 0;
 
-  // Dream Land only counters
+  // Dream Land ground only counters
   let recoverySituations = 0;
   let recoverySuccesses = 0;
   let edgeGuardEffectivenessSum = 0;
@@ -248,6 +249,8 @@ export function aggregateFilteredGames(
   // Stage-agnostic counters
   let angelAvoidSituations = 0;
   let angelAvoidSuccesses = 0;
+
+  // Neutral analysis, Dream Land ground only
   let neutralHitsLanded = 0;
   let stocksTaken = 0;
   let totalFrames = 0;
@@ -285,8 +288,8 @@ export function aggregateFilteredGames(
     const stats = summary.statsByPort[yourPort as 0 | 1 | 2 | 3];
     if (!stats) continue;
 
-    const isDreamLand = summary.stageId === DREAM_LAND_STAGE_ID;
-    if (isDreamLand) {
+    const analysed = supportsNeutralAnalysis(summary.stageId);
+    if (analysed) {
       dreamLandGames++;
       recoverySituations += stats.recoverySituations;
       recoverySuccesses += stats.recoverySuccesses;
@@ -306,6 +309,13 @@ export function aggregateFilteredGames(
 
     angelAvoidSituations += stats.angelAvoidSituations;
     angelAvoidSuccesses += stats.angelAvoidSuccesses;
+    for (const [id, count] of Object.entries(stats.microStats ?? {})) {
+      microStats[id] = (microStats[id] ?? 0) + count;
+    }
+
+    // Neutral analysis (supportsNeutralAnalysis()). Summaries of other stages
+    // may still hold openings from an earlier version, so filter here.
+    if (!analysed) continue;
     neutralHitsLanded += stats.neutralHitsLanded;
     stocksTaken += stats.stocksTaken;
     totalFrames += summary.frameCount;
@@ -334,9 +344,6 @@ export function aggregateFilteredGames(
     )) {
       const k = move as keyof OpeningMoveCounts;
       openingsLostByMove[k] = (openingsLostByMove[k] ?? 0) + (count ?? 0);
-    }
-    for (const [id, count] of Object.entries(stats.microStats ?? {})) {
-      microStats[id] = (microStats[id] ?? 0) + count;
     }
   }
 
@@ -800,7 +807,7 @@ export function computeCharacterBaselines(
   const byOppChar = new Map<number, { sum: number; count: number }>();
 
   for (const { summary, yourPort, oppPort } of allResolved) {
-    if (summary.stageId !== DREAM_LAND_STAGE_ID) continue; // recovery/edge guard are Dream Land-only (§4.2 of aggregateFilteredGames)
+    if (!supportsNeutralAnalysis(summary.stageId)) continue; // recovery/edge guard need Dream Land's ground (§4.2 of aggregateFilteredGames)
     const yourP = summary.ports.find((p) => p.port === yourPort);
     const oppP = summary.ports.find((p) => p.port === oppPort);
     const stats = summary.statsByPort[yourPort as 0 | 1 | 2 | 3];

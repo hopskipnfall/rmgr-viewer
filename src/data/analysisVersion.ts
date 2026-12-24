@@ -10,7 +10,9 @@
  */
 // 19 - Record rules independently from fighter variants in each game summary.
 // 20 - Read the ROM region for recordings without Remix gameplay settings.
-export const ANALYSIS_VERSION = 20;
+// 21 - Neutral analysis also covers the Remix stages with Dream Land's layout,
+//      and the omega stages with its ground (no platforms).
+export const ANALYSIS_VERSION = 21;
 /** Reserved for desktop catalog rows with no computed counters. Never a detector version. */
 export const INDEX_ONLY = -1;
 // History:

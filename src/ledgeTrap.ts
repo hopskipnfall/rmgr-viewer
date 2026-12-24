@@ -12,7 +12,7 @@ import {
   isHitstunState,
   isOutsideZone,
 } from "./edgeGuard.js";
-import { DREAM_LAND_STAGE_ID } from "./stageGeometry.js";
+import { supportsNeutralAnalysis } from "./stageGeometry.js";
 
 /** Number of consecutive safe grounded frames required on stage to count as a successful getup. */
 const LEDGE_GETUP_GROUNDED_FRAMES = 30;
@@ -109,8 +109,8 @@ export function buildRecoveryMap(replay: Replay): (PortIndex | null)[] {
 export function computeLedgeTrapEvents(replay: Replay): LedgeTrapEvent[] {
   const events: LedgeTrapEvent[] = [];
 
-  // Only meaningful on Dream Land, 2-player matches.
-  if (replay.matchSettings?.stageId !== DREAM_LAND_STAGE_ID) return events;
+  // Only meaningful on Dream Land's ground, 2-player matches.
+  if (!supportsNeutralAnalysis(replay.matchSettings?.stageId)) return events;
   const seated = getSeatedPorts(replay);
   if (seated.length !== 2) return events;
 

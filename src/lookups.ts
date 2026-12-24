@@ -68,6 +68,7 @@ import {
   type GoodName,
   type LookupOptions,
 } from "@hopskipnfall/rmgr";
+import { stageDataName } from "./stageData.js";
 import { getLanguage, type Language } from "./i18n.js";
 
 export {
@@ -159,6 +160,11 @@ export function stageName(
   goodName?: string,
 ): string {
   const language = lang ?? getLanguage();
+  // The package names few of Smash Remix's own stages (0x29 up).
+  if (id >= 0x29 && !(id in STAGE_NAMES)) {
+    const name = stageDataName(id);
+    if (name) return name;
+  }
   return getStageName(id, { goodName, lang: language });
 }
 

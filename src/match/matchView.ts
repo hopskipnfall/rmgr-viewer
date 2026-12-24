@@ -62,11 +62,7 @@ import {
   REMIX_GAMEPLAY_SETTING_FIELD_ORDER,
   REMIX_STAGE_SETTING_FIELD_ORDER,
 } from "../remixSettingsLabels.js";
-import {
-  DREAM_LAND_STAGE_ID,
-  stageBlastZone,
-  stageHeatmapBounds,
-} from "../stageGeometry.js";
+import { supportsNeutralAnalysis } from "../stageGeometry.js";
 import { t, getLanguage } from "../i18n.js";
 import { computeKillCombos } from "../combos.js";
 import { computeMicroStats, type MicroStatId } from "../microStats.js";
@@ -266,6 +262,9 @@ export class MatchViewController {
   private animationToggleBtn: HTMLButtonElement;
   /** Play animated attacks (where defined) instead of a still pose. */
   private animationModeEnabled = false;
+  /** Hold attack pose from hitbox onset through end of attack (default on). */
+  private holdAttackPoseBtn: HTMLButtonElement | null;
+  private holdAttackPoseUntilEnd = true;
   private fpsDisplay: HTMLDivElement;
   private recoveryWidget: HTMLElement;
   private recoveryCollapseBtn: HTMLButtonElement;
@@ -706,6 +705,9 @@ export class MatchViewController {
     this.animationToggleBtn = document.getElementById(
       "animationToggleBtn",
     ) as HTMLButtonElement;
+    this.holdAttackPoseBtn = document.getElementById(
+      "holdAttackPoseBtn",
+    ) as HTMLButtonElement | null;
     this.fpsDisplay = document.getElementById("fpsDisplay") as HTMLDivElement;
 
     this.recoveryWidget = document.getElementById(
@@ -1572,6 +1574,41 @@ export class MatchViewController {
         this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
       }
     });
+
+    if (this.holdAttackPoseBtn) {
+      try {
+        this.holdAttackPoseUntilEnd =
+          localStorage.getItem("rmgr-viewer-hold-attack-pose") !== "false";
+      } catch {
+        this.holdAttackPoseUntilEnd = true;
+      }
+      this.holdAttackPoseBtn.classList.toggle(
+        "active",
+        this.holdAttackPoseUntilEnd,
+      );
+      this.stageRenderer.setHoldAttackPoseUntilEnd(this.holdAttackPoseUntilEnd);
+      this.holdAttackPoseBtn.addEventListener("click", () => {
+        this.holdAttackPoseUntilEnd = !this.holdAttackPoseUntilEnd;
+        this.holdAttackPoseBtn?.classList.toggle(
+          "active",
+          this.holdAttackPoseUntilEnd,
+        );
+        this.stageRenderer.setHoldAttackPoseUntilEnd(
+          this.holdAttackPoseUntilEnd,
+        );
+        try {
+          localStorage.setItem(
+            "rmgr-viewer-hold-attack-pose",
+            String(this.holdAttackPoseUntilEnd),
+          );
+        } catch {
+          // Ignore localStorage write error
+        }
+        if (this.lastFrame && this.currentReplay) {
+          this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
+        }
+      });
+    }
 
     this.addNoteBtn.addEventListener("click", () => {
       if (!this.currentReplay) return;
@@ -3133,8 +3170,7 @@ export class MatchViewController {
     if (
       seated.length !== 2 ||
       this.perspectivePort === null ||
-      (!stageHeatmapBounds(replay.matchSettings?.stageId) &&
-        !stageBlastZone(replay.matchSettings?.stageId))
+      !supportsNeutralAnalysis(replay.matchSettings?.stageId)
     ) {
       this.neutralHeatmapSection.hidden = true;
       return;
@@ -3347,7 +3383,11 @@ export class MatchViewController {
         ev.kind === "angel-avoid-success" ||
         ev.kind === "angel-avoid-failure",
     );
-    if (this.perspectivePort === null || this.matchEvents.length === 0) {
+    const analysed = supportsNeutralAnalysis(replay.matchSettings?.stageId);
+    if (
+      this.perspectivePort === null ||
+      (analysed && this.matchEvents.length === 0)
+    ) {
       this.statsPanel.appendChild(this.statsEmpty);
       this.statsEmpty.hidden = false;
       this.recoveryWidget.hidden = true;
@@ -3478,6 +3518,32 @@ export class MatchViewController {
       this.statsPanel.appendChild(row);
     };
 
+    const addAngelRow = (): void =>
+      addRow(
+        tr.angelAvoid,
+        angelStats.avoidSuccesses,
+        angelStats.avoidSituations,
+        "pct-success",
+        this.matchupBaseline?.angelAvoidPct,
+      );
+
+    // The angel platform is the same everywhere; everything else is stage
+    // analysis.
+    if (!analysed) {
+      addAngelRow();
+      const note = document.createElement("p");
+      note.className = "stat-subdetail";
+      note.textContent = tr.neutralAnalysisDreamLandOnly;
+      this.statsPanel.appendChild(note);
+      this.buildSituationWidgets(replay);
+      this.renderNeutralHitsPanel(replay);
+      this.renderCombosPanel(replay);
+      this.renderMicroStatsPanel(replay);
+      this.renderDIPanel(replay);
+      this.renderCharacterMetaPanel(replay);
+      return;
+    }
+
     addRow(
       tr.recovery,
       stats.recoverySuccesses,
@@ -3490,8 +3556,8 @@ export class MatchViewController {
     // above already exclude "hopeless" situations entirely (see computeEdgeGuardStats' doc
     // comment); this section adds a further, purely additive contestable-only view on top, plus
     // the ledge-hog-opportunity stat. Hidden entirely when there's nothing classified to show
-    // (non-Dream-Land matches, or a match with no classifier-supported characters involved).
-    if (replay.matchSettings?.stageId === DREAM_LAND_STAGE_ID) {
+    // (matches without Dream Land's ground, or a match with no classifier-supported characters involved).
+    if (supportsNeutralAnalysis(replay.matchSettings?.stageId)) {
       const classified = classifiedSituations;
       const recovering = classified.filter(
         (s) => s.recoveringPort === this.perspectivePort,
@@ -3698,13 +3764,7 @@ export class MatchViewController {
       ledgeStats.ledgeTrapOver100Situations,
       this.matchupBaseline?.ledgeTrapPct,
     );
-    addRow(
-      tr.angelAvoid,
-      angelStats.avoidSuccesses,
-      angelStats.avoidSituations,
-      "pct-success",
-      this.matchupBaseline?.angelAvoidPct,
-    );
+    addAngelRow();
     addValueRow(
       tr.neutralHitsPerStock,
       neutralStats.averageHitsPerStock !== null
@@ -3750,7 +3810,7 @@ export class MatchViewController {
     if (
       this.perspectivePort === null ||
       this.matchEvents.length === 0 ||
-      replay.matchSettings?.stageId !== DREAM_LAND_STAGE_ID
+      !supportsNeutralAnalysis(replay.matchSettings?.stageId)
     ) {
       this.recoveryWidget.hidden = true;
       this.edgeGuardWidget.hidden = true;
@@ -4687,7 +4747,9 @@ export class MatchViewController {
     if (items.length === 0) {
       const empty = document.createElement("div");
       empty.className = "situation-empty";
-      empty.textContent = tr.noNeutralHits;
+      empty.textContent = supportsNeutralAnalysis(replay.matchSettings?.stageId)
+        ? tr.noNeutralHits
+        : tr.neutralAnalysisDreamLandOnly;
       this.neutralHitsList.appendChild(empty);
       return;
     }
