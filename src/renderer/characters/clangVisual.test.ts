@@ -11,7 +11,7 @@ import {
   isAnyClangState,
   isClangRecoilState,
   isClangState,
-} from "../common/actionStates.js";
+} from "../common/index.js";
 import { drawPlayer } from "./characterRenderer.js";
 import { getClangSilhouetteColors } from "./comboEscapeGapRenderer.js";
 
