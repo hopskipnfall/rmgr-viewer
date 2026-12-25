@@ -12,7 +12,7 @@ async function show(file?: File) {
   document.getElementById("privacy")!.hidden = !!file;
   label.textContent = file ? "Your replay" : "Playable demo";
   match.textContent = "";
-  const title = await load(file ?? demo, file ? 0 : 409);
+  const title = await load(file ?? demo, file ? 0 : 1687);
   if (generation === current) match.textContent = title ?? "";
 }
 document.getElementById("open")!.onclick = () => picker.click();

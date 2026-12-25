@@ -29,7 +29,7 @@ export function createPlayer() {
   const canvas = root.querySelector("canvas")!;
   const renderer = new StageRenderer(canvas);
   renderer.setAppTheme("dark");
-  renderer.setBackgroundTheme("mountain");
+  renderer.setBackgroundTheme("grid");
   renderer.setMagnifierEnabled(true);
   renderer.setAnimationMode(true);
   const camera = new Camera(1, 1);

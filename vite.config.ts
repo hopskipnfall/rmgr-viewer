@@ -31,7 +31,7 @@ export default defineConfig(({ mode }) =>
                 });
               copyFileSync("public/rewind.svg", "dist-pages/rewind.svg");
               copyFileSync(
-                "public/replays/20260822-222803-Harold-George-23.rmgr",
+                "public/replays/20260825-105731-George-Harold.rmgr",
                 "dist-pages/demo.rmgr",
               );
             },
