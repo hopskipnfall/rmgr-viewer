@@ -88,6 +88,7 @@ export async function importReplayFiles(
   for (let i = 0; i < total; i++) {
     const file = rmgrFiles[i]!;
     await work?.ready();
+    if (work?.stopping?.()) break;
     onProgress?.({
       loaded: i,
       total,
@@ -110,7 +111,10 @@ export async function importReplayFiles(
       game.summary.source = file;
       games.push(game);
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") throw err;
+      if (err instanceof DOMException && err.name === "AbortError") {
+        if (work?.stopping?.()) break;
+        throw err;
+      }
       errors.push({
         fileName: file.name,
         error: (err as Error).message || "Unknown error while parsing replay",

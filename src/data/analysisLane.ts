@@ -4,6 +4,8 @@ import type { ReplayFileSource } from "./replayFileSource";
 export interface AnalysisWork {
   ready(): Promise<void>;
   analyze(file: ReplayFileSource, indexOnly?: boolean): Promise<ImportedGame>;
+  /** True once no further file may be started. */
+  stopping?(): boolean;
 }
 
 /** One bounded background job. A synchronous detector cannot service a pause
@@ -13,7 +15,7 @@ export class AnalysisLane implements AnalysisWork {
   private worker?: Worker;
   private interrupt?: () => void;
   private blocked?: Promise<void>;
-  private resume?: () => void;
+  private release?: () => void;
   private tail = Promise.resolve();
 
   constructor(
@@ -43,6 +45,7 @@ export class AnalysisLane implements AnalysisWork {
         check();
       },
       analyze: (file, indexOnly) => this.analyze(file, indexOnly, check),
+      stopping: () => this.stopRequested,
     };
   }
   private playing = false;
@@ -55,17 +58,29 @@ export class AnalysisLane implements AnalysisWork {
     this.paused = paused;
     this.updateGate();
   }
+  private stopRequested = false;
+  /** A safe point before an update: the file being analyzed finishes, no other starts. */
+  stop() {
+    this.stopRequested = true;
+    this.setPaused(false);
+  }
+  resume() {
+    this.stopRequested = false;
+  }
+  private checkStop() {
+    if (this.stopRequested) throw new DOMException("Stopped", "AbortError");
+  }
   private updateGate() {
     const active = this.paused || this.playing;
     if (active && !this.blocked) {
       this.blocked = new Promise((resolve) => {
-        this.resume = resolve;
+        this.release = resolve;
       });
       this.dispose();
     } else if (!active && this.blocked) {
       this.blocked = undefined;
-      this.resume?.();
-      this.resume = undefined;
+      this.release?.();
+      this.release = undefined;
     }
   }
 
@@ -93,8 +108,10 @@ export class AnalysisLane implements AnalysisWork {
   ): Promise<ImportedGame> {
     for (;;) {
       await this.ready();
+      this.checkStop();
       check();
       const bytes = await file.read();
+      this.checkStop();
       check();
       if (this.blocked) continue;
       const worker = (this.worker ??= this.create());

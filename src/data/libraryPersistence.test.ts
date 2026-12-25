@@ -406,3 +406,30 @@ it("indexes without counters and only runs an approved analysis on the selected 
     0,
   );
 }, 30000);
+
+it("saves the finished files before stopping for an update", async () => {
+  const store = await freshStore();
+  let stopping = false;
+  const analyzed: string[] = [];
+  const run = importIntoLibrary(store, demoFiles(), undefined, undefined, {
+    work: {
+      ready: async () => {},
+      stopping: () => stopping,
+      async analyze(file) {
+        analyzed.push(file.name);
+        const game = await importer.analyzeBytes(
+          await file.read(),
+          file.name,
+          file.meta,
+        );
+        // Asked to stop while the second file is being analyzed.
+        stopping = analyzed.length === 2;
+        return game;
+      },
+    },
+    publish: () => {},
+  });
+  await expect(run).rejects.toMatchObject({ name: "AbortError" });
+  expect(analyzed).toHaveLength(2);
+  expect(await store.getAll()).toHaveLength(2);
+}, 30000);

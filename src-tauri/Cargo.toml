@@ -6,7 +6,7 @@ edition = "2021"
 license = "GPL-3.0-only"
 
 [workspace]
-members = ["catalog"]
+members = ["catalog", "updater-core"]
 resolver = "2"
 
 [build-dependencies]
@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 rmgr-catalog = { path = "catalog" }
+rmgr-updater-core = { path = "updater-core" }
 serde_json = "1"
 uuid = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
@@ -23,6 +24,13 @@ tauri-plugin-fs = { version = "2", features = ["watch"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-store = "2"
 tauri-plugin-persisted-scope = "2"
+tauri-plugin-updater = "2"
+# The rest are already built as part of the updater plugin, except `open`.
+# Plain manifest request for installs that only link to a release, with the plugin's TLS stack.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# Opens a release page from Rust, so the webview never supplies a URL.
+open = "5"
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2"

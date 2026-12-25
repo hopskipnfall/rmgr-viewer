@@ -62,7 +62,8 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_PROD_UPDATER_PUBLIC_KEY"
+      "pubkey": "REPLACE_WITH_PROD_UPDATER_PUBLIC_KEY",
+      "requireSignedVersion": true
     }
   }
 }

@@ -168,7 +168,7 @@ em:after {
   font-size: 18px;
   margin-top: 28px;
 }
-.download:hover,
+a.download:hover,
 .fields button:hover {
   text-decoration: none;
   transform: translate(-1px, -1px);
@@ -180,6 +180,13 @@ em:after {
   fill: none;
   stroke-width: 2.3;
   stroke-linejoin: round;
+}
+.download.soon {
+  background: none;
+  color: inherit;
+  border-style: dashed;
+  box-shadow: none;
+  margin-bottom: 0;
 }
 .systems,
 figcaption,
