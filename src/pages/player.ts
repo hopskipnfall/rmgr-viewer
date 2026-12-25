@@ -158,7 +158,6 @@ export function createPlayer() {
       scrub.max = String(replay.frames.length - 1);
       controls.setFrameCount(replay.frames.length, 0, frame);
       canvas.setAttribute("aria-label", title);
-      return title;
     } catch (e) {
       if (pending !== request) return;
       active = undefined;

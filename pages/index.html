@@ -6,7 +6,7 @@
     <title>RMGR Viewer · Smash 64 replay analysis</title>
     <meta
       name="description"
-      content="Watch Super Smash Bros. 64 and Smash Remix recordings frame by frame. Try a replay in your browser or get the desktop app for session review."
+      content="Review Smash 64 and Smash Remix matches faster. Jump straight to neutral hits, edge guards and recoveries, or watch them in sync with your YouTube VOD."
     />
     <link rel="icon" href="/rewind.svg" />
     <link rel="stylesheet" href="../src/pages/site.css" />
@@ -20,18 +20,18 @@
         >rmgr<span>viewer</span></a
       >
       <nav>
-        <a href="#desktop">Desktop app</a><a href="#embed">Embed</a
-        ><a href="https://github.com/hopskipnfall/rmgr-viewer">GitHub ↗</a>
+        <a href="https://github.com/hopskipnfall/rmgr-viewer">GitHub ↗</a>
       </nav>
     </header>
     <main>
       <section class="hero wrap">
         <div class="intro">
           <p class="tag">Smash 64 &amp; Smash Remix</p>
-          <h1>See every<br /><em>frame.</em></h1>
+          <h1>Where did I<br /><em>get hit?</em></h1>
           <p class="lede">
-            Replay your matches, revisit tricky exchanges and track your
-            progress across sessions with RMGR Viewer.
+            RMGR Viewer takes you straight to each hit you took in neutral.
+            Replay the seconds before it, then jump to the next exchange without
+            searching through a VOD.
           </p>
           <a
             class="download"
@@ -42,10 +42,123 @@
           >
           <p class="systems">Desktop downloads · Windows, macOS &amp; Linux</p>
         </div>
+
+        <figure id="review">
+          <a
+            class="deck screenshot"
+            href="#review"
+            target="_blank"
+            rel="noopener"
+            aria-label="Open the desktop review screenshot at full size"
+          >
+            <img
+              src="./review.png"
+              width="1590"
+              height="1061"
+              alt="Desktop review of George’s Captain Falcon against Harold’s Pikachu. The neutral hit list highlights a missed Z cancel at 0:31."
+            />
+          </a>
+          <figcaption>
+            <span
+              ><strong>0:31 · Missed Z cancel</strong> — hit 3 of 12 in
+              neutral</span
+            ><a href="#review" target="_blank" rel="noopener">Full size ↗</a>
+          </figcaption>
+        </figure>
+      </section>
+      <section id="desktop">
+        <div class="wrap">
+          <h2>Inside the desktop app</h2>
+          <div class="features">
+            <article>
+              <img src="/characters/pikachu.svg" alt="" />
+              <div>
+                <h3>Review one situation</h3>
+                <p>
+                  Watch every missed recovery or failed edge guard across a game
+                  or a whole session.
+                </p>
+              </div>
+            </article>
+            <article>
+              <img src="/characters/captain_falcon.svg" alt="" />
+              <div>
+                <h3>Sync a YouTube VOD</h3>
+                <p>
+                  Link a recording to your YouTube video. Jump to a hit in the
+                  replay and watch the same exchange in the original footage.
+                </p>
+              </div>
+            </article>
+            <article>
+              <img src="/characters/yoshi.svg" alt="" />
+              <div>
+                <h3>Study the timing</h3>
+                <p>
+                  Loop an exchange, slow it down or step through it frame by
+                  frame with controller inputs visible.
+                </p>
+              </div>
+            </article>
+            <article>
+              <img src="/characters/kirby.svg" alt="" />
+              <div>
+                <h3>Organize your matches</h3>
+                <p>
+                  Point the app at your RMG-K folder. New games appear
+                  automatically, grouped by session, date and opponent.
+                </p>
+              </div>
+            </article>
+            <article>
+              <img src="/characters/fox.svg" alt="" />
+              <div>
+                <h3>Find a clip</h3>
+                <p>
+                  Search for combos or edge guards across your recordings and
+                  jump to the ones you want to watch again.
+                </p>
+              </div>
+            </article>
+            <article>
+              <img src="/characters/mario.svg" alt="" />
+              <div>
+                <h3>Track a matchup</h3>
+                <p>
+                  Compare your neutral score across sessions. See which openings
+                  you created and how your opponent caught you.
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section id="embed" class="wrap">
+        <div class="embedInfo">
+          <h2>Embed a replay</h2>
+          <p>
+            This is the player you can put on any site that supports iframes.
+            Try the sample or open a .rmgr file from your device.
+          </p>
+          <p>
+            To share your own match, host the file at a public HTTPS URL and
+            paste it below. Your file host must allow cross-origin requests from
+            <strong id="origin"></strong>.
+          </p>
+          <form>
+            <label for="url">Replay URL</label>
+            <div class="fields">
+              <input type="url" id="url" required /><button>Copy iframe</button>
+            </div>
+            <output aria-live="polite"></output>
+            <textarea readonly hidden aria-label="Embed code"></textarea>
+          </form>
+        </div>
         <div class="demo" id="demo">
           <div class="deck">
             <div class="demoHead">
               <strong id="label">Playable demo</strong
+              ><button hidden id="reset">Back to demo</button
               ><button id="open">Open .rmgr file</button
               ><input type="file" accept=".rmgr" hidden id="picker" />
             </div>
@@ -56,66 +169,7 @@
               aria-label="Replay player"
             ></div>
           </div>
-          <div class="caption">
-            <span id="match"></span
-            ><button hidden id="reset">Back to demo</button
-            ><span id="privacy">Your files stay on your device.</span>
-          </div>
         </div>
-      </section>
-      <section id="desktop">
-        <div class="wrap">
-          <h2>Inside the desktop app</h2>
-          <div class="features">
-            <article>
-              <img src="/characters/kirby.svg" alt="" />
-              <div>
-                <h3>Find a game</h3>
-                <p>
-                  Choose your RMG-K folder once. Browse sessions by date,
-                  opponent and character.
-                </p>
-              </div>
-            </article>
-            <article>
-              <img src="/characters/pikachu.svg" alt="" />
-              <div>
-                <h3>Review a decision</h3>
-                <p>
-                  Jump to a neutral hit or a missed recovery. Step back a few
-                  frames to see your options.
-                </p>
-              </div>
-            </article>
-            <article>
-              <img src="/characters/yoshi.svg" alt="" />
-              <div>
-                <h3>Track a matchup</h3>
-                <p>
-                  Compare neutral openings, edge guards and recoveries across
-                  play sessions.
-                </p>
-              </div>
-            </article>
-          </div>
-        </div>
-      </section>
-      <section id="embed" class="wrap">
-        <div>
-          <h2>Embed a replay</h2>
-          <p>
-            Paste a public HTTPS link to a .rmgr file. The file host must allow
-            cross-origin requests from <strong id="origin"></strong>.
-          </p>
-        </div>
-        <form>
-          <label for="url">Replay URL</label>
-          <div class="fields">
-            <input type="url" id="url" required /><button>Copy iframe</button>
-          </div>
-          <output aria-live="polite"></output>
-          <textarea readonly hidden aria-label="Embed code"></textarea>
-        </form>
       </section>
     </main>
     <footer class="wrap">

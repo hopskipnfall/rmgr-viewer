@@ -57,7 +57,7 @@ header,
 nav,
 .brand,
 .demoHead,
-.caption,
+figcaption,
 footer,
 .fields {
   display: flex;
@@ -96,7 +96,7 @@ nav {
   padding: clamp(52px, 6vw, 94px) 0;
 }
 .tag,
-.demoHead strong {
+.demoHead strong:not([hidden]) {
   font:
     bold 18px Barlow,
     sans-serif;
@@ -129,7 +129,7 @@ p {
 }
 h1 {
   font:
-    700 clamp(76px, 8.6vw, 121px)/0.88 Barlow,
+    700 clamp(66px, 7.25vw, 104px)/0.88 Barlow,
     Impact,
     sans-serif;
   letter-spacing: -0.036em;
@@ -182,7 +182,7 @@ em:after {
   stroke-linejoin: round;
 }
 .systems,
-.caption,
+figcaption,
 footer {
   font-size: 14px;
   color: #535467;
@@ -191,8 +191,30 @@ footer {
 .systems {
   margin-top: 15px;
 }
-.demo {
+figure,
+.demo,
+.embedInfo {
   min-width: 0;
+  margin: 0;
+}
+.screenshot,
+.screenshot img {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  cursor: zoom-in;
+}
+.screenshot img {
+  height: auto;
+  box-shadow: 0 4px 0 var(--ink);
+}
+figcaption strong,
+figcaption a {
+  color: var(--ink);
+  font-weight: 800;
+}
+.embedInfo form {
+  margin-top: 22px;
 }
 .deck {
   position: relative;
@@ -234,16 +256,11 @@ footer {
   border-radius: 0 0 14px 14px;
   box-shadow: 0 5px var(--ink);
 }
-.caption {
+figcaption {
   margin: 38px 0 0;
   gap: 3px 10px;
   flex-wrap: wrap;
   font-size: 13px;
-}
-#match {
-  overflow-wrap: anywhere;
-  font-weight: 800;
-  color: var(--ink);
 }
 #desktop {
   padding: 52px 0 62px;
@@ -261,7 +278,7 @@ h2 {
 .features {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 4%;
+  gap: 32px 4%;
   margin-top: 34px;
 }
 article {
@@ -343,13 +360,17 @@ footer a {
     justify-items: start;
     align-items: center;
   }
+  .intro .tag {
+    align-self: end;
+  }
   .intro .tag,
   h1 {
     grid-column: 1;
   }
   h1 {
+    align-self: start;
     grid-row: 2/5;
-    font-size: clamp(60px, 10vw, 90px);
+    font-size: clamp(49px, 8.3vw, 76px);
     margin-bottom: 0;
   }
   .lede,
@@ -366,14 +387,14 @@ footer a {
     margin-top: 16px;
   }
   .features {
-    gap: 18px;
+    gap: 32px 18px;
   }
   article {
     flex-direction: column;
   }
   #embed {
     grid-template-columns: 1fr;
-    gap: 24px;
+    gap: 36px;
   }
 }
 @media (max-width: 620px) {
@@ -389,9 +410,7 @@ footer a {
   nav {
     font-size: 14px;
   }
-  nav a:first-child {
-    display: none;
-  }
+
   .intro {
     display: block;
   }
@@ -399,20 +418,20 @@ footer a {
     padding: 32px 0 42px;
   }
   h1 {
-    font-size: clamp(60px, 18vw, 90px);
+    font-size: clamp(46px, 15vw, 83px);
     margin: 12px 0 20px;
   }
 
   h1 em {
     white-space: nowrap;
   }
-  .caption {
+  figcaption {
     margin-top: 26px;
   }
   .demoHead {
     padding: 10px 12px;
   }
-  .demoHead strong {
+  .demoHead strong:not([hidden]) {
     font-size: 15px;
   }
   .demo #player {
