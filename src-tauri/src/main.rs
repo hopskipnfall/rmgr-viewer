@@ -11,6 +11,8 @@ use std::{
 
 use tauri::{Emitter, Manager};
 
+mod updates;
+
 const OPEN_REPLAY_FILES_EVENT: &str = "open-replay-files";
 
 // Custom D-Bus ID avoids the leading digit in the identifier ("12cb"), which D-Bus rejects as a
@@ -324,9 +326,13 @@ async fn open_library(app: tauri::AppHandle, root: String) -> Result<uuid::Uuid,
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("libraries");
-    tauri::async_runtime::spawn_blocking(move || rmgr_catalog::open_library(&parent, root))
-        .await
-        .map_err(|e| e.to_string())?
+    let writes = app.state::<updates::Writes>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _writing = writes.begin();
+        rmgr_catalog::open_library(&parent, root)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -344,7 +350,9 @@ async fn trash_recording(
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("libraries");
+    let writes = app.state::<updates::Writes>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
+        let _writing = writes.begin();
         rmgr_catalog::trash_recording(&parent, library, &id, archive, |root, path| {
             let settings = app.store("settings.json").map_err(|e| e.to_string())?;
             let current = settings.get("libraryRoot");
@@ -385,9 +393,13 @@ async fn library_request(
         .app_data_dir()
         .map_err(|e| e.to_string())?
         .join("libraries");
-    tauri::async_runtime::spawn_blocking(move || rmgr_catalog::execute(&parent, library, request))
-        .await
-        .map_err(|e| e.to_string())?
+    let writes = app.state::<updates::Writes>().inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _writing = writes.begin();
+        rmgr_catalog::execute(&parent, library, request)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -450,19 +462,34 @@ fn main() {
 
     builder
         .manage(OpenedFiles::default())
+        .manage(updates::Writes::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_persisted_scope::init())
+        // Used only from Rust: the webview has no updater permission.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             open_library,
             library_request,
             trash_recording,
             take_opened_files,
             read_opened_file,
-            classify_opened_file
+            classify_opened_file,
+            updates::updater_state,
+            updates::updater_check,
+            updates::updater_download,
+            updates::updater_cancel,
+            updates::updater_confirm_install,
+            updates::updater_install,
+            updates::updater_defer,
+            updates::updater_set_automatic,
+            updates::updater_set_playback,
+            updates::updater_view_release,
+            updates::updater_other_edition
         ])
         .setup(|app| {
+            app.manage(updates::Updates::new(app.handle()));
             let cwd = std::env::current_dir().ok();
             let paths = extract_rmgr_paths_from_args(std::env::args_os(), cwd.as_deref());
             handle_opened_paths(app.handle(), paths);

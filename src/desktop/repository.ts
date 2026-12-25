@@ -39,7 +39,27 @@ export function desktopRepository(library: string) {
     tail = result.catch(() => {});
     return result;
   }
+  const writing = new Set<Promise<unknown>>();
+  let failed = 0;
+  function write<T>(result: Promise<T>): Promise<T> {
+    writing.add(result);
+    void result.then(
+      () => writing.delete(result),
+      () => {
+        failed++;
+        writing.delete(result);
+      },
+    );
+    return result;
+  }
+  async function settle() {
+    await tail;
+    while (writing.size) await Promise.allSettled([...writing]);
+  }
   function mutate<T>(work: () => Promise<T>, update?: () => void): Promise<T> {
+    return write(applied(work, update));
+  }
+  function applied<T>(work: () => Promise<T>, update?: () => void): Promise<T> {
     return queued(async () => {
       try {
         const result = await work();
@@ -99,20 +119,27 @@ export function desktopRepository(library: string) {
   return {
     store,
     page,
+    /** Resolves once every write made so far has finished, well or not. */
+    settle,
+    /** How many writes have failed. */
+    failures: () => failed,
     get: async (id: string) => (await call<StoredGame[]>("get", { id }))[0],
     byPath: (path: string) => call<StoredGame[]>("byPath", { path }),
     trashRecording: (id: string, archive: boolean) =>
-      invoke<boolean>("trash_recording", { library, id, archive }),
+      write(invoke<boolean>("trash_recording", { library, id, archive })),
     readAnnotations: () => call<Annotation[]>("readAnnotations"),
     editAnnotations: (changes: readonly Change[]) =>
-      call("editAnnotations", { changes }),
+      write(call("editAnnotations", { changes })),
     beginAnalysis: (game: StoredGame, version: number) =>
-      call<string>("beginAnalysis", {
-        id: game.id,
-        hash: game.contentHash,
-        version,
-      }),
-    cancelAnalysis: (ticket: string) => call("cancelAnalysis", { ticket }),
+      write(
+        call<string>("beginAnalysis", {
+          id: game.id,
+          hash: game.contentHash,
+          version,
+        }),
+      ),
+    cancelAnalysis: (ticket: string) =>
+      write(call("cancelAnalysis", { ticket })),
     finishAnalysis: (ticket: string, game: StoredGame) =>
       mutate(() => call("finishAnalysis", { ticket, game })),
   };

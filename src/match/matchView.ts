@@ -4824,7 +4824,8 @@ export class MatchViewController {
 
     const textarea = document.createElement("textarea");
     textarea.className = "note-composer-input";
-    textarea.value = initialText;
+    // Also the default, so an update can tell an unsaved draft apart.
+    textarea.defaultValue = initialText;
     textarea.placeholder = tr.notePlaceholder;
     textarea.addEventListener("click", (ev) => ev.stopPropagation());
     wrap.appendChild(textarea);

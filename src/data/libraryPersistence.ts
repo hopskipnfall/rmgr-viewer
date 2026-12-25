@@ -269,6 +269,9 @@ export async function importIntoLibrary(
         additions,
       );
     }
+    // Everything analyzed so far is saved. Leave the rest for another scan.
+    if (background?.work.stopping?.())
+      throw new DOMException("Stopped", "AbortError");
     offset = end;
   }
   if (!toParse.length)

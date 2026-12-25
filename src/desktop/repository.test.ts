@@ -93,3 +93,25 @@ it("discards partial pages on error and isolates separate folders", async () => 
   expect((await first.readSnapshot()).length).toBe(2);
   expect(invoke).toHaveBeenCalledTimes(7);
 });
+
+it("settles only after every write, and counts the ones that failed", async () => {
+  let release!: () => void;
+  invoke.mockReset();
+  invoke.mockImplementation((_command, { request }) =>
+    request.op === "editAnnotations"
+      ? new Promise<void>((resolve) => (release = resolve))
+      : Promise.reject(new Error("disk full")),
+  );
+  const repo = desktopRepository("library");
+  const edit = repo.editAnnotations([]);
+  const put = repo.store.putMany([row("a")]);
+  let settled = false;
+  const settling = repo.settle().then(() => (settled = true));
+  await expect(put).rejects.toThrow("disk full");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(settled).toBe(false);
+  release();
+  await edit;
+  await settling;
+  expect(repo.failures()).toBe(1);
+});

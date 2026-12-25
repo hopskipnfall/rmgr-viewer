@@ -302,6 +302,7 @@ function applyLanguage(lang: Language): void {
   if (langSelect.value !== lang) {
     langSelect.value = lang;
   }
+  updates?.render();
   libraryController?.updateTranslations();
   homeSidebarController?.updateTranslations();
   matchController?.updateStaticTranslations();
@@ -334,7 +335,17 @@ let desktopLibrary: {
   rescan(): Promise<void>;
   refresh(): void;
   analyze(game: GameSummary): void;
+  /** True while scanning, indexing or analyzing. */
+  busy(): boolean;
+  /** Resolves when the work under way has ended. */
+  settle(): Promise<unknown>;
 } | null = null;
+/** Desktop only, and absent from the website's build. */
+let updates: Awaited<
+  ReturnType<typeof import("./desktop/updates/panel").startUpdates>
+> | null = null;
+/** A project import saves in steps, then reloads. */
+let importingProject = false;
 /** Desktop SQLite project (notes, comments, identity, perspectives). Null on web. */
 let desktopProject: import("./desktop/sqliteProject").SqliteProject | null =
   null;
@@ -867,6 +878,7 @@ async function handleRouteChange(route: Route): Promise<void> {
     route.view === "edgeGuardWorkshop" ||
     route.view === "preview";
   analysis.setPlayback(playerRoute);
+  updates?.setPlayback(playerRoute);
   const inLibrary = route.view === "library" || route.view === "session";
   const reviewing = inLibrary && location.hash !== "#/settings";
   review.visible(reviewing, route.view === "session" ? route.id : undefined);
@@ -1422,6 +1434,8 @@ async function startDesktopLibrary(
   };
 
   desktopLibrary = {
+    busy: () => scanning,
+    settle: () => Promise.all([activeScan, openQueue]),
     rescan: scanAndWatch,
     refresh: controls.refresh,
     analyze(game) {
@@ -1773,6 +1787,7 @@ async function init(): Promise<void> {
     void (async () => {
       const file = importProjectInput.files?.[0];
       if (!file || !libraryStore) return;
+      importingProject = true;
       try {
         const parsed = parseProjectFile(await file.text());
         const result = await mergeProjectFile(parsed, libraryStore);
@@ -1809,6 +1824,7 @@ async function init(): Promise<void> {
               : String(err);
         }
       } finally {
+        importingProject = false;
         importProjectInput.value = "";
       }
     })();
@@ -2051,6 +2067,57 @@ async function init(): Promise<void> {
         appLoadingScreen.hidden = true;
       });
     }
+  });
+
+  // The mode test removes the updater from the website's build altogether.
+  if (import.meta.env.MODE !== "pages" && isTauri()) {
+    void startDesktopUpdates(mounted)
+      .then((started) => {
+        updates = started;
+        // The route may have changed while it was loading.
+        started.setPlayback(playerRoute);
+      })
+      .catch((err) => console.warn("Updater unavailable:", err));
+  }
+}
+
+async function startDesktopUpdates(
+  mounted: Exclude<DesktopStorage, "standalone">,
+) {
+  const { startUpdates } = await import("./desktop/updates/panel");
+  let failedBefore = 0;
+  return startUpdates({
+    playing: () => playerRoute,
+    idle: () => !playerRoute && !desktopLibrary?.busy(),
+    blocker() {
+      if (importingProject) return "importing";
+      const drafts = document.querySelectorAll<HTMLTextAreaElement>(
+        ".note-composer-input",
+      );
+      return [...drafts].some((d) => d.value !== d.defaultValue)
+        ? "draft"
+        : undefined;
+    },
+    async stopAnalysis() {
+      failedBefore = mounted?.repo.failures() ?? 0;
+      analysis.stop();
+      await desktopLibrary?.settle();
+    },
+    async saveAll() {
+      // Text areas that save on blur.
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (!mounted) return;
+      await mounted.repo.settle();
+      await mounted.project.flush();
+      await mounted.repo.settle();
+      if (mounted.repo.failures() !== failedBefore)
+        throw new Error("Some changes could not be saved.");
+    },
+    resume() {
+      analysis.resume();
+      // Picks up indexing that the stop cut short. Never starts analysis.
+      void desktopLibrary?.rescan();
+    },
   });
 }
 

@@ -87,3 +87,40 @@ it("keeps a user pause independent of playback and can stop a paused batch", asy
   finish(1);
   await restarted;
 });
+it("stops at a file boundary: the file in progress finishes, no other starts", async () => {
+  const { lane, workers, file, finish } = fixture();
+  const batch = lane.batch();
+  const first = batch.analyze(file);
+  const second = batch.analyze(file);
+  const refused = expect(second).rejects.toMatchObject({ name: "AbortError" });
+  await vi.waitFor(() =>
+    expect(workers[0]?.postMessage).toHaveBeenCalledOnce(),
+  );
+  lane.stop();
+  expect(batch.stopping?.()).toBe(true);
+  expect(workers[0]?.terminate).not.toHaveBeenCalled();
+  finish(0);
+  expect((await first).summary.source).toBe(file);
+  await refused;
+  expect(workers[0]?.postMessage).toHaveBeenCalledOnce();
+
+  lane.resume();
+  const later = lane.batch().analyze(file);
+  await vi.waitFor(() =>
+    expect(workers[0]?.postMessage).toHaveBeenCalledTimes(2),
+  );
+  finish(0);
+  await later;
+});
+it("releases a paused job when stopping, without restarting it", async () => {
+  const { lane, workers, file } = fixture();
+  const job = lane.analyze(file);
+  const refused = expect(job).rejects.toMatchObject({ name: "AbortError" });
+  await vi.waitFor(() =>
+    expect(workers[0]?.postMessage).toHaveBeenCalledOnce(),
+  );
+  lane.setPaused(true);
+  lane.stop();
+  await refused;
+  expect(workers).toHaveLength(1);
+});
