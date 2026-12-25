@@ -112,9 +112,15 @@ export function createPlayer() {
         controls.toggle();
         break;
       case "ArrowLeft":
-        controls.stepBackward();
+        controls.jumpBackwardAnimated(60);
         break;
       case "ArrowRight":
+        controls.jumpForwardAnimated(60);
+        break;
+      case ",":
+        controls.stepBackward();
+        break;
+      case ".":
         controls.stepForward();
         break;
       default:
