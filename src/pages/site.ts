@@ -1,19 +1,19 @@
 import { createPlayer } from "./player";
+// Vite fingerprints the screenshot when building the Pages site.
+const screenshot = document.querySelector<HTMLImageElement>(".screenshot img")!;
+for (const link of document.querySelectorAll<HTMLAnchorElement>("figure a")) {
+  link.href = screenshot.src;
+}
+
 const load = createPlayer();
 const picker = document.querySelector<HTMLInputElement>("#picker")!;
 const reset = document.querySelector<HTMLButtonElement>("#reset")!;
 const label = document.querySelector<HTMLElement>("#label")!;
-const match = document.querySelector<HTMLElement>("#match")!;
 const demo = new URL("demo.rmgr", location.href).href;
-let generation = 0;
-async function show(file?: File) {
-  const current = ++generation;
+function show(file?: File) {
   reset.hidden = !file;
-  document.getElementById("privacy")!.hidden = !!file;
-  label.textContent = file ? "Your replay" : "Playable demo";
-  match.textContent = "";
-  const title = await load(file ?? demo, file ? 0 : 409);
-  if (generation === current) match.textContent = title ?? "";
+  label.hidden = !!file;
+  return load(file ?? demo, file ? 0 : 1687);
 }
 document.getElementById("open")!.onclick = () => picker.click();
 picker.onchange = () => {
