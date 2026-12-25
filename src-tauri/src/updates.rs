@@ -63,8 +63,13 @@ fn now() -> u64 {
         .unwrap_or(0)
 }
 
+#[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
 fn installed_package(app: &AppHandle) -> (Package, bool) {
+    // Tauri only has this field on Linux.
+    #[cfg(target_os = "linux")]
     let appimage = app.env().appimage.map(PathBuf::from);
+    #[cfg(not(target_os = "linux"))]
+    let appimage: Option<PathBuf> = None;
     let package = match tauri::utils::platform::bundle_type() {
         Some(BundleType::Nsis) => Package::Nsis,
         Some(BundleType::AppImage) if appimage.is_some() => Package::AppImage,
