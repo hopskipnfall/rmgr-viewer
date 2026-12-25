@@ -1,27 +1,83 @@
 name: Release desktop app
 
+# A tag makes a draft release. Publishing it stays a manual step.
+# vX.Y.Z is a prod release, vX.Y.Z-dev.N a dev prerelease. See README "Releasing".
 on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
-  release:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      edition: ${{ steps.validate.outputs.edition }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Tag format, package.json version and the edition's committed public key.
+      - id: validate
+        run: npx tsx scripts/release/cli.ts validate
+        env:
+          TAG: ${{ github.ref_name }}
+
+  # Created once, up front, so the parallel builds cannot make duplicate drafts.
+  draft:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: draft
+        run: npx tsx scripts/release/cli.ts draft
+        env:
+          TAG: ${{ github.ref_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build:
+    needs: [validate, draft]
+    permissions:
+      contents: write
+    # Holds that edition's updater signing key.
+    environment: release-${{ needs.validate.outputs.edition }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          # macOS updates are manual, so its build never sees the signing key.
           - platform: macos-latest
             args: --target universal-apple-darwin
+            updater: false
           - platform: windows-latest
             args: ""
+            updater: true
           - platform: ubuntu-22.04
             args: ""
+            updater: true
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -40,13 +96,38 @@ jobs:
 
       - run: npm ci
 
-      # Unsigned: see README "Desktop app" for first-launch steps.
+      # No Apple or Windows publisher signing: see README "Desktop app".
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RMGR_EDITION: ${{ needs.validate.outputs.edition }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ matrix.updater && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ matrix.updater && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: RMGR Viewer ${{ github.ref_name }}
-          releaseDraft: true
-          prerelease: false
-          args: ${{ matrix.args }}
+          releaseId: ${{ needs.draft.outputs.release_id }}
+          # The manifest job writes one latest.json after every build finishes.
+          includeUpdaterJson: false
+          args: >-
+            ${{ matrix.args }}
+            ${{ needs.validate.outputs.edition == 'dev' && '--config src-tauri/tauri.dev.conf.json' || '' }}
+            ${{ matrix.updater && '--config src-tauri/tauri.release.conf.json' || '' }}
+
+  manifest:
+    needs: [validate, draft, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/release/cli.ts manifest
+        env:
+          TAG: ${{ github.ref_name }}
+          RELEASE_ID: ${{ needs.draft.outputs.release_id }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

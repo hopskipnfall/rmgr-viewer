@@ -43,10 +43,20 @@ npm run format:check
 
 A Tauri desktop build (macOS, Windows, Linux) points at a library folder and keeps read access to it, so replays never need re-importing, and new recordings appear automatically.
 
-**Install.** Download the installer for your OS from the [Releases](https://github.com/hopskipnfall/rmgr-viewer/releases) page (`.dmg`, `.msi`/`-setup.exe`, `.AppImage`/`.deb`). Builds are unsigned, so the first launch needs one extra step:
+**Install.** Download the installer for your OS from the [Releases](https://github.com/hopskipnfall/rmgr-viewer/releases) page.
 
-- **macOS (Gatekeeper):** right-click the app and choose Open, then Open again. Or run `xattr -dr com.apple.quarantine "/Applications/RMGR Viewer.app"`.
-- **Windows (SmartScreen):** click More info, then Run anyway.
+| OS      | Download                                 | Updating                                                                                     |
+| ------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Windows | `-setup.exe`                             | Run the newer installer.                                                                     |
+| Linux   | `.AppImage` (portable), `.deb` or `.rpm` | Replace the AppImage or install the newer package. Only the packages register `.rmgr` files. |
+| macOS   | universal `.dmg`                         | Quit the app and replace it in Applications.                                                 |
+
+The app does not check for updates yet. The installers have no Apple notarization or Windows publisher signature, so the first launch may be blocked:
+
+- **macOS (Gatekeeper):** if you trust the download, open **System Settings → Privacy & Security** after the blocked launch and choose **Open Anyway** ([Apple's guidance](https://support.apple.com/en-us/102445)). Managed Macs may not allow this.
+- **Windows (SmartScreen):** if you trust the download, click **More info**, then **Run anyway** when offered.
+
+**Editions.** **RMGR Viewer** is the stable build. **RMGR Viewer Dev** is a prerelease build that installs alongside it with its own library and settings, and does not register `.rmgr` files. Both can read the same replay folder.
 
 **Library folder.** On first launch, choose the folder where RMG-K saves recordings or open a single replay. Returning users keep their chosen folder. It watches the folder, skips empty recordings and never edits replay files. **Rescan** checks for changes.
 
@@ -58,13 +68,47 @@ Use **Settings → Removed replays** to show hidden games again. For playback or
 
 **Pause** holds the current job until you resume. **Stop** keeps completed batches. Use **Rescan** to finish indexing or select the relevant stats action to continue. Opening the player automatically suspends background work until you leave it. A manual pause stays in effect.
 
-**Opening `.rmgr` files.** The installer associates `.rmgr` files with RMGR Viewer on macOS, Windows, and Linux (`.deb`/`.rpm`). Opening a `.rmgr` file from Finder, File Explorer, or your file manager launches RMGR Viewer (or focuses the running window) and loads that game directly. Files outside your library folder open for playback without being added to your library stats.
+**Opening `.rmgr` files.** The stable Windows installer, macOS app and Linux `.deb`/`.rpm` packages associate `.rmgr` files with RMGR Viewer. The AppImage does not. Opening a `.rmgr` file from Finder, File Explorer, or your file manager launches RMGR Viewer (or focuses the running window) and loads that game directly. Files outside your library folder open for playback without being added to your library stats.
 
 **Desktop storage.** Each selected folder has its own SQLite database in app data. The app indexes recordings from scratch on first use. It leaves old project files and browser caches untouched. To bring in previously exported data, use **Import project** in Settings. Use **Export project** before moving a replay folder or changing computers.
 
 **Bringing over web data.** The desktop app has its own storage. Import a previously exported project in the desktop app to carry over notes, comments and settings. The public viewer leaves earlier browser libraries untouched.
 
-**Development.** Requires the Rust toolchain and [Tauri's platform prerequisites](https://tauri.app/start/prerequisites/). Run `npm run tauri:dev` (or `npm run tauri:build`).
+**Development.** Requires the Rust toolchain and [Tauri's platform prerequisites](https://tauri.app/start/prerequisites/). Run `npm run tauri:dev` (or `npm run tauri:build`). These build the stable edition. For the dev edition, set `RMGR_EDITION=dev` and pass the override, for example `RMGR_EDITION=dev npm run tauri:dev -- --config src-tauri/tauri.dev.conf.json`. No signing key is needed locally.
+
+## Releasing
+
+For maintainers. Pushing a tag builds a **draft** release; nothing is public until you publish it.
+
+|                    | Prod                        | Dev                             |
+| ------------------ | --------------------------- | ------------------------------- |
+| Version and tag    | `0.2.0`, `v0.2.0`           | `0.3.0-dev.1`, `v0.3.0-dev.1`   |
+| GitHub environment | `release-prod`              | `release-dev`                   |
+| Public key in      | `src-tauri/tauri.conf.json` | `src-tauri/tauri.dev.conf.json` |
+| Publish as         | release, set as latest      | prerelease, never latest        |
+
+### Once, before the first release
+
+1. Make a separate key pair for each edition, each with its own strong password, outside the repository:
+
+   ```bash
+   npx tauri signer generate -w ~/rmgr-keys/prod.key
+   npx tauri signer generate -w ~/rmgr-keys/dev.key
+   ```
+
+2. Commit the contents of each `.pub` file as `plugins.updater.pubkey` in the config listed above, replacing the placeholder. Releases fail while the placeholder is there.
+3. In the repository settings, create the `release-prod` and `release-dev` environments, limit their deployments to `v*` tags, and add to each the secrets `TAURI_SIGNING_PRIVATE_KEY` (the private key file's contents) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Leave GitHub's immutable releases setting off, because the dev feed replaces a release asset.
+5. Back up both private keys and passwords, encrypted and offline. A lost key means everyone on that edition has to reinstall by hand.
+
+### Each release
+
+1. Set the version on master, for example `npm version 0.3.0-dev.1 --no-git-tag-version`, and commit `package.json` and `package-lock.json`.
+2. Tag that commit with an annotated tag. Its message becomes the plain-text release notes: `git tag -a v0.3.0-dev.1`, then `git push origin v0.3.0-dev.1`.
+3. Wait for **Release desktop app** to finish. Check that the draft has the Windows, Linux and macOS installers and `latest.json`, and test them.
+4. Publish the draft. For prod, keep **Set as the latest release** checked, then check that [the prod feed](https://github.com/hopskipnfall/rmgr-viewer/releases/latest/download/latest.json) shows the new version. Correct a bad release with a higher version.
+
+Publishing a dev release starts the **Dev update feed** workflow, which copies the highest published dev version's `latest.json` to the `dev-feed` prerelease and never moves it backward. For the very first dev release, and if both manifests on `dev-feed` are lost, run it by hand on master with **bootstrap** checked (the automatic run fails until then). Running it again on master is also how to retry.
 
 ## GitHub Pages and embeds
 
