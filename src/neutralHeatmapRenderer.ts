@@ -1,12 +1,14 @@
 import { MAIN_PLAYER_COLOR } from "./players.js";
+import { stageBlastZone } from "@hopskipnfall/rmgr-analysis";
 import {
-  stageBlastZone,
   stageGeometry,
   stageHeatmapBounds,
   stageSlopes,
+} from "@hopskipnfall/rmgr-analysis/drawing";
+import {
   type HeatmapPoint,
   type HeatmapPoints,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/detectors";
 
 export type HeatmapTarget = "me" | "opponent";
 

@@ -1,10 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { detectMainCharacter } from "./mainCharacter.js";
 import type { GameSummary } from "./gameSummary.js";
-import {
-  type RawCounters,
-  DREAM_LAND_STAGE_ID,
-} from "@hopskipnfall/rmgr-analysis";
+import { type RawCounters } from "@hopskipnfall/rmgr-analysis";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis/drawing";
 import { createDefaultIdentity } from "./identity.js";
 
 function makeSummary(id: string, yourChar: number): GameSummary {

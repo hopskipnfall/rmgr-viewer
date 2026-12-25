@@ -1,10 +1,8 @@
 import { navigateToMatch, navigateToEdgeGuardWorkshop } from "../router";
 import { loadMatchNotes } from "../notes";
 import type { GameSummary } from "../data/gameSummary";
-import {
-  stageGeometry,
-  supportsNeutralAnalysis,
-} from "@hopskipnfall/rmgr-analysis";
+import { stageGeometry } from "@hopskipnfall/rmgr-analysis/drawing";
+import { supportsNeutralAnalysis } from "@hopskipnfall/rmgr-analysis";
 import { t } from "../i18n";
 import "./player.css";
 import { analyze, sessionsFor, type Entry, type Moment } from "./model";

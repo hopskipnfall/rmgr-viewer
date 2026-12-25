@@ -24,7 +24,7 @@ import {
   type EdgeGuardSituationData,
   type EdgeGuardFilterState,
 } from "./edgeGuardData.js";
-import type { EdgeGuardEffectivenessTier } from "@hopskipnfall/rmgr-analysis";
+import type { EdgeGuardEffectivenessTier } from "@hopskipnfall/rmgr-analysis/detectors";
 import { EdgeGuardCanvas } from "./edgeGuardCanvas.js";
 import { exportSituationsVideo } from "./edgeGuardVideoExport.js";
 

@@ -1,7 +1,7 @@
 import { t } from "../i18n.js";
 import { characterName, getCharacterGroup } from "../lookups.js";
 import type { CharacterBreakdownRow } from "../data/aggregate.js";
-import { edgeGuardEffectivenessGrade } from "@hopskipnfall/rmgr-analysis";
+import { edgeGuardEffectivenessGrade } from "@hopskipnfall/rmgr-analysis/detectors";
 
 export class BreakdownTable {
   private container: HTMLElement;

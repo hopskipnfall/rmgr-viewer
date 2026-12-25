@@ -29,15 +29,19 @@ import {
 } from "@hopskipnfall/rmgr";
 import {
   readReplay,
+  supportsNeutralAnalysis,
+  type RecoveryVerdict,
+} from "@hopskipnfall/rmgr-analysis";
+import {
   computeEdgeGuardEvents,
   type EdgeGuardEvent,
-  hasDreamLandLayout,
-  supportsNeutralAnalysis,
+} from "@hopskipnfall/rmgr-analysis/detectors";
+import { hasDreamLandLayout } from "@hopskipnfall/rmgr-analysis/drawing";
+import {
   classify,
   SUPPORTED_CHARACTERS,
   CHARACTER_NAME,
-  type RecoveryVerdict,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/recovery";
 
 interface ValidationResult {
   file: string;

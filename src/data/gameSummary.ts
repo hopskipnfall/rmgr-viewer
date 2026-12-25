@@ -1,10 +1,6 @@
-import {
-  computeRawCountersForPort,
-  recordedRules,
-  romRegion,
-  type RawCounters,
-} from "@hopskipnfall/rmgr-analysis";
-import { getSeatedPorts, type PortIndex } from "@hopskipnfall/rmgr";
+import { computeRawCountersForPort } from "@hopskipnfall/rmgr-analysis/detectors";
+import { describeMatch, type RawCounters } from "@hopskipnfall/rmgr-analysis";
+import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { ReplayFileSource } from "./replayFileSource.js";
 import type { LoadedReplay } from "../replaySource.js";
 
@@ -197,60 +193,27 @@ export function summarizeReplay(
   indexOnly = false,
 ): GameSummary {
   const { replay, sourceName, recordedAt } = loaded;
-  const seated = getSeatedPorts(replay);
+  const match = describeMatch(replay);
 
-  const ports: GamePortSummary[] = seated.map((port) => {
-    const name = replay.matchStart.playerNames[port] || "";
-    let finalStocks = 0;
-    if (replay.matchResult) {
-      const p = replay.matchResult.placements[port];
-      finalStocks = p !== undefined && p >= 0 ? p + 1 : 0;
-    } else if (replay.frames.length > 0) {
-      const lastFrame = replay.frames[replay.frames.length - 1];
-      const state = lastFrame?.ports[port]?.state;
-      if (state) {
-        finalStocks =
-          state.stocksRemaining >= 0 ? state.stocksRemaining + 1 : 0;
-      }
-    }
+  const ports: GamePortSummary[] = match.players.map((p) => ({
+    port: p.port,
+    playerName: p.name,
+    characterId: p.characterId ?? 0,
+    finalStocks: p.finalStocks,
+    startStocks: p.startStocks,
+  }));
 
-    let startStocks: number | undefined;
-    for (let fIdx = 0; fIdx < Math.min(replay.frames.length, 30); fIdx++) {
-      const state = replay.frames[fIdx]?.ports[port]?.state;
-      if (state && state.stocksRemaining >= 0) {
-        startStocks = state.stocksRemaining + 1;
-        break;
-      }
-    }
-    if (startStocks === undefined) {
-      startStocks = (replay.matchSettings?.stockCountSetting ?? 3) + 1;
-    }
-
-    return {
-      port,
-      playerName: name,
-      characterId: replay.matchSettings?.characterId[port] ?? 0,
-      finalStocks,
-      startStocks,
-    };
-  });
-
-  const seatedStartStocks = ports.map((p) => p.startStocks);
-  const isUnevenStockStart =
-    seated.length === 2 &&
-    seatedStartStocks.length === 2 &&
-    seatedStartStocks[0] !== undefined &&
-    seatedStartStocks[1] !== undefined &&
-    seatedStartStocks[0] !== seatedStartStocks[1];
+  // Only 1v1 games are flagged; stored summaries have always meant that.
+  const isUnevenStockStart = ports.length === 2 && match.unevenStockStart;
 
   const statsByPort: Partial<Record<PortIndex, RawCounters>> = {};
-  if (!indexOnly && seated.length === 2) {
-    for (const port of seated) {
+  if (!indexOnly && ports.length === 2) {
+    for (const { port } of ports) {
       statsByPort[port] = computeRawCountersForPort(replay, port);
     }
   }
 
-  const stageId = replay.matchSettings?.stageId ?? 0;
+  const stageId = match.stageId ?? 0;
   const id = replayIdFor(replay.header, replay.frames.length);
 
   return {
@@ -258,8 +221,8 @@ export function summarizeReplay(
     sourceName,
     recordedAt,
     stageId,
-    romRegion: romRegion(replay),
-    rules: recordedRules(replay),
+    romRegion: match.region,
+    rules: match.rules,
     frameCount: replay.frames.length,
     isComplete: true,
     ports,

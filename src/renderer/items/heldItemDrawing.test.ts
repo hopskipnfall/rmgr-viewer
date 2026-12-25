@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ITKind, ItemLinkId, type Frame } from "@hopskipnfall/rmgr";
 import { Camera } from "../../camera.js";
-import { getHeldItemPlacement } from "@hopskipnfall/rmgr-analysis";
+import { getHeldItemPlacement } from "@hopskipnfall/rmgr-analysis/drawing";
 import { drawItemObjects } from "./itemRenderer.js";
 
 const LINK = 0x05;

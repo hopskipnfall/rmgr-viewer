@@ -9,10 +9,8 @@ import {
   resolveOpponentPort,
 } from "../data/identity.js";
 import { hasVideoLink } from "../video/youtubeSync.js";
-import {
-  supportsNeutralAnalysis,
-  edgeGuardEffectivenessGrade,
-} from "@hopskipnfall/rmgr-analysis";
+import { supportsNeutralAnalysis } from "@hopskipnfall/rmgr-analysis";
+import { edgeGuardEffectivenessGrade } from "@hopskipnfall/rmgr-analysis/detectors";
 import { groupGamesIntoSessions, type SessionGroup } from "../data/session.js";
 
 function formatDuration(frames: number): string {

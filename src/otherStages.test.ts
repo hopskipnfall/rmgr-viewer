@@ -11,9 +11,11 @@ import {
   classifyMatchFrames,
   computeNeutralHitEvents,
   computeNeutralHitsStats,
-  nessPkt1HitsDreamLand,
   computeRecoveryVerdictSpans,
-  STAGE_IDS,
+} from "@hopskipnfall/rmgr-analysis/detectors";
+import { nessPkt1HitsDreamLand } from "@hopskipnfall/rmgr-analysis/recovery";
+import { STAGE_IDS, stageBlastZone } from "@hopskipnfall/rmgr-analysis";
+import {
   stageData,
   type StageData,
   DREAM_LAND_BLAST_ZONE,
@@ -22,12 +24,11 @@ import {
   DREAM_LAND_STAGE_ID,
   hasDreamLandGround,
   hasDreamLandLayout,
-  stageBlastZone,
   stageGeometry,
   stageHeatmapBounds,
   stageLedges,
   stageSlopes,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/drawing";
 import { summarizeReplay, type GameSummary } from "./data/gameSummary.js";
 import { stageName } from "./lookups.js";
 import { STAGE_CAMERA_VALUES } from "./originalCameraData.js";

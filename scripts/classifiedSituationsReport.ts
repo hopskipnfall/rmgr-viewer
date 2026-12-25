@@ -11,10 +11,12 @@ import { join } from "node:path";
 import type { Replay } from "@hopskipnfall/rmgr";
 import {
   readReplay,
-  computeClassifiedSituations,
-  type ClassifiedSituation,
   supportsNeutralAnalysis,
 } from "@hopskipnfall/rmgr-analysis";
+import {
+  computeClassifiedSituations,
+  type ClassifiedSituation,
+} from "@hopskipnfall/rmgr-analysis/detectors";
 
 function listRmgrFiles(dir: string): string[] {
   try {

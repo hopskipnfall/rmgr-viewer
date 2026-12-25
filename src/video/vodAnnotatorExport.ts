@@ -8,7 +8,7 @@
  *
  * kind is "w" (neutral win), "l" (neutral loss) or "" (user memo).
  */
-import type { NeutralHitEvent } from "@hopskipnfall/rmgr-analysis";
+import type { NeutralHitEvent } from "@hopskipnfall/rmgr-analysis/detectors";
 import type { MatchNote } from "../notes.js";
 import { frameToVideoTime, type VideoPauseSpan } from "./youtubeSync.js";
 

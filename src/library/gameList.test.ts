@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { GameList } from "./gameList.js";
 import type { GameSummary } from "../data/gameSummary.js";
 import { createDefaultIdentity } from "../data/identity.js";
-import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis/drawing";
 
 describe("GameList rendering", () => {
   it("renders game row with widget header and supplementary body containing itemized combo chips", () => {

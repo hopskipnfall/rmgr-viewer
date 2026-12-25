@@ -12,7 +12,7 @@ import type {
   RemixSettingField,
   RemixStageSettings,
 } from "@hopskipnfall/rmgr";
-import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis/drawing";
 
 export const REMIX_GAMEPLAY_SETTING_FIELD_ORDER: readonly (keyof RemixGameplaySettings)[] =
   [

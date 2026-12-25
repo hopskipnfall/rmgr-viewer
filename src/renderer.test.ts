@@ -129,8 +129,8 @@ import {
 import {
   DREAM_LAND_BLAST_ZONE,
   DREAM_LAND_STAGE_ID,
-  stageBlastZone,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/drawing";
+import { stageBlastZone } from "@hopskipnfall/rmgr-analysis";
 import {
   PORT_COLORS,
   MAIN_PLAYER_COLOR,

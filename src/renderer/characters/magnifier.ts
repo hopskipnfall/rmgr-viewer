@@ -16,7 +16,7 @@
  */
 
 import { Camera } from "../../camera.js";
-import { characterSize } from "@hopskipnfall/rmgr-analysis";
+import { characterSize } from "@hopskipnfall/rmgr-analysis/drawing";
 import { addPaletteStops, platformPalette } from "../common/platformPalette.js";
 import type { BackgroundTheme } from "../common/themes.js";
 import {

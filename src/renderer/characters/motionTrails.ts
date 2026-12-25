@@ -1,6 +1,6 @@
 import type { Camera } from "../../camera.js";
 import { type PortIndex, type Replay } from "@hopskipnfall/rmgr";
-import { characterSize } from "@hopskipnfall/rmgr-analysis";
+import { characterSize } from "@hopskipnfall/rmgr-analysis/drawing";
 import {
   isQuickAttackState,
   isRollState,

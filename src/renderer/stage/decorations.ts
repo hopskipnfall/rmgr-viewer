@@ -1,5 +1,5 @@
 import type { Camera } from "../../camera.js";
-import { stageGeometry } from "@hopskipnfall/rmgr-analysis";
+import { stageGeometry } from "@hopskipnfall/rmgr-analysis/drawing";
 
 export function drawAnimatedAutumnLeaves(
   ctx: CanvasRenderingContext2D,

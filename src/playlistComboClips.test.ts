@@ -5,7 +5,8 @@ import {
   GoodName,
 } from "@hopskipnfall/rmgr";
 import { describe, expect, it } from "vitest";
-import { DREAM_LAND_STAGE_ID, type Combo } from "@hopskipnfall/rmgr-analysis";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis/drawing";
+import { type Combo } from "@hopskipnfall/rmgr-analysis/detectors";
 import { computeComboClips, type ComboSearchCriteria } from "./playlist.js";
 
 function makeMockReplay(frames: Frame[]): Replay {
@@ -158,7 +159,7 @@ function droppedComboFrames(): Frame[] {
     makeFrame(
       20,
       { state: 0x40, x: 0, y: 0 },
-      { state: 0x36, x: 150, y: 0, dmg: 30, comboHit: 3, hitstun: 20 },
+      { state: 0x36, x: 150, y: 0, dmg: 30, comboHit: 3, hitstun: 1 },
     ),
     makeFrame(
       45,

@@ -5,7 +5,7 @@ import {
   stageLedges,
   type PlatformSpec,
   LEDGE_GRAB_ZONE_WIDTH,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/drawing";
 import {
   stageData,
   stageShape,

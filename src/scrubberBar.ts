@@ -1,7 +1,7 @@
 import type {
   FrameClassification,
   StockLossMarker,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/detectors";
 import {
   renderMatchTimeline,
   type MatchTimelineRenderOptions,
