@@ -13,6 +13,14 @@ use tauri::{Emitter, Manager};
 
 const OPEN_REPLAY_FILES_EVENT: &str = "open-replay-files";
 
+// Custom D-Bus ID avoids the leading digit in the identifier ("12cb"), which D-Bus rejects as a
+// bus name segment on Linux. Each edition has its own, so launching one never focuses the other.
+const DBUS_ID: &str = if matches!(env!("RMGR_EDITION").as_bytes(), b"dev") {
+    "dev._12cb.rmgr_viewer.dev"
+} else {
+    "dev._12cb.rmgr_viewer"
+};
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct OpenedFileInfo {
@@ -350,8 +358,9 @@ async fn trash_recording(
             } else {
                 "Remove the game from your library."
             };
+            let app_name = &app.package_info().name;
             let message = format!(
-                "Move this replay to the system Trash?\n\n{}\n\n{effect} Playback and reanalysis require the original file.",
+                "{app_name}: move this replay to the system Trash?\n\n{}\n\n{effect} Playback and reanalysis require the original file.",
                 path.display()
             );
             Ok(app.dialog()
@@ -410,10 +419,11 @@ fn classify_opened_file(
     state.classify_in_root(Path::new(&root), Path::new(&path))
 }
 
-// NEVER change `identifier` ("dev.12cb.rmgr-viewer") in tauri.conf.json: the webview's
-// IndexedDB/localStorage (the stats cache and prefs) are stored under it, so changing it orphans
-// that data. Likewise keep `bundle.windows.wix.upgradeCode` fixed so MSI in-place upgrades keep
-// working even if `productName` changes. (tauri.conf.json is plain JSON, so the note lives here.)
+// NEVER change the prod `identifier` ("dev.12cb.rmgr-viewer") in tauri.conf.json: the webview's
+// IndexedDB/localStorage (the stats cache and prefs) and the library databases are stored under
+// it, so changing it orphans that data. The dev edition overrides it (tauri.dev.conf.json) to stay
+// independent; build with that override and RMGR_EDITION=dev, which build.rs checks together.
+// (tauri.conf.json is plain JSON, so the note lives here.)
 fn main() {
     let mut builder = tauri::Builder::default();
 
@@ -421,11 +431,9 @@ fn main() {
     {
         // Must be registered first so a second instance forwards its arguments and exits
         // before initializing other plugins or opening a duplicate window.
-        // Custom D-Bus ID avoids the leading digit in "dev.12cb.rmgr-viewer" ("12cb"),
-        // which D-Bus rejects as a bus name segment on Linux.
         builder = builder.plugin(
             tauri_plugin_single_instance::Builder::new()
-                .dbus_id("dev._12cb.rmgr_viewer")
+                .dbus_id(DBUS_ID)
                 .callback(|app, args, cwd| {
                     let cwd_path = if cwd.is_empty() {
                         None

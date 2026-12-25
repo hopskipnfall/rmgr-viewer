@@ -1,0 +1,42 @@
+name: Dev update feed
+
+# Points the dev-feed release at the highest published dev prerelease.
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: Fill an empty feed (first dev release, or both manifests lost)
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One writer at a time, and never interrupt it mid-replacement.
+concurrency:
+  group: dev-feed
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Require master
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/master ]; then
+            echo "Run this workflow on master." >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/release/cli.ts feed
+        env:
+          BOOTSTRAP: ${{ inputs.bootstrap }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -15,5 +15,5 @@
     "preserveSymlinks": true,
     "noEmit": true
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "release/*.ts"]
 }

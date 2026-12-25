@@ -1,0 +1,22 @@
+name: Trigger dev update feed
+
+# Runs at the published tag, so it only asks master to do the work.
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: >-
+      github.event.release.prerelease &&
+      startsWith(github.event.release.tag_name, 'v') &&
+      contains(github.event.release.tag_name, '-dev.')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run dev-feed.yml --repo "$GITHUB_REPOSITORY" --ref master
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

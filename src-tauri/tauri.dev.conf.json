@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RMGR Viewer Dev",
+  "mainBinaryName": "rmgr-viewer-dev",
+  "identifier": "dev.12cb.rmgr-viewer.dev",
+  "app": {
+    "windows": [
+      {
+        "title": "RMGR Viewer Dev",
+        "width": 1400,
+        "height": 900
+      }
+    ]
+  },
+  "bundle": {
+    "fileAssociations": null,
+    "linux": {
+      "deb": { "files": null },
+      "rpm": { "files": null }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_DEV_UPDATER_PUBLIC_KEY"
+    }
+  }
+}
