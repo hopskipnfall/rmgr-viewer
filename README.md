@@ -133,7 +133,7 @@ Use **Embed a replay** on the site to generate a snippet. This example loads the
 ></iframe>
 ```
 
-The player starts paused. Click the stage or press Space to play. Use the arrow keys to step one frame at a time.
+The player starts paused. Click the stage or press Space to play. Use Left and Right to rewind or fast-forward one second. Hold either key to keep seeking. Use comma and period to step one frame at a time.
 
 - Relative paths resolve against the player URL. A path on the embedding site needs its full HTTPS URL. Encode the entire value of `src` with `encodeURIComponent` or `URLSearchParams`.
 - For another host, serve the recording itself with `Access-Control-Allow-Origin: https://replay.12cb.dev` or `*`. The player fetches directly without cookies. Remote recordings have a 64 MiB download limit and a 30-second timeout.
