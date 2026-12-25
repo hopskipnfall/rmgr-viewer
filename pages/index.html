@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RMGR Viewer · Smash 64 replay analysis</title>
+    <meta
+      name="description"
+      content="Watch Super Smash Bros. 64 and Smash Remix recordings frame by frame. Try a replay in your browser or get the desktop app for session review."
+    />
+    <link rel="icon" href="/rewind.svg" />
+    <link rel="stylesheet" href="../src/pages/site.css" />
+  </head>
+  <body>
+    <header class="wrap">
+      <a class="brand" href="./"
+        ><svg viewBox="0 0 40 34" aria-hidden="true">
+          <rect width="40" height="34" rx="9" />
+          <path fill="#fff" d="M6 17 19 9v16zm13 0 13-8v16z" /></svg
+        >rmgr<span>viewer</span></a
+      >
+      <nav>
+        <a href="#desktop">Desktop app</a><a href="#embed">Embed</a
+        ><a href="https://github.com/hopskipnfall/rmgr-viewer">GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero wrap">
+        <div class="intro">
+          <p class="tag">Smash 64 &amp; Smash Remix</p>
+          <h1>See every<br /><em>frame.</em></h1>
+          <p class="lede">
+            Replay your matches, revisit tricky exchanges and track your
+            progress across sessions with RMGR Viewer.
+          </p>
+          <a
+            class="download"
+            href="https://github.com/hopskipnfall/rmgr-viewer/releases"
+            ><svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2v13m-6-6 6 6 6-6M3 15v6h18v-6" /></svg
+            >View GitHub Releases</a
+          >
+          <p class="systems">Desktop downloads · Windows, macOS &amp; Linux</p>
+        </div>
+        <div class="demo" id="demo">
+          <div class="deck">
+            <div class="demoHead">
+              <strong id="label">Playable demo</strong
+              ><button id="open">Open .rmgr file</button
+              ><input type="file" accept=".rmgr" hidden id="picker" />
+            </div>
+            <div
+              id="player"
+              tabindex="0"
+              role="region"
+              aria-label="Replay player"
+            ></div>
+          </div>
+          <div class="caption">
+            <span id="match"></span
+            ><button hidden id="reset">Back to demo</button
+            ><span id="privacy">Your files stay on your device.</span>
+          </div>
+        </div>
+      </section>
+      <section id="desktop">
+        <div class="wrap">
+          <h2>Inside the desktop app</h2>
+          <div class="features">
+            <article>
+              <img src="/characters/kirby.svg" alt="" />
+              <div>
+                <h3>Find a game</h3>
+                <p>
+                  Choose your RMG-K folder once. Browse sessions by date,
+                  opponent and character.
+                </p>
+              </div>
+            </article>
+            <article>
+              <img src="/characters/pikachu.svg" alt="" />
+              <div>
+                <h3>Review a decision</h3>
+                <p>
+                  Jump to a neutral hit or a missed recovery. Step back a few
+                  frames to see your options.
+                </p>
+              </div>
+            </article>
+            <article>
+              <img src="/characters/yoshi.svg" alt="" />
+              <div>
+                <h3>Track a matchup</h3>
+                <p>
+                  Compare neutral openings, edge guards and recoveries across
+                  play sessions.
+                </p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+      <section id="embed" class="wrap">
+        <div>
+          <h2>Embed a replay</h2>
+          <p>
+            Paste a public HTTPS link to a .rmgr file. The file host must allow
+            cross-origin requests from <strong id="origin"></strong>.
+          </p>
+        </div>
+        <form>
+          <label for="url">Replay URL</label>
+          <div class="fields">
+            <input type="url" id="url" required /><button>Copy iframe</button>
+          </div>
+          <output aria-live="polite"></output>
+          <textarea readonly hidden aria-label="Embed code"></textarea>
+        </form>
+      </section>
+    </main>
+    <footer class="wrap">
+      <span>Unofficial fan project. Not affiliated with Nintendo.</span
+      ><a href="https://github.com/hopskipnfall/rmgr-viewer/releases"
+        >GitHub Releases ↗</a
+      >
+    </footer>
+    <script type="module" src="../src/pages/site.ts"></script>
+  </body>
+</html>

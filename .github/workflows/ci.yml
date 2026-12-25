@@ -22,6 +22,8 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      - run: npm run build:pages
+        if: matrix.node-version == 22
       - run: npm run typecheck
       - run: npm run typecheck:scripts
       - run: npm run lint

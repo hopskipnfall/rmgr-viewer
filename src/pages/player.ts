@@ -1,0 +1,177 @@
+import { getSeatedPorts, type Replay } from "@hopskipnfall/rmgr";
+import { readReplay } from "@hopskipnfall/rmgr-analysis";
+import { Camera } from "../camera";
+import { OriginalCameraSimulator } from "../originalCamera";
+import { PlaybackController } from "../playback";
+import { StageRenderer } from "../renderer";
+import { stageName } from "../lookups";
+import { fetchReplay } from "./embedSource";
+import "./player.css";
+
+const time = (frame: number) =>
+  Math.floor(frame / 3600) +
+  ":" +
+  String(Math.floor(frame / 60) % 60).padStart(2, "0");
+
+export function createPlayer() {
+  const root = document.querySelector<HTMLElement>("#player")!;
+  root.innerHTML = `<canvas aria-label="Replay stage"></canvas>
+ <div class="playerStatus" role="status"></div>
+ <div class="transport">
+ <button data-action="play" aria-label="Play"><svg viewBox="0 0 20 20"><path d="M4 2v16l14-8Z"/></svg></button>
+ <button data-action="previous" aria-label="Previous frame"><svg viewBox="0 0 20 20"><path d="M3 3h2v14H3zM17 3v14L6 10z"/></svg></button>
+ <button data-action="next" aria-label="Next frame"><svg viewBox="0 0 20 20"><path d="M15 3h2v14h-2zM3 3v14l11-7z"/></svg></button>
+ <span class="elapsed"></span><input aria-label="Replay frame" type="range" min="0" value="0" step="1">
+ <span class="duration"></span>
+ <button data-action="speed" aria-label="Playback speed">1×</button>
+ <button data-action="expand" aria-label="Toggle fullscreen"><svg viewBox="0 0 20 20"><path fill="none" stroke="currentColor" stroke-width="2" d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button>
+ </div>`;
+  const canvas = root.querySelector("canvas")!;
+  const renderer = new StageRenderer(canvas);
+  renderer.setAppTheme("dark");
+  renderer.setBackgroundTheme("mountain");
+  renderer.setMagnifierEnabled(true);
+  renderer.setAnimationMode(true);
+  const camera = new Camera(1, 1);
+  const bar = root.querySelector<HTMLElement>(".transport")!;
+  const status = root.querySelector<HTMLElement>(".playerStatus")!;
+  const scrub = root.querySelector("input")!;
+  const elapsed = root.querySelector<HTMLElement>(".elapsed")!;
+  const duration = root.querySelector<HTMLElement>(".duration")!;
+  const button = (name: string) =>
+    root.querySelector<HTMLButtonElement>(`[data-action="${name}"]`)!;
+  const play = button("play");
+  const speed = button("speed");
+  let active: { replay: Replay; view: OriginalCameraSimulator } | undefined;
+  let pending: AbortController | undefined;
+  function draw(i: number) {
+    if (!active) return;
+    const { view, replay } = active;
+    camera.showRect(view.viewAt(i));
+    renderer.render(
+      camera,
+      replay.frames[i],
+      replay.matchSettings?.stageId,
+      replay,
+      i,
+    );
+  }
+  const controls = new PlaybackController(0, (i, playing) => {
+    draw(i);
+    scrub.value = String(i);
+    const label = time(i);
+    if (elapsed.textContent !== label) elapsed.textContent = label;
+    if (play.getAttribute("aria-label") !== (playing ? "Pause" : "Play")) {
+      play.setAttribute("aria-label", playing ? "Pause" : "Play");
+      play
+        .querySelector("path")!
+        .setAttribute(
+          "d",
+          playing ? "M4 3h4v14H4zm8 0h4v14h-4z" : "M4 2v16l14-8Z",
+        );
+    }
+  });
+  const resize = () => {
+    const px = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * px));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * px));
+    camera.resize(canvas.width, canvas.height);
+    renderer.invalidateBackground();
+    draw(controls.currentIndex);
+  };
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  play.onclick = () => controls.toggle();
+  canvas.onclick = () => {
+    root.focus({ preventScroll: true });
+    controls.toggle();
+  };
+  button("previous").onclick = () => controls.stepBackward();
+  button("next").onclick = () => controls.stepForward();
+  scrub.oninput = () => {
+    controls.pause();
+    controls.seek(Number(scrub.value));
+  };
+  speed.onclick = () => {
+    const rate =
+      controls.playbackSpeed === 0.25 ? 1 : controls.playbackSpeed / 2;
+    controls.setPlaybackSpeed(rate);
+    speed.textContent = rate + "×";
+  };
+  const expand = button("expand");
+  expand.hidden = !document.fullscreenEnabled;
+  expand.onclick = async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await root.requestFullscreen();
+  };
+  root.onkeydown = (event) => {
+    if (!active || event.altKey || event.ctrlKey || event.metaKey) return;
+    switch (event.key) {
+      case " ":
+        if (event.target instanceof HTMLButtonElement) return;
+        controls.toggle();
+        break;
+      case "ArrowLeft":
+        controls.stepBackward();
+        break;
+      case "ArrowRight":
+        controls.stepForward();
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) controls.pause();
+  });
+  return async function load(source: File | string, frame = 0) {
+    pending?.abort();
+    const request = new AbortController();
+    pending = request;
+    controls.pause();
+    active = undefined;
+    bar.hidden = true;
+    status.hidden = false;
+    status.textContent = "Opening replay…";
+    canvas.getContext("2d")!.clearRect(0, 0, canvas.width, canvas.height);
+    const timeout = setTimeout(() => request.abort(), 30000);
+    try {
+      const file =
+        typeof source === "string"
+          ? await fetchReplay(source, request.signal)
+          : source;
+      const replay = await readReplay(new Uint8Array(await file.arrayBuffer()));
+      if (pending !== request) return;
+      if (request.signal.aborted) throw new Error("Timed out");
+      if (!replay.frames.length) throw new Error("No playable frames");
+      const names = getSeatedPorts(replay).map(
+        (p) => replay.matchStart.playerNames[p] || "P" + (p + 1),
+      );
+      const stage = replay.matchSettings?.stageId;
+      const title =
+        names.join(" vs. ") + (stage != null ? " · " + stageName(stage) : "");
+      active = { replay, view: new OriginalCameraSimulator(replay) };
+      status.hidden = true;
+      bar.hidden = false;
+      duration.textContent = time(replay.frames.length - 1);
+      scrub.max = String(replay.frames.length - 1);
+      controls.setFrameCount(replay.frames.length, 0, frame);
+      canvas.setAttribute("aria-label", title);
+      return title;
+    } catch (e) {
+      if (pending !== request) return;
+      active = undefined;
+      bar.hidden = true;
+      status.hidden = false;
+      status.textContent = request.signal.aborted
+        ? "Replay request timed out."
+        : e instanceof TypeError && typeof source === "string"
+          ? "Unable to open replay. Check the URL and the file host’s CORS settings."
+          : "Could not play this recording. " +
+            (e instanceof Error ? e.message : "Check the .rmgr file.");
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+}

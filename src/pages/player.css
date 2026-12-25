@@ -1,0 +1,118 @@
+#player {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  container-type: inline-size;
+  background: #161d36;
+  color: white;
+  font:
+    600 14px DM,
+    system-ui,
+    sans-serif;
+  outline-offset: 6px;
+}
+#player [hidden] {
+  display: none;
+}
+#player canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+#player:fullscreen {
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+  border: none;
+  border-radius: 0;
+}
+.playerStatus {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #161d36;
+  padding: 20px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.transport button {
+  display: grid;
+  place-items: center;
+  background: none;
+  color: white;
+  width: 34px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  border-radius: 6px;
+  font: inherit;
+}
+.transport button:hover {
+  background: #34405a;
+}
+.transport svg {
+  width: 19px;
+  height: 19px;
+  fill: currentColor;
+}
+.transport [data-action="play"] {
+  background: #ffcf42;
+  color: #161d36;
+  margin-right: 4px;
+}
+.transport [data-action="play"]:hover {
+  background: #ffe792;
+}
+.transport [data-action="speed"] {
+  width: 50px;
+}
+.transport input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  margin: 0 6px;
+  accent-color: #ffcf42;
+  cursor: pointer;
+  padding: 0;
+}
+.duration {
+  color: #c1c9df;
+}
+@container (max-width:540px) {
+  .transport {
+    gap: 2px;
+    padding: 5px;
+    font-size: 12px;
+  }
+  .transport button {
+    width: 28px;
+    height: 32px;
+  }
+  .transport [data-action="speed"] {
+    width: 40px;
+  }
+  .transport input {
+    margin: 0 3px;
+  }
+  .duration {
+    display: none;
+  }
+}
+@container (max-width:310px) {
+  .elapsed,
+  .transport [data-action="previous"],
+  .transport [data-action="next"] {
+    display: none;
+  }
+}

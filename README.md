@@ -66,6 +66,30 @@ Use **Settings → Removed replays** to show hidden games again. For playback or
 
 **Development.** Requires the Rust toolchain and [Tauri's platform prerequisites](https://tauri.app/start/prerequisites/). Run `npm run tauri:dev` (or `npm run tauri:build`).
 
+## GitHub Pages and embeds
+
+[replay.12cb.dev](https://replay.12cb.dev/) plays a sample or one local recording at a time. The Pages build has its own HTML entry points and uses the same camera, renderer and playback controller as the desktop app. It does not open a library or upload local files.
+
+Use **Embed a replay** on the site to generate a snippet. This example loads the included sample.
+
+```html
+<iframe
+  title="Smash 64 replay"
+  src="https://replay.12cb.dev/embed.html?src=demo.rmgr"
+  style="width:100%;aspect-ratio:16/9;border:0"
+  loading="lazy"
+  allowfullscreen
+></iframe>
+```
+
+The player starts paused. Click the stage or press Space to play. Use the arrow keys to step one frame at a time.
+
+- Relative paths resolve against the player URL. A path on the embedding site needs its full HTTPS URL. Encode the entire value of `src` with `encodeURIComponent` or `URLSearchParams`.
+- For another host, serve the recording itself with `Access-Control-Allow-Origin: https://replay.12cb.dev` or `*`. The player fetches directly without cookies. Remote recordings have a 64 MiB download limit and a 30-second timeout.
+- Use a public URL. Anyone who can see the embed can retrieve its recording. A local filesystem path cannot be shared this way.
+
+Build and preview the actual Pages site with `npm run build:pages` followed by `npm run preview:pages`. The production artifact is `dist-pages/`. The desktop app continues to use `dist/`.
+
 ## Deployment
 
 The browser build uses the root path `/` in development and deployment. See [the Pages workflow](.github/workflows/deploy.yml) for deployment triggers.

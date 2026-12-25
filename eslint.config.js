@@ -7,6 +7,7 @@ export default tseslint.config(
     ignores: [
       ".claude/worktrees/**",
       "dist/**",
+      "dist-pages/**",
       "src-tauri/target/**",
       "src-tauri/gen/**",
       "scratch/**",
