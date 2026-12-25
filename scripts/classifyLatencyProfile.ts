@@ -29,13 +29,13 @@ import { join } from "node:path";
 import { execSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import type { Replay } from "@hopskipnfall/rmgr";
+import { readReplay } from "@hopskipnfall/rmgr-analysis";
 import {
-  readReplay,
   startClassifyProfiling,
   stopClassifyProfiling,
   type ClassifyCallRecord,
-  computeClassifiedSituations,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/recovery";
+import { computeClassifiedSituations } from "@hopskipnfall/rmgr-analysis/detectors";
 import { characterName } from "../src/lookups.js";
 
 const REPLAYS_ROOT = "/Users/ness/workspaces/rmgr-viewer/replays";

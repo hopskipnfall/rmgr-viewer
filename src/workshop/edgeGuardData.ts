@@ -3,7 +3,7 @@ import {
   findEdgeGuardSituations,
   type EdgeGuardEffectivenessTier,
   type RecoveryTrajectoryPoint,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/detectors";
 import type { GameSummary } from "../data/gameSummary.js";
 
 /**

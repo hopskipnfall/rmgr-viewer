@@ -36,13 +36,15 @@ import {
   computeComboEscapeGaps,
   computeRollEscapeGaps,
   type ComboEscapeGap,
-  stageLedges,
-  type PlatformSpec,
   computeRecoveryVerdictFrames,
   type RecoveryVerdictFrame,
   extractAllHitsWithDI,
   type HitDIResult,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/detectors";
+import {
+  stageLedges,
+  type PlatformSpec,
+} from "@hopskipnfall/rmgr-analysis/drawing";
 import {
   drawPikachuPolygons,
   drawFalconPolygons,

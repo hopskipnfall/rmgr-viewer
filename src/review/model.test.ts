@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createDefaultIdentity } from "../data/identity";
-import { createEmptyCounters } from "@hopskipnfall/rmgr-analysis";
+import { createEmptyCounters } from "@hopskipnfall/rmgr-analysis/detectors";
 import {
   serializeGameSummary,
   deserializeGameSummary,

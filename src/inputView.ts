@@ -1,4 +1,4 @@
-import type { InputViewMode } from "@hopskipnfall/rmgr-analysis";
+import type { InputViewMode } from "@hopskipnfall/rmgr-analysis/detectors";
 
 export const INPUT_VIEW_STORAGE_KEY = "rmgr-viewer-input-view";
 

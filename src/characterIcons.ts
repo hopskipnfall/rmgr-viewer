@@ -1,4 +1,4 @@
-import { VARIANT_TO_BASE_ID } from "@hopskipnfall/rmgr-analysis";
+import { VARIANT_TO_BASE_ID } from "@hopskipnfall/rmgr-analysis/drawing";
 import { characterName, isJPOriginal12 } from "./lookups.js";
 
 /**

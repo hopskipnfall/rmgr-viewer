@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "@hopskipnfall/rmgr": "^2.2.0",
-    "@hopskipnfall/rmgr-analysis": "^0.1.1",
+    "@hopskipnfall/rmgr-analysis": "^0.2.0",
     "@tauri-apps/api": "^2.12.1",
     "@tauri-apps/plugin-dialog": "^2.8.1",
     "@tauri-apps/plugin-fs": "^2.6.0",

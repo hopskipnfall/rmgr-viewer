@@ -6,7 +6,7 @@ import {
   countAttacks,
   joinCombosAcrossGaps,
   type Combo,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/detectors";
 
 /** One clip in a cross-game playlist: a specific game, a frame range, and a label for the clip list UI. */
 export interface PlaylistClip {

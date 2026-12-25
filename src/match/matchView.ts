@@ -6,17 +6,13 @@ import {
   collectHeatmapPoints,
   classifyMatchFrames,
   findStockLossFrames,
-  characterSize,
-  supportsNeutralAnalysis,
   computeKillCombos,
   computeMicroStats,
-  type MicroStatId,
   extractAllHitsWithDI,
   type HitDIResult,
   computeNeutralHitEvents,
   computeNeutralHitsStats,
   type NeutralHitEvent,
-  type NeutralMoveId,
   computeEdgeGuardEvents,
   computeEdgeGuardStats,
   type EdgeGuardEvent,
@@ -31,7 +27,6 @@ import {
   edgeGuardEffectivenessGrade,
   type ClassifiedSituation,
   type ClassifiedSituationEvent,
-  type SituationCategory,
   computeAngelInvincibilityEvents,
   computeAngelInvincibilityStats,
   type AngelInvincibilityEvent,
@@ -43,6 +38,13 @@ import {
   getShieldPressureSituations,
   type JigglypuffFThrowEvent,
   type ShieldPressureEvent,
+} from "@hopskipnfall/rmgr-analysis/detectors";
+import { characterSize } from "@hopskipnfall/rmgr-analysis/drawing";
+import {
+  supportsNeutralAnalysis,
+  type MicroStatId,
+  type NeutralMoveId,
+  type SituationCategory,
 } from "@hopskipnfall/rmgr-analysis";
 import {
   getSeatedPorts,

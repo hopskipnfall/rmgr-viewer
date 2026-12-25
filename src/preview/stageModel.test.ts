@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { STAGE_IDS, stageBlastZone } from "@hopskipnfall/rmgr-analysis";
 import {
-  STAGE_IDS,
   DREAM_LAND_STAGE_ID,
-  stageBlastZone,
   stageLedges,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/drawing";
 import {
   cameraBounds,
   dropPoint,

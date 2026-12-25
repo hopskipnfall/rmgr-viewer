@@ -7,7 +7,7 @@ import {
   isSamusCharging,
   isDKCharging,
 } from "../common/index.js";
-import type { HitDIResult } from "@hopskipnfall/rmgr-analysis";
+import type { HitDIResult } from "@hopskipnfall/rmgr-analysis/detectors";
 
 export function drawDeathDirectionFlashes(
   ctx: CanvasRenderingContext2D,

@@ -1,10 +1,11 @@
 import {
-  supportsNeutralAnalysis,
-  type OpeningMoveCounts,
-  type OpeningReasonCounts,
-  type NeutralOpeningReason,
-  type MicroStatCounts,
+  combineStats,
+  computeRates,
+  type DerivedRates as CombinedRates,
+  type GameToCombine,
+  type MatchDetails,
 } from "@hopskipnfall/rmgr-analysis";
+import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { GameSummary } from "./gameSummary.js";
 import {
   resolvePerspectivePort,
@@ -13,24 +14,10 @@ import {
 } from "./identity.js";
 import { getCharacterGroup, type CharacterGroup } from "../lookups.js";
 
-export const NEUTRAL_OPENING_REASONS: readonly NeutralOpeningReason[] = [
-  "whiff-punish",
-  "stuffed-startup",
-  "unsafe-hit",
-  "missed-z-cancel",
-  "shield-pressure",
-  "shield-punish",
-  "roll-punish",
-  "landing-lag",
-  "ledge-punish",
-  "tech-chase",
-  "jump-punish",
-  "air-hit",
-  "standing-hit",
-  "trade",
-  "reversal",
-  "unknown",
-];
+export {
+  computeReasonDifferentials,
+  type ReasonDifferential,
+} from "@hopskipnfall/rmgr-analysis";
 
 export interface FilterCriteria {
   yourCharacterId?: number | "all";
@@ -39,90 +26,10 @@ export interface FilterCriteria {
   stageId?: number | "all";
 }
 
-export interface DerivedRates {
-  totalGames: number;
+export type DerivedRates = CombinedRates & {
   /** Games on Dream Land or a stage with the same ground. */
   dreamLandGames: number;
-  wins: number;
-  losses: number;
-  winRatePct: number | null;
-
-  recoveryPct: number | null;
-  recoverySuccesses: number;
-  recoveryTotal: number;
-
-  /** Average Edge Guard Effectiveness score (-50..100) across in-scope situations. */
-  edgeGuardEffectivenessAvg: number | null;
-  edgeGuardEffectivenessCount: number;
-
-  /**
-   * Plain edge guard conversion: of the opponent's recovery situations while
-   * this port was edge-guarding, the percentage that ended in a kill (i.e.
-   * the opponent's own recoverySituations/recoverySuccesses counters, read
-   * from the opposing port for the same games).
-   */
-  edgeGuardConversionPct: number | null;
-  edgeGuardConversionKills: number;
-  edgeGuardConversionTotal: number;
-
-  ledgeGetupPct: number | null;
-  ledgeGetupSuccesses: number;
-  ledgeGetupTotal: number;
-
-  ledgeTrapPct: number | null;
-  ledgeTrapSuccesses: number;
-  ledgeTrapTotal: number;
-
-  angelAvoidPct: number | null;
-  angelAvoidSuccesses: number;
-  angelAvoidTotal: number;
-
-  neutralHitsPerStock: number | null;
-  neutralHitsLanded: number;
-  stocksTaken: number;
-
-  /** Total frames across the Dream Land ground games, for opportunity-rate ("per minute") displays (§5.3). */
-  totalFrames: number;
-
-  // Neutral game / opening share (§5.1-5.2) — symmetric, self-normalizing.
-  openingsWon: number;
-  openingsLost: number;
-  /** won / (won + lost) as a percentage — the "Neutral Score" (§6). */
-  openingShare: number | null;
-  openingsWonByReason: OpeningReasonCounts;
-  openingsLostByReason: OpeningReasonCounts;
-  openingsWonByMove: OpeningMoveCounts;
-  openingsLostByMove: OpeningMoveCounts;
-  openingsWonByReversal: number;
-  openingsLostByReversal: number;
-  /** % of openings won that were reversals (`openingsWonByReversal / openingsWon`). */
-  reversalWonPct: number | null;
-  /** % of openings conceded that were opponent reversals (`openingsLostByReversal / openingsLost`). */
-  reversalLostPct: number | null;
-
-  /** Sum of damage dealt across openings won. */
-  damageDealtOnOpenings: number;
-  /** Damage per opening won — conversion efficiency. */
-  damagePerOpening: number | null;
-  /** Sum of damage taken while holding advantage on openings won ("leak"). */
-  damageLeakOnOpenings: number;
-  /** Leak per opening won — advantage retention. */
-  leakPerOpening: number | null;
-  openingsConvertedToKill: number;
-  /** % of openings won that converted all the way to a kill. */
-  conversionToKillPct: number | null;
-
-  /** Granular/secondary stats (see microStats.ts), summed element-wise across resolved games. */
-  microStats: MicroStatCounts;
-}
-
-export interface ReasonDifferential {
-  reason: NeutralOpeningReason;
-  wonPct: number | null;
-  lostPct: number | null;
-  /** wonPct - lostPct. Positive = this reason favors you; negative = it favors your opponent. */
-  differential: number | null;
-}
+};
 
 export interface RateDeltas {
   winRatePctDelta: number | null;
@@ -223,201 +130,43 @@ export function filterGameSummaries(
   return result;
 }
 
-/**
- * Aggregates a filtered set of games into integer sums and derives rates.
- * Avoids average-of-averages trap (§4.1) and enforces stage gating (§4.2).
- */
+/** A stored summary as the library's input. It records no winner, only final stocks. */
+function toCombine({
+  summary,
+  yourPort,
+  oppPort,
+}: {
+  summary: GameSummary;
+  yourPort: number;
+  oppPort: number;
+}): GameToCombine {
+  const stocks = (port: number): number =>
+    summary.ports.find((p) => p.port === port)?.finalStocks ?? -1;
+  const yours = stocks(yourPort);
+  const theirs = stocks(oppPort);
+  let winnerPort: number | null = null;
+  if (yours >= 0 && theirs >= 0 && yours !== theirs) {
+    winnerPort = yours > theirs ? yourPort : oppPort;
+  }
+  return {
+    match: {
+      stageId: summary.stageId,
+      frameCount: summary.frameCount,
+      players: summary.ports,
+      winnerPort,
+      unevenStockStart: summary.isUnevenStockStart ?? false,
+    } as unknown as MatchDetails,
+    stats: summary.statsByPort,
+    port: yourPort as PortIndex,
+  };
+}
+
+/** Sums a filtered set of games and derives rates. */
 export function aggregateFilteredGames(
   resolvedGames: { summary: GameSummary; yourPort: number; oppPort: number }[],
 ): DerivedRates {
-  let dreamLandGames = 0;
-  let wins = 0;
-  let losses = 0;
-
-  // Dream Land ground only counters
-  let recoverySituations = 0;
-  let recoverySuccesses = 0;
-  let edgeGuardEffectivenessSum = 0;
-  let edgeGuardEffectivenessCount = 0;
-  let edgeGuardConversionKills = 0;
-  let edgeGuardConversionTotal = 0;
-  let ledgeGetupSituations = 0;
-  let ledgeGetupSuccesses = 0;
-  let ledgeTrapSituations = 0;
-  let ledgeTrapSuccesses = 0;
-
-  // Stage-agnostic counters
-  let angelAvoidSituations = 0;
-  let angelAvoidSuccesses = 0;
-
-  // Neutral analysis, Dream Land ground only
-  let neutralHitsLanded = 0;
-  let stocksTaken = 0;
-  let totalFrames = 0;
-
-  let openingsWon = 0;
-  let openingsLost = 0;
-  const openingsWonByReason: OpeningReasonCounts = {};
-  const openingsLostByReason: OpeningReasonCounts = {};
-  const openingsWonByMove: OpeningMoveCounts = {};
-  const openingsLostByMove: OpeningMoveCounts = {};
-  let openingsWonByReversal = 0;
-  let openingsLostByReversal = 0;
-  let damageDealtOnOpenings = 0;
-  let damageLeakOnOpenings = 0;
-  let openingsConvertedToKill = 0;
-  const microStats: { [id: string]: number } = {};
-
-  for (const { summary, yourPort, oppPort } of resolvedGames) {
-    const yourP = summary.ports.find((p) => p.port === yourPort);
-    const oppP = summary.ports.find((p) => p.port === oppPort);
-    if (
-      yourP &&
-      oppP &&
-      yourP.finalStocks >= 0 &&
-      oppP.finalStocks >= 0 &&
-      !summary.isUnevenStockStart
-    ) {
-      if (yourP.finalStocks > oppP.finalStocks) {
-        wins++;
-      } else if (oppP.finalStocks > yourP.finalStocks) {
-        losses++;
-      }
-    }
-
-    const stats = summary.statsByPort[yourPort as 0 | 1 | 2 | 3];
-    if (!stats) continue;
-
-    const analysed = supportsNeutralAnalysis(summary.stageId);
-    if (analysed) {
-      dreamLandGames++;
-      recoverySituations += stats.recoverySituations;
-      recoverySuccesses += stats.recoverySuccesses;
-      edgeGuardEffectivenessSum += stats.edgeGuardEffectivenessSum;
-      edgeGuardEffectivenessCount += stats.edgeGuardEffectivenessCount;
-      const oppStats = summary.statsByPort[oppPort as 0 | 1 | 2 | 3];
-      if (oppStats) {
-        edgeGuardConversionTotal += oppStats.recoverySituations;
-        edgeGuardConversionKills +=
-          oppStats.recoverySituations - oppStats.recoverySuccesses;
-      }
-      ledgeGetupSituations += stats.ledgeGetupSituations;
-      ledgeGetupSuccesses += stats.ledgeGetupSuccesses;
-      ledgeTrapSituations += stats.ledgeTrapSituations;
-      ledgeTrapSuccesses += stats.ledgeTrapSuccesses;
-    }
-
-    angelAvoidSituations += stats.angelAvoidSituations;
-    angelAvoidSuccesses += stats.angelAvoidSuccesses;
-    for (const [id, count] of Object.entries(stats.microStats ?? {})) {
-      microStats[id] = (microStats[id] ?? 0) + count;
-    }
-
-    // Neutral analysis (supportsNeutralAnalysis()). Summaries of other stages
-    // may still hold openings from an earlier version, so filter here.
-    if (!analysed) continue;
-    neutralHitsLanded += stats.neutralHitsLanded;
-    stocksTaken += stats.stocksTaken;
-    totalFrames += summary.frameCount;
-
-    openingsWon += stats.openingsWon ?? 0;
-    openingsLost += stats.openingsLost ?? 0;
-    openingsWonByReversal += stats.openingsWonByReversal ?? 0;
-    openingsLostByReversal += stats.openingsLostByReversal ?? 0;
-    damageDealtOnOpenings += stats.damageDealtOnOpenings ?? 0;
-    damageLeakOnOpenings += stats.damageLeakOnOpenings ?? 0;
-    openingsConvertedToKill += stats.openingsConvertedToKill ?? 0;
-    for (const reason of NEUTRAL_OPENING_REASONS) {
-      openingsWonByReason[reason] =
-        (openingsWonByReason[reason] ?? 0) +
-        (stats.openingsWonByReason?.[reason] ?? 0);
-      openingsLostByReason[reason] =
-        (openingsLostByReason[reason] ?? 0) +
-        (stats.openingsLostByReason?.[reason] ?? 0);
-    }
-    for (const [move, count] of Object.entries(stats.openingsWonByMove ?? {})) {
-      const k = move as keyof OpeningMoveCounts;
-      openingsWonByMove[k] = (openingsWonByMove[k] ?? 0) + (count ?? 0);
-    }
-    for (const [move, count] of Object.entries(
-      stats.openingsLostByMove ?? {},
-    )) {
-      const k = move as keyof OpeningMoveCounts;
-      openingsLostByMove[k] = (openingsLostByMove[k] ?? 0) + (count ?? 0);
-    }
-  }
-
-  const rate = (num: number, den: number): number | null =>
-    den > 0 ? (num / den) * 100 : null;
-
-  const totalDecided = wins + losses;
-  const winRatePct = totalDecided > 0 ? (wins / totalDecided) * 100 : null;
-
-  return {
-    totalGames: resolvedGames.length,
-    dreamLandGames,
-    wins,
-    losses,
-    winRatePct,
-
-    recoveryPct: rate(recoverySuccesses, recoverySituations),
-    recoverySuccesses,
-    recoveryTotal: recoverySituations,
-
-    edgeGuardEffectivenessAvg:
-      edgeGuardEffectivenessCount > 0
-        ? edgeGuardEffectivenessSum / edgeGuardEffectivenessCount
-        : null,
-    edgeGuardEffectivenessCount,
-
-    edgeGuardConversionPct: rate(
-      edgeGuardConversionKills,
-      edgeGuardConversionTotal,
-    ),
-    edgeGuardConversionKills,
-    edgeGuardConversionTotal,
-
-    ledgeGetupPct: rate(ledgeGetupSuccesses, ledgeGetupSituations),
-    ledgeGetupSuccesses,
-    ledgeGetupTotal: ledgeGetupSituations,
-
-    ledgeTrapPct: rate(ledgeTrapSuccesses, ledgeTrapSituations),
-    ledgeTrapSuccesses,
-    ledgeTrapTotal: ledgeTrapSituations,
-
-    angelAvoidPct: rate(angelAvoidSuccesses, angelAvoidSituations),
-    angelAvoidSuccesses,
-    angelAvoidTotal: angelAvoidSituations,
-
-    neutralHitsPerStock:
-      stocksTaken > 0 ? neutralHitsLanded / stocksTaken : null,
-    neutralHitsLanded,
-    stocksTaken,
-
-    totalFrames,
-
-    openingsWon,
-    openingsLost,
-    openingShare: rate(openingsWon, openingsWon + openingsLost),
-    openingsWonByReason,
-    openingsLostByReason,
-    openingsWonByMove,
-    openingsLostByMove,
-    openingsWonByReversal,
-    openingsLostByReversal,
-    reversalWonPct: rate(openingsWonByReversal, openingsWon),
-    reversalLostPct: rate(openingsLostByReversal, openingsLost),
-
-    damageDealtOnOpenings,
-    damagePerOpening:
-      openingsWon > 0 ? damageDealtOnOpenings / openingsWon : null,
-    damageLeakOnOpenings,
-    leakPerOpening: openingsWon > 0 ? damageLeakOnOpenings / openingsWon : null,
-    openingsConvertedToKill,
-    conversionToKillPct: rate(openingsConvertedToKill, openingsWon),
-
-    microStats: microStats as MicroStatCounts,
-  };
+  const rates = computeRates(combineStats(resolvedGames.map(toCombine)));
+  return { ...rates, dreamLandGames: rates.analysedGames };
 }
 
 /** Frames per second replays are recorded at. */
@@ -426,26 +175,6 @@ const FRAMES_PER_SECOND = 60;
 /** Converts a `DerivedRates.totalFrames` count into minutes of play. */
 export function ratesToMinutes(rates: DerivedRates): number {
   return rates.totalFrames / FRAMES_PER_SECOND / 60;
-}
-
-/**
- * Computes the per-reason won%/conceded% differential (§5.2) — the "neutral fingerprint".
- * Positive differential means that reason favors you; negative means it favors your opponent.
- */
-export function computeReasonDifferentials(
-  rates: DerivedRates,
-): ReasonDifferential[] {
-  return NEUTRAL_OPENING_REASONS.map((reason) => {
-    const wonCount = rates.openingsWonByReason[reason] ?? 0;
-    const lostCount = rates.openingsLostByReason[reason] ?? 0;
-    const wonPct =
-      rates.openingsWon > 0 ? (wonCount / rates.openingsWon) * 100 : null;
-    const lostPct =
-      rates.openingsLost > 0 ? (lostCount / rates.openingsLost) * 100 : null;
-    const differential =
-      wonPct !== null && lostPct !== null ? wonPct - lostPct : null;
-    return { reason, wonPct, lostPct, differential };
-  });
 }
 
 /**
@@ -616,50 +345,39 @@ export function computeMatchupBaseline(
   return aggregateFilteredGames(all2pGames);
 }
 
+function groupByCharacter(
+  resolvedGames: { summary: GameSummary; yourPort: number; oppPort: number }[],
+  side: "yourPort" | "oppPort",
+) {
+  const groups = new Map<number, typeof resolvedGames>();
+  for (const item of resolvedGames) {
+    const player = item.summary.ports.find((p) => p.port === item[side]);
+    if (!player) continue;
+    const list = groups.get(player.characterId) || [];
+    list.push(item);
+    groups.set(player.characterId, list);
+  }
+  return groups;
+}
+
 /**
  * Computes the breakdown by opponent character for the filtered subset of games.
  */
 export function computeOpponentCharacterBreakdown(
   resolvedGames: { summary: GameSummary; yourPort: number; oppPort: number }[],
 ): CharacterBreakdownRow[] {
-  const gamesByChar = new Map<
-    number,
-    { summary: GameSummary; yourPort: number; oppPort: number }[]
-  >();
-
-  for (const item of resolvedGames) {
-    const oppSummary = item.summary.ports.find((p) => p.port === item.oppPort);
-    if (!oppSummary) continue;
-    const charId = oppSummary.characterId;
-    const list = gamesByChar.get(charId) || [];
-    list.push(item);
-    gamesByChar.set(charId, list);
-  }
-
   const rows: CharacterBreakdownRow[] = [];
 
-  for (const [characterId, games] of gamesByChar.entries()) {
-    let wins = 0;
-    let losses = 0;
-
-    for (const g of games) {
-      const yourP = g.summary.ports.find((p) => p.port === g.yourPort);
-      const oppP = g.summary.ports.find((p) => p.port === g.oppPort);
-      if (yourP && oppP && !g.summary.isUnevenStockStart) {
-        if (yourP.finalStocks > oppP.finalStocks) {
-          wins++;
-        } else if (oppP.finalStocks > yourP.finalStocks) {
-          losses++;
-        }
-      }
-    }
-
+  for (const [characterId, games] of groupByCharacter(
+    resolvedGames,
+    "oppPort",
+  )) {
     const rates = aggregateFilteredGames(games);
     rows.push({
       characterId,
       games: games.length,
-      wins,
-      losses,
+      wins: rates.wins,
+      losses: rates.losses,
       rates,
     });
   }
@@ -803,41 +521,32 @@ export function computeCharacterBaselines(
     null,
   );
 
-  const byMyChar = new Map<number, { succ: number; opp: number }>();
-  const byOppChar = new Map<number, { sum: number; count: number }>();
-
-  for (const { summary, yourPort, oppPort } of allResolved) {
-    if (!supportsNeutralAnalysis(summary.stageId)) continue; // recovery/edge guard need Dream Land's ground (§4.2 of aggregateFilteredGames)
-    const yourP = summary.ports.find((p) => p.port === yourPort);
-    const oppP = summary.ports.find((p) => p.port === oppPort);
-    const stats = summary.statsByPort[yourPort as 0 | 1 | 2 | 3];
-    if (!yourP || !oppP || !stats) continue;
-
-    const rc = byMyChar.get(yourP.characterId) ?? { succ: 0, opp: 0 };
-    rc.succ += stats.recoverySuccesses;
-    rc.opp += stats.recoverySituations;
-    byMyChar.set(yourP.characterId, rc);
-
-    const ec = byOppChar.get(oppP.characterId) ?? { sum: 0, count: 0 };
-    ec.sum += stats.edgeGuardEffectivenessSum;
-    ec.count += stats.edgeGuardEffectivenessCount;
-    byOppChar.set(oppP.characterId, ec);
-  }
-
+  // Characters with no analysed game get no baseline of their own.
   const recoveryByMyCharacter = new Map<number, ShrunkRate>();
-  for (const [charId, { succ, opp }] of byMyChar) {
+  for (const [charId, games] of groupByCharacter(allResolved, "yourPort")) {
+    const rates = aggregateFilteredGames(games);
+    if (rates.dreamLandGames === 0) continue;
     recoveryByMyCharacter.set(
       charId,
-      shrinkRate(succ, opp, globalRecovery.raw),
+      shrinkRate(
+        rates.recoverySuccesses,
+        rates.recoveryTotal,
+        globalRecovery.raw,
+      ),
     );
   }
 
   const edgeGuardByOppCharacter = new Map<number, ShrunkAverage>();
-  for (const [charId, { sum, count }] of byOppChar) {
-    const avg = count > 0 ? sum / count : null;
+  for (const [charId, games] of groupByCharacter(allResolved, "oppPort")) {
+    const rates = aggregateFilteredGames(games);
+    if (rates.dreamLandGames === 0) continue;
     edgeGuardByOppCharacter.set(
       charId,
-      shrinkAverage(avg, count, globalEdgeGuard.raw),
+      shrinkAverage(
+        rates.edgeGuardEffectivenessAvg,
+        rates.edgeGuardEffectivenessCount,
+        globalEdgeGuard.raw,
+      ),
     );
   }
 

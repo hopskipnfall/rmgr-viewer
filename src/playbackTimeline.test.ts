@@ -35,7 +35,7 @@ import {
   computeJigglypuffFThrowStats,
   computeShieldPressureEvents,
   computeShieldPressureStats,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/detectors";
 import { extractEdgeGuardSituations } from "./workshop/edgeGuardData.js";
 import {
   loadVideoLink,

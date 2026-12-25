@@ -1,10 +1,12 @@
 import {
   isHitstunState,
-  characterSize,
   type RecoveryVerdictFrame,
   selectDisplayedInput,
+} from "@hopskipnfall/rmgr-analysis/detectors";
+import {
+  characterSize,
   VARIANT_TO_BASE_ID,
-} from "@hopskipnfall/rmgr-analysis";
+} from "@hopskipnfall/rmgr-analysis/drawing";
 export interface RecoveryJumpMark {
   readonly frame: number;
   readonly worldX: number;

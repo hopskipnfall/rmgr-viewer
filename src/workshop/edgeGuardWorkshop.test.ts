@@ -7,7 +7,7 @@ import {
   type EdgeGuardFilterState,
 } from "./edgeGuardData.js";
 import { EdgeGuardCanvas } from "./edgeGuardCanvas.js";
-import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis";
+import { DREAM_LAND_STAGE_ID } from "@hopskipnfall/rmgr-analysis/drawing";
 import type { Replay } from "@hopskipnfall/rmgr";
 import type { GameSummary } from "../data/gameSummary.js";
 
