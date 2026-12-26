@@ -356,10 +356,14 @@ function shortcuts(rows: Entry[]) {
 function note(label: string, value: string) {
   return `<label class="rm-note">${label}<textarea id="rmNote" placeholder="${progressPage() ? "What will you try next session?" : "What do you want to remember?"}" rows="2">${esc(value)}</textarea></label><small id="noteStatus"></small>`;
 }
+function sessionIdentityGroups() {
+  return lib.standalone ? [] : identityGroups([session], lib.identity());
+}
 function sessionBody() {
   const g = session.group,
     rows = session.entries.filter(playable),
     games = sessionGames();
+  const playerLink = identityReviewLink(true);
   const names = new Set(rows.map((row) => row.me.playerName.trim()));
   const playedAs = names.size === 1 && rows[0]?.me.playerName.trim();
   const endsNextDay = day(g.startTime) !== day(g.endTime);
@@ -368,7 +372,7 @@ function sessionBody() {
       ? "Under 1 min"
       : Math.round(g.totalDurationFrames / 3600) + " min";
   return `<div class="rm-row sessionHero"><div><div class="eyebrow">${day(g.startTime)} · ${clock(g.startTime)}–${endsNextDay ? day(g.endTime) + " · " : ""}${clock(g.endTime)}</div><h1>${esc(g.opponentName || "Local games")}</h1><small>${count(games.length)} · ${duration} played ${session.entries.length ? " · " + record(session.entries) : ""}${g.twelveCharacterBattles?.length ? " · 12 Character Battle" : ""}</small></div><div class="push">${games.some((game) => !lib.archived?.(game)) ? btn("search", "Find clips", "outline") : ""}</div></div>
- <div class="rm-row heading"><h2>Games</h2><small>${games.every((game) => lib.archived?.(game)) ? "Archived recordings" : "Choose a game to watch"}</small></div>
+ <div class="rm-row heading"><h2>Games</h2>${playerLink || `<small>${games.every((game) => lib.archived?.(game)) ? "Archived recordings" : "Choose a game to watch"}</small>`}</div>
  <div class="gameTable" tabindex="0" role="region" aria-label="Session games">${games.map(gameRow).join("")}</div>
  ${
    rows.length
@@ -380,10 +384,11 @@ function sessionBody() {
  ${note("Session notes", loadSessionComment(g.id))}`;
 }
 const allSessions = '<a class="all-sessions" href="#/">← All sessions</a>';
-function identityReviewLink() {
-  return pending.length
-    ? `<button type="button" class="link identity-review-link" data-rm="reviewIdentity" aria-haspopup="dialog">Identify games <small>${count(pending.reduce((n, g) => n + g.games.length, 0))}</small></button>`
-    : "";
+function identityReviewLink(inSession = false) {
+  const groups = inSession ? sessionIdentityGroups() : pending;
+  const total = groups.reduce((n, g) => n + g.games.length, 0);
+  if (!total) return "";
+  return `<button type="button" class="link identity-review-link" data-rm="${inSession ? "sessionIdentity" : "reviewIdentity"}" aria-haspopup="dialog">Which player are you? <small>${count(total)} ${inSession ? "in this session" : "in your library"}</small></button>`;
 }
 function library() {
   const reviewLink = suggestions.length ? "" : identityReviewLink();
@@ -413,7 +418,7 @@ const rate = (rows: Entry[], i: number) => {
 };
 function progress() {
   if (!entry)
-    return `<div class="sheet"><h1>Progress</h1><p>${pending.length ? "Identify your games to see your progress here." : "Your progress will appear when your games are in the library."}</p>${identityReviewLink()}</div>`;
+    return `<div class="sheet"><h1>Progress</h1><p>${pending.length ? "Choose which player you are to see your progress here." : "Your progress will appear when your games are in the library."}</p>${identityReviewLink()}</div>`;
   const list = groups(),
     [recent, previous] = periods(list, mode);
   const stats = aggregateFilteredGames(
@@ -522,6 +527,18 @@ function act(cmd: string, i: number) {
     case "rescan":
       el("rescanBtn").click();
       return;
+    case "sessionIdentity": {
+      const groups = sessionIdentityGroups();
+      if (groups.length === 1)
+        identityDialogs.correction(
+          groups[0]!.games[0]!,
+          session.group.games,
+          undefined,
+          "session",
+        );
+      else if (groups.length) identityDialogs.review(groups, "session");
+      return;
+    }
     case "reviewIdentity":
       if (pending.length) identityDialogs.review(pending);
       return;

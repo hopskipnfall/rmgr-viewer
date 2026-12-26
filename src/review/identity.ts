@@ -80,6 +80,7 @@ export function createIdentityDialogs(
     game: GameSummary,
     sessionGames: readonly GameSummary[],
     manage?: () => void,
+    scope: "game" | "session" = "game",
   ) {
     renderChoice(
       show("Which player are you?"),
@@ -88,17 +89,21 @@ export function createIdentityDialogs(
       sessionGames,
       afterSave,
       manage,
+      scope,
     );
   }
 
-  function review(groups: IdentityGroup[]) {
+  function review(
+    groups: IdentityGroup[],
+    scope: "library" | "session" = "library",
+  ) {
     const names = extractAllPlayerNames(
       groups.filter((g) => g.named).flatMap((g) => g.games),
     );
     const node = show(
-      "Identify games",
+      "Which player are you?",
       `
-      <p>Pick your name or Neither for each pair. Only unidentified games are shown.</p>
+      <p>Pick your name for each pair ${scope === "library" ? "across your library" : "in this session"}. Choose Neither if you didn’t play. Games already matched to you or marked as skipped are excluded.</p>
       <fieldset class="identity-bulk">
         <div class="identity-tools">
           <select aria-label="Filter by player name"><option value="">All players</option>${names.map(({ name, count: n }) => `<option value="${esc(normalizeName(name))}">${esc(name)} · ${count(n)}</option>`).join("")}</select>
@@ -126,8 +131,10 @@ export function createIdentityDialogs(
       const game = group.games[0]!;
       const row = document.createElement("div");
       row.className = "identity-pair";
+      const sessionCount =
+        scope === "library" ? ` · ${count(group.sessions, "session")}` : "";
       const caption = group.named
-        ? `${count(group.games.length)} · ${count(group.sessions, "session")}`
+        ? `${count(group.games.length)}${sessionCount}`
         : `${day(game.recordedAt)} · ${clock(game.recordedAt)} · one game`;
       row.innerHTML = `<small>${caption}</small>`;
       const options = [

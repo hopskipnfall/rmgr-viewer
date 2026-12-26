@@ -13,6 +13,7 @@ export function renderChoice(
   sessionGames: readonly GameSummary[],
   afterSave: (game: GameSummary, choice: Perspective | null) => void,
   manage?: () => void,
+  scope: "game" | "session" = "game",
 ) {
   function matchingGames() {
     const identity = lib.identity();
@@ -26,12 +27,13 @@ export function renderChoice(
   }
 
   const total = matchingGames().length + 1;
+  const wholePair = scope === "session" && total > 1;
   const manual = game.manualPerspectivePort;
   const players = game.ports
     .map(
       ({ port, playerName, characterId }) =>
         `<button type="button" class="identity-choice" data-choice="${port}" aria-pressed="${manual === port}">
-          ${icon(characterId)}<span><b>${esc(playerName.trim() || "Unnamed player")}</b><small>Port ${port + 1} · ${esc(char(characterId))}</small></span>
+          ${wholePair ? `<b>${esc(playerName.trim())}</b>` : `${icon(characterId)}<span><b>${esc(playerName.trim() || "Unnamed player")}</b><small>Port ${port + 1} · ${esc(char(characterId))}</small></span>`}
         </button>`,
     )
     .join("");
@@ -39,12 +41,12 @@ export function renderChoice(
   const gameNumber = index >= 0 ? `Game ${sessionGames.length - index} · ` : "";
   node.insertAdjacentHTML(
     "beforeend",
-    `<small class="identity-game-date">${gameNumber}${day(game.recordedAt)} · ${clock(game.recordedAt)}</small>
+    `<small class="identity-game-date">${wholePair ? `Applies to ${total} games in this session` : `${gameNumber}${day(game.recordedAt)} · ${clock(game.recordedAt)}`}</small>
     <div class="identity-options">
       <div class="identity-players">${players}</div>
       <button type="button" class="identity-choice identity-neither" data-choice="neither" aria-pressed="${manual === "neither"}">Neither</button>
     </div>
-    ${total > 1 ? `<label class="identity-apply"><input type="checkbox" data-apply checked> Apply to ${total} games with these players in this session</label>` : ""}
+    ${!wholePair && total > 1 ? `<label class="identity-apply"><input type="checkbox" data-apply checked> Apply to ${total} games with these players in this session</label>` : ""}
     <div class="identity-error" role="alert"></div>
     <div class="rm-row identity-actions">
       <button type="button" data-close>Cancel</button>
@@ -77,7 +79,7 @@ export function renderChoice(
     error.textContent = "";
     try {
       const changes =
-        choice !== null && apply?.checked
+        choice !== null && (wholePair || apply?.checked)
           ? sessionCorrections(matchingGames(), game, choice)
           : new Map([[game.id, choice]]);
       await lib.correctPlayers(changes);

@@ -1059,7 +1059,8 @@ body .rm .rm-top button:disabled {
 }
 .rm .identity-review-link {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   align-items: center;
   text-align: left;
   font-size: 13px;

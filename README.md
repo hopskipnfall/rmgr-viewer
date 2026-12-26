@@ -67,7 +67,7 @@ The installers have no Apple notarization or Windows publisher signature, so the
 
 **Your names.** Select the tags you play under or skip setup and watch immediately. Edit them in **Settings → Your names**. These choices apply across folders in the same edition. Leave shared names undecided. Games you sat out and games awaiting identification stay watchable and stay out of your personal stats.
 
-**Identify games.** In Library or Progress, choose **Identify games** to review unidentified games by player pair across sessions. Filter by name to select yourself across opponents, or mark games you did not play as **Neither**. Review the selections and save them together. These choices only affect existing games. Use **Your names** for future imports.
+**Which player are you?** Choose this in the Sessions list or Progress to review games across your library. Choose it beside **Games** in a session to update only that session. Only games where your player is unknown are included. Filter by name to select yourself across opponents, or mark games you did not play as **Neither**. Review the selections and save them together. These choices only affect existing games. Use **Your names** for future imports.
 
 **Correct a game.** Open **•••** beside a game or **Which player are you?** during playback. Clicking a player or **Neither** saves immediately. Uncheck the session option to change just this game. Matching follows names across port changes and skips ambiguous or already identified games. **Clear saved choice** restores name matching for this game. Switching the viewing perspective alone never changes your profile.
 
