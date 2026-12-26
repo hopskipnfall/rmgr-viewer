@@ -373,15 +373,15 @@ function sessionBody() {
       : Math.round(g.totalDurationFrames / 3600) + " min";
   return `<div class="rm-row sessionHero"><div><div class="eyebrow">${day(g.startTime)} · ${clock(g.startTime)}–${endsNextDay ? day(g.endTime) + " · " : ""}${clock(g.endTime)}</div><h1>${esc(g.opponentName || "Local games")}</h1><small>${count(games.length)} · ${duration} played ${session.entries.length ? " · " + record(session.entries) : ""}${g.twelveCharacterBattles?.length ? " · 12 Character Battle" : ""}</small></div><div class="push">${games.some((game) => !lib.archived?.(game)) ? btn("search", "Find clips", "outline") : ""}</div></div>
  <div class="rm-row heading"><h2>Games</h2>${playerLink || `<small>${games.every((game) => lib.archived?.(game)) ? "Archived recordings" : "Choose a game to watch"}</small>`}</div>
- <div class="gameTable" tabindex="0" role="region" aria-label="Session games">${games.map(gameRow).join("")}</div>
+ <div class="gameTable" role="region" aria-label="Session games">${games.map(gameRow).join("")}</div>
+ ${note("Session notes", loadSessionComment(g.id))}
  ${
    rows.length
      ? `<div class="rm-row heading"><h2>Review session</h2><small>${count(rows.length)}${playedAs ? " as " + esc(playedAs) : ""}</small></div>${shortcuts(rows)}`
      : session.entries.length
        ? "<p>Restore the recordings to review moments from this session.</p>"
        : ""
- }
- ${note("Session notes", loadSessionComment(g.id))}`;
+ }`;
 }
 const allSessions = '<a class="all-sessions" href="#/">← All sessions</a>';
 function identityReviewLink(inSession = false) {
@@ -659,7 +659,6 @@ function act(cmd: string, i: number) {
 function refreshLibrary() {
   if (host.hidden) return;
   const side = el("rmSessions")?.scrollTop ?? 0;
-  const table = app.querySelector(".gameTable")?.scrollTop ?? 0;
   const scroll = host.scrollTop;
   const note = app.querySelector<HTMLTextAreaElement>("#rmNote");
   const editing = note && note === document.activeElement;
@@ -667,7 +666,7 @@ function refreshLibrary() {
   const searching = search && search === document.activeElement;
   const namesScroll = app.querySelector("#identityNames")?.scrollTop;
   const prev = progressPage() ? entry?.pair : session?.group.id;
-  if (session && (editing || table || expanded.size))
+  if (session && (editing || scroll || expanded.size))
     preferred = session.group.id;
   if (progressPage() && entry) progressID = entry.pair;
   sync();
@@ -691,8 +690,6 @@ function refreshLibrary() {
   if (names && namesScroll) names.scrollTop = namesScroll;
   const list = el("rmSessions");
   if (list) list.scrollTop = side;
-  const games = app.querySelector(".gameTable");
-  if (games) games.scrollTop = table;
   host.scrollTop = scroll;
 }
 export const review = {
@@ -812,16 +809,16 @@ export const review = {
       const last = app
         .querySelector<HTMLElement>(".watched")
         ?.closest<HTMLElement>(".gameRow");
-      const games = app.querySelector<HTMLElement>(".gameTable");
-      if (last && games)
-        games.scrollTop =
-          last.getBoundingClientRect().top -
-          games.getBoundingClientRect().top -
-          games.clientHeight / 2;
       host.scrollTop = 0;
       app
         .querySelector(".session.active")
         ?.scrollIntoView({ block: "nearest" });
+      if (
+        last &&
+        last.getBoundingClientRect().bottom >
+          host.getBoundingClientRect().bottom
+      )
+        last.scrollIntoView({ block: "center" });
     }
   },
   sessionId: () => (missingSession ? undefined : session?.group.id),

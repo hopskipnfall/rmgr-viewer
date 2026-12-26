@@ -340,7 +340,6 @@ body.rm-settings .library-import-btn:hover {
   margin: 19px 0 9px;
   justify-content: space-between;
 }
-.rm .gameTable,
 .rm .historyList {
   overflow: auto;
   max-height: clamp(186px, 40vh, 440px);
@@ -355,7 +354,6 @@ body.rm-settings .library-import-btn:hover {
   padding: 7px 8px;
   border-radius: 0;
 }
-.rm .gameTable,
 #rmSessions,
 .rm .historyList {
   scrollbar-width: thin;
