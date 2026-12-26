@@ -3189,9 +3189,9 @@ dependencies = [
 
 [[package]]
 name = "rmgr-analysis"
-version = "0.2.1"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "94e83f7739822e92591a2239625e25d8a731bbff2e86b6790f80ea2ea21111c5"
+checksum = "37597a9f86a6082532402115cd14a5c855ee023d27b0d78a95ac897e4aa9d842"
 dependencies = [
  "libm",
  "rmgr",

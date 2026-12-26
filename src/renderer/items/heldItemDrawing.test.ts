@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
-import { ITKind, ItemLinkId, type Frame } from "@hopskipnfall/rmgr";
+import {
+  ITKind,
+  ItemLinkId,
+  type Frame,
+  type Replay,
+} from "@hopskipnfall/rmgr";
 import { Camera } from "../../camera.js";
-import { getHeldItemPlacement } from "@hopskipnfall/rmgr-analysis/drawing";
+import { assignItemHolders } from "@hopskipnfall/rmgr-analysis";
+import {
+  getHeldItemPlacement,
+  shouldDrawSyntheticHeldItem,
+} from "@hopskipnfall/rmgr-analysis/drawing";
 import { drawItemObjects } from "./itemRenderer.js";
 
 const LINK = 0x05;
@@ -120,5 +129,41 @@ describe("Link bomb recorded scale", () => {
     expect(
       scales({ kind: ITKind.Crate, scaleX: 1.6 }).some((c) => c[0] === 1.6),
     ).toBe(false);
+  });
+});
+
+describe("a held bomb in a recording that does not say who holds items", () => {
+  it("is drawn once, in Link's hand", () => {
+    const pulled = item({
+      positionX: -69.791,
+      positionY: 341.639,
+      positionZ: 113.819,
+    });
+    const recorded = frameOf([pulled], 1000);
+    Object.assign(recorded.ports[1]!.state!, {
+      actionStateId: 0xeb,
+      actionFrameCounter: 1,
+    });
+    const replay = assignItemHolders({
+      header: { familyVersion: 0 },
+      hasItemHolderData: false,
+      frames: [recorded],
+    } as unknown as Replay);
+
+    const camera = new Camera(800, 600);
+    const frame = replay.frames[0]!;
+    const { ctx, arcs } = recordingCtx();
+    drawItemObjects(ctx, camera, frame.items!, replay, frame);
+
+    const hand = getHeldItemPlacement(frame.items![0]!, frame)!;
+    const inHand = camera.worldToScreen(hand.x, hand.y);
+    const midStage = camera.worldToScreen(-69.791, 341.639);
+    expect(arcs.length).toBeGreaterThan(0);
+    for (const [x, y] of arcs) {
+      expect(Math.hypot(x - inHand.x, y - inHand.y)).toBeLessThan(
+        Math.hypot(x - midStage.x, y - midStage.y),
+      );
+    }
+    expect(shouldDrawSyntheticHeldItem(replay)).toBe(false);
   });
 });
