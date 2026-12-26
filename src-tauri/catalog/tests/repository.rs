@@ -116,6 +116,58 @@ fn reindexing_and_clearing_cannot_remove_user_data() {
 }
 
 #[test]
+fn perspective_edits_update_rows_and_annotations_atomically_with_reindexing() {
+    let lib = Library::new();
+    let stale = game("a");
+    lib.put(stale.clone());
+    lib.run(json!({"op":"editAnnotations","changes":[
+        {"kind":"perspectiveOverrides","key":"a","value":0},
+        {"kind":"perspectiveOverrides","key":"hash","value":1},
+    ]}));
+
+    assert!(lib
+        .call(json!({"op":"setPerspectives","changes":[
+            ["a","neither"], ["b","invalid"]
+        ]}))
+        .is_err());
+    assert_eq!(lib.get()["manualPerspectivePort"], 1);
+    assert_eq!(
+        lib.run(json!({"op":"readAnnotations"}))
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+
+    assert_eq!(
+        lib.run(json!({"op":"setPerspectives","changes":[["a","neither"]]})),
+        json!(["hash"])
+    );
+    assert_eq!(lib.get()["manualPerspectivePort"], "neither");
+    assert_eq!(
+        lib.run(json!({"op":"readAnnotations"})),
+        json!([
+            {"kind":"perspectiveOverrides","key":"a","value":"neither"}
+        ])
+    );
+
+    let mut reindexed = stale.clone();
+    reindexed["contentHash"] = json!("updated-hash");
+    lib.run(json!({"op":"put","games":[reindexed],"preservePerspectives":true}));
+    assert_eq!(lib.get()["manualPerspectivePort"], "neither");
+    lib.run(json!({"op":"editAnnotations","changes":[
+        {"kind":"perspectiveOverrides","key":"updated-hash","value":0},
+    ]}));
+    lib.run(json!({"op":"setPerspectives","changes":[["a",null]]}));
+    lib.run(json!({"op":"put","games":[stale],"preservePerspectives":true}));
+    assert_eq!(lib.get()["manualPerspectivePort"], Value::Null);
+    assert_eq!(lib.run(json!({"op":"readAnnotations"})), json!([]));
+
+    lib.run(json!({"op":"put","games":[stale],"preservePerspectives":false}));
+    assert_eq!(lib.get()["manualPerspectivePort"], 1);
+}
+
+#[test]
 fn reject_cancelled_superseded_or_changed_inputs_and_preserve_prior_stats() {
     let lib = Library::new();
     let original = game("a");

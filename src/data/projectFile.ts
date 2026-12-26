@@ -1,4 +1,3 @@
-import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { VideoLinkData } from "../video/youtubeSync.js";
 import type { MatchNote } from "../notes.js";
 import {
@@ -8,13 +7,13 @@ import {
   KNOWN_BAD_VERSIONS,
   type VersionMatcher,
 } from "./analysisVersion.js";
-import type { Identity } from "./identity.js";
+import type { Identity, Perspective } from "./identity.js";
 import type { LibraryStore, StoredGame } from "./libraryStore.js";
 
 /** Marker so an unrelated JSON file can't be imported by accident. */
 const KIND = "rmgr-viewer-project";
 /** This file format's own version, independent of ANALYSIS_VERSION. */
-export const FILE_VERSION = 2;
+export const FILE_VERSION = 3;
 
 /**
  * An exported project: everything the app knows about a library except the
@@ -46,26 +45,24 @@ export interface ProjectFile {
    * as stored in localStorage by matchupComments.ts. */
   readonly matchupComments: Readonly<Record<string, string>>;
   /**
-   * Hand-set "which port is me" overrides, keyed by the game's stable id (`f_<fileId>` for v7
+   * Hand-set player identity overrides, keyed by the game's stable id (`f_<fileId>` for v7
    * replays, else the timestamp+frames id), so renaming, moving or metadata-editing a file never
    * orphans one. FILE_VERSION 1 files keyed these by content hash instead; they are still read
-   * and re-keyed by id as the matching games are seen (see ProjectSync.applyPerspectives()).
-   * Version 2 exists so an older app, which would silently ignore id keys, refuses the file.
+   * and re-keyed by id as matching games are seen. Version 3 adds "neither" and rejected names.
    */
-  readonly perspectiveOverrides: Readonly<Record<string, PortIndex>>;
+  readonly perspectiveOverrides: Readonly<Record<string, Perspective>>;
   /** Optional extra fields carried by desktop SQLite exports. */
   readonly pins?: readonly string[];
   readonly practice?: Readonly<Record<string, Record<string, number>>>;
 }
 
 /**
- * `Identity.aliases` is a Set, which `JSON.stringify` turns into `{}` - so
- * the file stores aliases as an array, the same way identity.ts persists
- * them to localStorage. Converted back to a Set by `identityOf()`.
+ * The file stores name sets as arrays. Converted back to sets by `identityOf()`.
  */
 export interface SerializedIdentity {
   readonly displayName: string;
   readonly aliases: readonly string[];
+  readonly notMe?: readonly string[];
 }
 
 /** The usable Identity for a parsed project file. */
@@ -75,6 +72,7 @@ export function identityOf(file: ProjectFile): Identity {
     aliases: new Set(
       (file.identity?.aliases ?? []).filter((a) => typeof a === "string"),
     ),
+    ...(file.identity?.notMe && { notMe: new Set(file.identity.notMe) }),
   };
 }
 
@@ -102,7 +100,7 @@ export function buildProjectFile(
   notes: Readonly<Record<string, readonly MatchNote[]>> = {},
   sessionComments: Readonly<Record<string, string>> = {},
   matchupComments: Readonly<Record<string, string>> = {},
-  perspectiveOverrides: Readonly<Record<string, PortIndex>> = {},
+  perspectiveOverrides: Readonly<Record<string, Perspective>> = {},
 ): ProjectFile {
   return {
     kind: KIND,
@@ -113,6 +111,7 @@ export function buildProjectFile(
     identity: {
       displayName: identity.displayName,
       aliases: [...identity.aliases],
+      ...(identity.notMe?.size && { notMe: [...identity.notMe] }),
     },
     videoLinks,
     notes,
@@ -156,7 +155,7 @@ export function serializeProjectFile(file: ProjectFile): Blob {
 
   const perspectiveOverrides = listLines(
     Object.entries(file.perspectiveOverrides).map(
-      ([hash, port]) => `${j(hash)}: ${j(port)}`,
+      ([key, perspective]) => `${j(key)}: ${j(perspective)}`,
     ),
   );
 
@@ -230,12 +229,24 @@ export function parseProjectFile(text: string): ProjectFile {
       aliases: Array.isArray(file.identity?.aliases)
         ? file.identity.aliases
         : [],
+      ...(Array.isArray(file.identity?.notMe) && {
+        notMe: file.identity.notMe.filter((name) => typeof name === "string"),
+      }),
     },
     videoLinks: file.videoLinks ?? {},
     notes: file.notes ?? {},
     sessionComments: file.sessionComments ?? {},
     matchupComments: file.matchupComments ?? {},
-    perspectiveOverrides: file.perspectiveOverrides ?? {},
+    perspectiveOverrides: Object.fromEntries(
+      Object.entries(file.perspectiveOverrides ?? {}).filter(
+        ([, value]) =>
+          value === "neither" ||
+          value === 0 ||
+          value === 1 ||
+          value === 2 ||
+          value === 3,
+      ),
+    ),
     ...(Array.isArray(file.pins)
       ? { pins: file.pins.filter((key) => typeof key === "string") }
       : {}),
@@ -263,7 +274,27 @@ export async function mergeProjectFile(
   // StoredGame already carries analysisVersion/formatVersion/
   // recorderSchemaVersion - exactly isKnownBadEncoding()'s VersionedEntry shape.
   const usable = file.games.filter((g) => !isKnownBadEncoding(g, knownBad));
-  if (usable.length > 0) await store.putMany(usable);
+  const writes = new Map(usable.map((game) => [game.id, game]));
+  const overrides = new Map(Object.entries(file.perspectiveOverrides));
+  if (overrides.size) {
+    const existing = await (store.readSnapshot?.() ?? store.getAll());
+    for (const game of [...existing, ...usable]) {
+      const row = writes.get(game.id) ?? game;
+      const perspective =
+        overrides.get(row.id) ?? overrides.get(row.contentHash);
+      if (
+        perspective !== undefined &&
+        perspective !== row.manualPerspectivePort
+      ) {
+        writes.set(row.id, { ...row, manualPerspectivePort: perspective });
+      }
+    }
+  }
+  if (writes.size) {
+    const games = [...writes.values()];
+    if (store.restoreMany) await store.restoreMany(games);
+    else await store.putMany(games);
+  }
   return {
     imported: usable.length,
     pendingRecompute: usable.filter((g) => isStale(g, knownBad)).length,

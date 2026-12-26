@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { LibraryStore, StoredGame } from "../data/libraryStore";
+import type { Perspective } from "../data/identity";
 import type { ProjectFile } from "../data/projectFile";
 
 type Annotations = {
@@ -90,6 +91,26 @@ export function desktopRepository(library: string) {
       return [...snapshot.values()];
     });
   }
+  function putMany(
+    games: readonly StoredGame[],
+    preservePerspectives: boolean,
+  ) {
+    if (!games.length) return Promise.resolve();
+    const rows = structuredClone(games);
+    return mutate(
+      () => call("put", { games: rows, preservePerspectives }),
+      () => {
+        if (!snapshot) return;
+        for (const row of rows) {
+          const previous = snapshot.get(row.id);
+          if (previous && preservePerspectives) {
+            row.manualPerspectivePort = previous.manualPerspectivePort ?? null;
+          }
+          snapshot.set(row.id, row);
+        }
+      },
+    );
+  }
   const store = {
     readSnapshot,
     async getAll() {
@@ -98,16 +119,8 @@ export function desktopRepository(library: string) {
         rows.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
       );
     },
-    putMany: (games) => {
-      if (!games.length) return Promise.resolve();
-      const rows = structuredClone(games);
-      return mutate(
-        () => call("put", { games: rows }),
-        () => {
-          for (const row of rows) snapshot?.set(row.id, row);
-        },
-      );
-    },
+    putMany: (games) => putMany(games, true),
+    restoreMany: (games) => putMany(games, false),
     delete: (id) =>
       mutate(
         () => call("delete", { id }),
@@ -151,6 +164,10 @@ export function desktopRepository(library: string) {
     readAnnotations: () => call<Annotation[]>("readAnnotations"),
     editAnnotations: (changes: readonly Change[]) =>
       write(call("editAnnotations", { changes })),
+    setPerspectives: (changes: ReadonlyMap<string, Perspective | null>) =>
+      mutate(() =>
+        call<string[]>("setPerspectives", { changes: [...changes] }),
+      ),
     beginAnalysis: (game: StoredGame, version: number) =>
       write(
         call<string>("beginAnalysis", {

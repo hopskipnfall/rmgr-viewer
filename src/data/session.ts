@@ -2,8 +2,10 @@ import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { GameSummary } from "./gameSummary.js";
 import {
   type Identity,
+  isUsablePlayerName,
   matchesAlias,
-  resolvePerspectivePort,
+  normalizeName,
+  resolveIdentity,
   resolveOpponentPort,
 } from "./identity.js";
 import { loadVideoLink, type VideoLinkData } from "../video/youtubeSync.js";
@@ -62,9 +64,9 @@ function gameEndMs(summary: GameSummary): number {
 }
 
 /**
- * The session's "vs" label: everyone in the lobby except you ("shidozzzz,
- * zabuton" for a rotating lobby, a single name for an ordinary 1v1). When
- * none of the lobby is you, falls back to the per-game opponent label.
+ * The session's "vs" label shows the other members of a rotating lobby.
+ * When the first game's perspective can't identify your lobby name, use
+ * the per-game label.
  */
 function sessionOpponentName(
   firstGame: GameSummary,
@@ -72,34 +74,56 @@ function sessionOpponentName(
   fallback: string,
 ): string {
   const lobby = lobbyNamesOf(firstGame);
-  if (!lobby.some((n) => matchesAlias(n, identity))) return fallback;
-  return lobby.filter((n) => !matchesAlias(n, identity)).join(", ");
+  const resolved = resolveIdentity(firstGame, identity);
+  if (resolved.kind === "satOut") {
+    return lobby
+      .filter(
+        (name) => !(isUsablePlayerName(name) && matchesAlias(name, identity)),
+      )
+      .join(", ");
+  }
+  if (resolved.kind === "me") {
+    const player = firstGame.ports.find(({ port }) => port === resolved.port);
+    if (player) {
+      const playerName = normalizeName(
+        player.playerName || `P${player.port + 1}`,
+      );
+      const others = lobby.filter((name) => normalizeName(name) !== playerName);
+      if (others.length === lobby.length - 1) return others.join(", ");
+    }
+  }
+  return fallback;
 }
 
 function getOpponentSignature(
   summary: GameSummary,
   identity: Identity,
-): { opponentName: string; is2Player: boolean; yourPort: PortIndex | null } {
+):
+  | { opponentName: string; kind: "me"; yourPort: PortIndex }
+  | { opponentName: string; kind: "other" | "unknown" } {
   if (summary.ports.length !== 2) {
-    return { opponentName: "", is2Player: false, yourPort: null };
+    return { opponentName: "", kind: "unknown" };
   }
 
-  const yourPort = resolvePerspectivePort(summary, identity);
-  if (yourPort === null) {
-    // Ambiguous perspective: use both player names
+  const resolved = resolveIdentity(summary, identity);
+  if (resolved.kind !== "me") {
     const names = summary.ports
       .map((p) => p.playerName || `P${p.port + 1}`)
       .sort()
       .join(" vs ");
-    return { opponentName: names, is2Player: true, yourPort: null };
+    return {
+      opponentName: names,
+      kind: resolved.kind === "unknown" ? "unknown" : "other",
+    };
   }
 
+  const yourPort = resolved.port;
   const oppPort = resolveOpponentPort(summary, yourPort);
   const oppP =
     oppPort !== null ? summary.ports.find((p) => p.port === oppPort) : null;
   const oppName =
     oppP?.playerName || (oppPort !== null ? `P${oppPort + 1}` : "");
-  return { opponentName: oppName, is2Player: true, yourPort };
+  return { opponentName: oppName, kind: "me", yourPort };
 }
 
 /**
@@ -199,7 +223,7 @@ export function groupGamesIntoSessions(
         primaryOpponentName = sig.opponentName;
       }
 
-      if (sig.yourPort !== null && game.ports.length === 2) {
+      if (sig.kind === "me") {
         const yourP = game.ports.find((p) => p.port === sig.yourPort);
         const oppPort = resolveOpponentPort(game, sig.yourPort);
         const oppP =
@@ -221,7 +245,7 @@ export function groupGamesIntoSessions(
             losses++;
           }
         }
-      } else {
+      } else if (sig.kind === "unknown") {
         // Collect characters for non-resolved / solo games
         for (const p of game.ports) {
           yourCharSet.add(p.characterId);

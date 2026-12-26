@@ -101,10 +101,6 @@ export class SessionViewController {
   constructor(
     private readonly container: HTMLElement,
     private readonly onSelectGame: (summary: GameSummary) => void,
-    private readonly onManualPerspectiveSet: (
-      summary: GameSummary,
-      port: 0 | 1 | 2 | 3,
-    ) => void,
     private readonly onRemoveGame: (id: string) => void,
     private readonly onShowFailedEdgeGuards: (session: SessionGroup) => void,
   ) {}
@@ -158,10 +154,7 @@ export class SessionViewController {
     const firstGame = session.games[0];
     const playerName = firstGame
       ? (firstGame.ports.find(
-          (p) =>
-            p.port ===
-            (firstGame.manualPerspectivePort ??
-              resolvePerspectivePort(firstGame, this.identity!)),
+          (p) => p.port === resolvePerspectivePort(firstGame, this.identity!),
         )?.playerName ?? null)
       : null;
 
@@ -363,7 +356,6 @@ export class SessionViewController {
           this.render();
         },
         this.onSelectGame,
-        this.onManualPerspectiveSet,
         this.onRemoveGame,
         this.onShowFailedEdgeGuards,
       );

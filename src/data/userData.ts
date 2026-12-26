@@ -1,5 +1,5 @@
 import type { LibraryStorage } from "./libraryStorage";
-import type { PortIndex } from "@hopskipnfall/rmgr";
+import type { Identity, Perspective } from "./identity.js";
 import type { MatchNote } from "../notes.js";
 import type { VideoLinkData } from "../video/youtubeSync.js";
 import { buildProjectFile, type ProjectFile } from "./projectFile.js";
@@ -37,7 +37,8 @@ function parseJson(raw: string | null): unknown {
 /** Everything in scope, as a ProjectFile (no cached games; perspective overrides are passed in). */
 export function collectUserData(
   storage: LibraryStorage,
-  perspectiveOverrides: Readonly<Record<string, PortIndex>> = {},
+  perspectiveOverrides: Readonly<Record<string, Perspective>> = {},
+  identity?: Identity,
 ): ProjectFile {
   const notes: Record<string, MatchNote[]> = {};
   const sessionComments: Record<string, string> = {};
@@ -64,16 +65,24 @@ export function collectUserData(
   const idRaw = parseJson(storage.getItem(IDENTITY_KEY)) as {
     displayName?: unknown;
     aliases?: unknown;
+    notMe?: unknown;
   } | null;
   const aliases =
     idRaw && Array.isArray(idRaw.aliases)
       ? idRaw.aliases.filter((a): a is string => typeof a === "string")
       : [];
+  const notMe = Array.isArray(idRaw?.notMe)
+    ? idRaw.notMe.filter((name): name is string => typeof name === "string")
+    : [];
   const displayName =
     idRaw && typeof idRaw.displayName === "string" ? idRaw.displayName : "";
   return buildProjectFile(
     [],
-    { displayName, aliases: new Set(aliases) },
+    identity ?? {
+      displayName,
+      aliases: new Set(aliases),
+      notMe: new Set(notMe),
+    },
     videoLinks,
     notes,
     sessionComments,

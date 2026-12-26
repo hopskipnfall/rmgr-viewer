@@ -65,7 +65,11 @@ The installers have no Apple notarization or Windows publisher signature, so the
 
 **Library folder.** On first launch, choose the folder where RMG-K saves recordings or open a single replay. Returning users keep their chosen folder. It watches the folder, skips empty recordings and never edits replay files. **Rescan** checks for changes.
 
-**Managing recordings.** Open **•••** beside a game. **Remove from library** hides it across scans and leaves the file in place. **Archive replay** keeps its statistics and notes visible and moves the recording to the system Trash. Analyze a two-player game first to save its stats. **Move to Trash and remove** hides the game as well. Both Trash actions ask for confirmation and affect the shared RMG-K folder. Space is reclaimed when you empty Trash.
+**Your names.** Select the tags you play under or skip setup and watch immediately. Edit them in **Settings → Your names**. These choices apply across folders in the same edition. Leave shared names undecided. Games you sat out and games awaiting identification stay watchable and stay out of your personal stats.
+
+**Correct a game.** Open **•••** beside a game or **Which player are you?** during playback. Choose a player or **Neither**. A session correction follows the name across port changes, skips ambiguous games and preserves other manual corrections. **Decide automatically** clears the selected game's correction. Changes take effect without reanalysis. Switching the viewing perspective alone never changes your profile.
+
+**Managing recordings.** Open **•••** beside a game and choose **Manage replay** for two-player games. **Remove from library** hides it across scans and leaves the file in place. **Archive replay** keeps its statistics and notes visible and moves the recording to the system Trash. Analyze a two-player game first to save its stats. **Move to Trash and remove** hides the game as well. Both Trash actions ask for confirmation and affect the shared RMG-K folder. Space is reclaimed when you empty Trash.
 
 Use **Settings → Removed replays** to show hidden games again. For playback or fresh analysis, restore the original recording to the folder and rescan. Rebuilding the index preserves archived and hidden records. These choices are local to the selected library.
 

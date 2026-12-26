@@ -54,6 +54,7 @@ it("hydrates library keys without disturbing global preferences or other librari
 it("round trips pins, practice marks, notes and perspective overrides independently of the replay index", async () => {
   const repo = {
     editAnnotations: vi.fn(async () => {}),
+    store: { readSnapshot: vi.fn(async () => []) },
   } as unknown as Repository;
   const project = new SqliteProject(
     repo,
@@ -83,6 +84,35 @@ it("round trips pins, practice marks, notes and perspective overrides independen
   expect(exported.practice).toEqual({ "g-0": { "34": 0 } });
   expect(exported.perspectiveOverrides.g).toBe(0);
   expect(exported.pins).toEqual(["p"]);
+});
+
+it("promotes old hash overrides and clears all keys when resetting a game to automatic", async () => {
+  const row = {
+    id: "f_game",
+    contentHash: "legacy-hash",
+    manualPerspectivePort: 0,
+  };
+  const setPerspectives = vi.fn(async () => [row.contentHash]);
+  const project = new SqliteProject(
+    {
+      store: { readSnapshot: async () => [row] },
+      setPerspectives,
+    } as unknown as Repository,
+    [{ kind: "perspectiveOverrides", key: row.contentHash, value: "neither" }],
+    vi.fn(),
+  );
+
+  expect(await project.applyPerspectives()).toEqual([
+    { id: row.id, port: "neither" },
+  ]);
+  expect(setPerspectives).toHaveBeenCalledWith(new Map([[row.id, "neither"]]));
+  expect(project.exportProject([]).perspectiveOverrides).toEqual({
+    [row.id]: "neither",
+  });
+  await project.setPerspectives(new Map([[row.id, null]]));
+  expect(setPerspectives).toHaveBeenLastCalledWith(new Map([[row.id, null]]));
+  expect(project.exportProject([]).perspectiveOverrides).toEqual({});
+  expect(await project.applyPerspectives()).toEqual([]);
 });
 
 it("keeps recording state separate from user notes and restores hidden games", async () => {

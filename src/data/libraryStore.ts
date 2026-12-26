@@ -1,4 +1,4 @@
-import type { PortIndex } from "@hopskipnfall/rmgr";
+import type { Perspective } from "./identity.js";
 import type { SerializedGameSummary } from "./gameSummary.js";
 
 /**
@@ -29,7 +29,7 @@ export interface StoredGame {
   sourcePath: string;
   size: number;
   lastModified: number;
-  manualPerspectivePort: PortIndex | null;
+  manualPerspectivePort: Perspective | null;
   summary: SerializedGameSummary;
 }
 
@@ -39,6 +39,8 @@ export interface LibraryStore {
   readSnapshot?(): Promise<readonly StoredGame[]>;
   /** Inserts or overwrites (by `id`) every entry in one transaction. */
   putMany(games: readonly StoredGame[]): Promise<void>;
+  /** Restores user-authored row fields alongside cached analysis, if stored separately. */
+  restoreMany?(games: readonly StoredGame[]): Promise<void>;
   delete(id: string): Promise<void>;
   /** Deletes every cached game ("Clear local data"). */
   clear(): Promise<void>;

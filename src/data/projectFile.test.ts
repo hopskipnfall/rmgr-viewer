@@ -146,6 +146,28 @@ describe("serializeProjectFile layout", () => {
 });
 
 describe("mergeProjectFile", () => {
+  it("restores id and legacy hash overrides with or without imported rows", async () => {
+    const store = fakeStore([storedGame("a")]);
+    const file = buildProjectFile(
+      [storedGame("b")],
+      createDefaultIdentity(),
+      {},
+      {},
+      {},
+      {},
+      { "hash-a": 0, "hash-b": 1, b: "neither" },
+    );
+    const result = await mergeProjectFile(file, store);
+
+    expect(result.imported).toBe(1);
+    expect(
+      store.rows.map((row) => [row.id, row.manualPerspectivePort]),
+    ).toEqual([
+      ["a", 0],
+      ["b", "neither"],
+    ]);
+  });
+
   it("adds games and reports the count", async () => {
     const store = fakeStore();
     const file = buildProjectFile(
@@ -372,15 +394,17 @@ describe("perspectiveOverrides and schema version", () => {
   it("round-trips perspective overrides and defaults them for older files", async () => {
     const file = buildProjectFile(
       [],
-      { displayName: "", aliases: new Set() },
+      { displayName: "", aliases: new Set(), notMe: new Set(["friend"]) },
       {},
       {},
       {},
       {},
-      { abc: 1 },
+      { abc: 1, def: "neither" },
     );
     const text = await serializeProjectFile(file).text();
-    expect(parseProjectFile(text).perspectiveOverrides).toEqual({ abc: 1 });
+    const parsed = parseProjectFile(text);
+    expect(parsed.perspectiveOverrides).toEqual({ abc: 1, def: "neither" });
+    expect(identityOf(parsed).notMe).toEqual(new Set(["friend"]));
 
     const legacy = JSON.parse(text);
     delete legacy.perspectiveOverrides;

@@ -69,6 +69,26 @@ describe("groupGamesIntoSessions - rotating lobbies", () => {
     expect(sessions[0]!.opponentName).toBe("shidozzzz, zabuton");
     expect(sessions[0]!.wins).toBe(1);
     expect(sessions[0]!.losses).toBe(1);
+    expect(sessions[0]!.yourCharacterIds).toEqual([42]);
+  });
+
+  it("uses a corrected seat for the session title and record even when another seat matches an alias", () => {
+    const game = lobbyGame("g1", 0, [0, 2], [1, 0]);
+    game.manualPerspectivePort = 0;
+    const [session] = groupGamesIntoSessions([game], identity);
+    expect(session?.opponentName).toBe("zabuton, nue");
+    expect(session?.wins).toBe(1);
+    expect(session?.yourCharacterIds).toEqual([40]);
+  });
+
+  it("keeps both players in the session title when the corrected answer is Neither", () => {
+    const game = lobbyGame("g1", 0, [0, 2], [1, 0]);
+    game.manualPerspectivePort = "neither";
+    const [session] = groupGamesIntoSessions([game], identity);
+    expect(session?.opponentName).toBe("nue vs shidozzzz");
+    expect(session?.wins).toBe(0);
+    expect(session?.losses).toBe(0);
+    expect(session?.yourCharacterIds).toEqual([]);
   });
 
   it("splits when a game starts before the previous one ended", () => {

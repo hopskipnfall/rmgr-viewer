@@ -1,11 +1,20 @@
-import { libraryStorage } from "../data/libraryStorage";
+import { libraryStorage, type LibraryStorage } from "../data/libraryStorage";
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import type { GameSummary } from "./gameSummary.js";
 
 export interface Identity {
   displayName: string;
   aliases: Set<string>;
+  notMe?: Set<string>;
 }
+
+export type Perspective = PortIndex | "neither";
+
+export type ResolvedIdentity =
+  | { kind: "me"; port: PortIndex }
+  | { kind: "neither" }
+  | { kind: "satOut" }
+  | { kind: "unknown" };
 
 const STORAGE_KEY = "rmgr-viewer-identity";
 
@@ -23,107 +32,169 @@ export function createDefaultIdentity(initialName = ""): Identity {
   };
 }
 
-/**
- * Loads the saved identity from localStorage, or the empty default. Saved
- * since the library itself became persistent (libraryStore.ts) - otherwise
- * every refresh would bring back your games but forget which player is you.
- */
-export function loadIdentity(): Identity {
+export function parseIdentity(raw: string): Identity {
+  const value = JSON.parse(raw);
+  if (typeof value?.displayName !== "string" || !Array.isArray(value.aliases))
+    throw new Error("Invalid player profile");
+  const names = (items: unknown[]) =>
+    new Set(items.filter((a): a is string => typeof a === "string"));
+  return {
+    displayName: value.displayName,
+    aliases: names(value.aliases),
+    ...(Array.isArray(value.notMe) ? { notMe: names(value.notMe) } : {}),
+  };
+}
+
+export function serializeIdentity(identity: Identity) {
+  return {
+    displayName: identity.displayName,
+    aliases: [...identity.aliases],
+    notMe: identity.notMe ? [...identity.notMe] : undefined,
+  };
+}
+
+export function loadIdentity(storage?: LibraryStorage): Identity {
   try {
-    const raw = libraryStorage().getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw) as {
-        displayName?: unknown;
-        aliases?: unknown;
-      };
-      if (
-        typeof parsed.displayName === "string" &&
-        Array.isArray(parsed.aliases)
-      ) {
-        return {
-          displayName: parsed.displayName,
-          aliases: new Set(
-            parsed.aliases.filter((a): a is string => typeof a === "string"),
-          ),
-        };
-      }
-    }
+    const raw = (storage ?? libraryStorage()).getItem(STORAGE_KEY);
+    if (raw) return parseIdentity(raw);
   } catch {
-    // Ignore localStorage read errors and corrupt data
+    // Older or unreadable library settings must not block playback.
   }
   return createDefaultIdentity();
 }
 
-export function saveIdentity(identity: Identity): void {
-  try {
-    libraryStorage().setItem(
-      STORAGE_KEY,
-      JSON.stringify({
-        displayName: identity.displayName,
-        aliases: [...identity.aliases],
-      }),
-    );
-  } catch {
-    // Ignore localStorage write errors
-  }
+export function saveIdentity(
+  identity: Identity,
+  storage: LibraryStorage = libraryStorage(),
+): void {
+  storage.setItem(STORAGE_KEY, JSON.stringify(serializeIdentity(identity)));
 }
 
-/**
- * Checks if a player name matches the identity's aliases.
- */
-export function matchesAlias(name: string, identity: Identity): boolean {
-  if (!name) return false;
-  const trimmed = name.trim();
-  if (identity.aliases.has(trimmed)) return true;
+export function normalizeName(name: string): string {
+  return name.trim().toLowerCase();
+}
 
-  // Case-insensitive fallback
-  const lower = trimmed.toLowerCase();
-  for (const alias of identity.aliases) {
-    if (alias.trim().toLowerCase() === lower) {
-      return true;
-    }
+export function isUsablePlayerName(name: string): boolean {
+  const key = normalizeName(name);
+  return (
+    key.length > 0 && !/^(?:(?:p|player)\s*[1-4]|cpu(?:\s*[1-4])?)$/.test(key)
+  );
+}
+
+function matchesName(name: string, names: ReadonlySet<string>): boolean {
+  const key = normalizeName(name);
+  for (const candidate of names) {
+    if (normalizeName(candidate) === key) return true;
   }
   return false;
 }
 
-/**
- * Resolves which port represents "you" for a given GameSummary.
- * Strict resolution order (§2.2):
- * 1. Manual per-game override exists -> use it.
- * 2. Exactly one seated port's playerName is in aliases -> that port is you.
- * 3. Otherwise -> ambiguous (returns null).
- */
+/** Checks if the recorded tag matches one of your saved names. */
+export function matchesAlias(name: string, identity: Identity): boolean {
+  return normalizeName(name).length > 0 && matchesName(name, identity.aliases);
+}
+
+/** Returns the two distinct, usable name keys for a 1v1. */
+function namedPair(summary: GameSummary): [string, string] | null {
+  const [first, second] = summary.ports;
+  if (
+    summary.ports.length !== 2 ||
+    !first ||
+    !second ||
+    !isUsablePlayerName(first.playerName) ||
+    !isUsablePlayerName(second.playerName)
+  ) {
+    return null;
+  }
+  const firstName = normalizeName(first.playerName);
+  const secondName = normalizeName(second.playerName);
+  return firstName === secondName ? null : [firstName, secondName];
+}
+
+export function resolveIdentity(
+  summary: GameSummary,
+  identity: Identity,
+): ResolvedIdentity {
+  const override = summary.manualPerspectivePort;
+  if (override === "neither") return { kind: "neither" };
+  if (override != null && summary.ports.some(({ port }) => port === override)) {
+    return { kind: "me", port: override };
+  }
+
+  const seated = summary.ports.filter(({ playerName }) =>
+    matchesAlias(playerName, identity),
+  );
+  if (seated.length === 1 && seated[0])
+    return { kind: "me", port: seated[0].port };
+
+  const pair = namedPair(summary);
+  if (seated.length === 0 && pair) {
+    const lobbyMatches = summary.lobbyNames?.filter(
+      (name) => isUsablePlayerName(name) && matchesAlias(name, identity),
+    );
+    if (
+      lobbyMatches?.length === 1 &&
+      pair.every((key) =>
+        summary.lobbyNames?.some((name) => normalizeName(name) === key),
+      )
+    )
+      return { kind: "satOut" };
+
+    const notMe = identity.notMe;
+    if (notMe && pair.every((name) => matchesName(name, notMe))) {
+      return { kind: "neither" };
+    }
+  }
+
+  return { kind: "unknown" };
+}
+
+/** Resolves which port is yours when the caller only needs a seat. */
 export function resolvePerspectivePort(
   summary: GameSummary,
   identity: Identity,
 ): PortIndex | null {
-  // 1. Manual per-game override
-  if (
-    summary.manualPerspectivePort !== undefined &&
-    summary.manualPerspectivePort !== null
-  ) {
-    const isPortPresent = summary.ports.some(
-      (p) => p.port === summary.manualPerspectivePort,
-    );
-    if (isPortPresent) {
-      return summary.manualPerspectivePort;
+  const resolution = resolveIdentity(summary, identity);
+  return resolution.kind === "me" ? resolution.port : null;
+}
+
+/** Corrects the selected game and other games in the session with usable matching names. */
+export function sessionCorrections(
+  games: readonly GameSummary[],
+  game: GameSummary,
+  choice: Perspective,
+): Map<string, Perspective> {
+  const corrections = new Map<string, Perspective>();
+  if (game.ports.length !== 2) return corrections;
+  if (choice !== "neither" && !game.ports.some(({ port }) => port === choice)) {
+    return corrections;
+  }
+
+  corrections.set(game.id, choice);
+  const pair = namedPair(game);
+  if (!pair) return corrections;
+
+  const chosenPlayer = game.ports.find(({ port }) => port === choice);
+  const chosenName = chosenPlayer
+    ? normalizeName(chosenPlayer.playerName)
+    : null;
+  for (const candidate of games) {
+    if (candidate.id === game.id || candidate.manualPerspectivePort != null)
+      continue;
+    const candidatePair = namedPair(candidate);
+    if (!candidatePair) continue;
+    if (choice === "neither") {
+      if (pair.every((name) => candidatePair.includes(name))) {
+        corrections.set(candidate.id, choice);
+      }
+    } else {
+      const player = candidate.ports.find(
+        ({ playerName }) => normalizeName(playerName) === chosenName,
+      );
+      if (player) corrections.set(candidate.id, player.port);
     }
   }
-
-  // 2. Alias match
-  const matchingPorts: PortIndex[] = [];
-  for (const portSummary of summary.ports) {
-    if (matchesAlias(portSummary.playerName, identity)) {
-      matchingPorts.push(portSummary.port);
-    }
-  }
-
-  if (matchingPorts.length === 1 && matchingPorts[0] !== undefined) {
-    return matchingPorts[0];
-  }
-
-  // 3. Ambiguous (0 or 2+ matching ports, or unnamed offline ports)
-  return null;
+  return corrections;
 }
 
 /**
@@ -145,22 +216,23 @@ export function resolveOpponentPort(
 export function extractAllPlayerNames(
   summaries: GameSummary[],
 ): { name: string; count: number }[] {
-  const counts = new Map<string, number>();
+  const counts = new Map<string, { name: string; count: number }>();
 
   for (const summary of summaries) {
+    if (summary.ports.length !== 2) continue;
+    const seen = new Set<string>();
     for (const port of summary.ports) {
       const name = port.playerName.trim();
-      if (name.length > 0) {
-        counts.set(name, (counts.get(name) ?? 0) + 1);
-      }
+      const key = normalizeName(name);
+      if (!isUsablePlayerName(name) || seen.has(key)) continue;
+      seen.add(key);
+      const entry = counts.get(key);
+      if (entry) entry.count++;
+      else counts.set(key, { name, count: 1 });
     }
   }
 
-  const result = Array.from(counts.entries()).map(([name, count]) => ({
-    name,
-    count,
-  }));
-
+  const result = [...counts.values()];
   result.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   return result;
 }

@@ -30,6 +30,8 @@ pub enum Request {
     },
     Put {
         games: Vec<Value>,
+        #[serde(default, rename = "preservePerspectives")]
+        preserve_perspectives: bool,
     },
     Delete {
         id: String,
@@ -38,6 +40,9 @@ pub enum Request {
     ReadAnnotations,
     EditAnnotations {
         changes: Vec<Change>,
+    },
+    SetPerspectives {
+        changes: Vec<(String, Value)>,
     },
     BeginAnalysis {
         id: String,
@@ -187,9 +192,12 @@ fn run(db: &Connection, request: Request) -> Result<Value> {
                 &path,
             )
         }
-        Put { games } => {
+        Put {
+            games,
+            preserve_perspectives,
+        } => {
             for game in games {
-                put(db, game)?;
+                put(db, game, preserve_perspectives)?;
             }
         }
         Delete { id } => {
@@ -239,6 +247,52 @@ fn run(db: &Connection, request: Request) -> Result<Value> {
                 }
             }
         }
+        SetPerspectives { changes } => {
+            let mut removed_hashes = Vec::new();
+            for (id, perspective) in changes {
+                if !perspective.is_null()
+                    && perspective.as_str() != Some("neither")
+                    && !matches!(perspective.as_u64(), Some(0..=3))
+                {
+                    return Err("Invalid player perspective".into());
+                }
+                let hash: Option<String> = db
+                    .query_row("SELECT hash FROM recordings WHERE id=?", [&id], |row| {
+                        row.get(0)
+                    })
+                    .optional()
+                    .map_err(message)?;
+                if let Some(hash) = hash.filter(|hash| hash != &id) {
+                    db.execute(
+                        "DELETE FROM annotations WHERE kind='perspectiveOverrides' AND key=?",
+                        [&hash],
+                    )
+                    .map_err(message)?;
+                    removed_hashes.push(hash);
+                }
+                if perspective.is_null() {
+                    db.execute(
+                        "DELETE FROM annotations WHERE kind='perspectiveOverrides' AND key=?",
+                        [&id],
+                    )
+                    .map_err(message)?;
+                } else {
+                    db.execute(
+                        "INSERT OR REPLACE INTO annotations VALUES('perspectiveOverrides',?,?)",
+                        params![id, perspective.to_string()],
+                    )
+                    .map_err(message)?;
+                }
+                db.execute(
+                    "UPDATE recordings
+                     SET metadata=json_set(metadata, '$.manualPerspectivePort', json(?))
+                     WHERE id=?",
+                    params![perspective.to_string(), id],
+                )
+                .map_err(message)?;
+            }
+            return Ok(json!(removed_hashes));
+        }
         BeginAnalysis { id, hash, version } => {
             let ticket = Uuid::new_v4().to_string();
             let n = db
@@ -284,7 +338,7 @@ fn run(db: &Connection, request: Request) -> Result<Value> {
             let name = row["summary"]["sourceName"].take();
             row["summary"] = game["summary"].clone();
             row["summary"]["sourceName"] = name;
-            put(db, row)?;
+            put(db, row, false)?;
         }
     }
     Ok(Value::Null)
@@ -302,7 +356,7 @@ fn rows(db: &Connection, sql: &str, param: &str) -> Result<Value> {
     Ok(Value::Array(out))
 }
 
-fn put(db: &Connection, mut game: Value) -> Result<()> {
+fn put(db: &Connection, mut game: Value, preserve_perspectives: bool) -> Result<()> {
     let stats = game["summary"]
         .as_object_mut()
         .and_then(|s| s.remove("statsByPort"))
@@ -328,9 +382,19 @@ fn put(db: &Connection, mut game: Value) -> Result<()> {
             "INSERT INTO recordings(id,path,hash,version,metadata) VALUES(?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET
             path=excluded.path, hash=excluded.hash,
-            version=excluded.version, metadata=excluded.metadata
+            version=excluded.version,
+            metadata=CASE WHEN ? THEN json_set(excluded.metadata, '$.manualPerspectivePort',
+                json_extract(recordings.metadata, '$.manualPerspectivePort'))
+                ELSE excluded.metadata END
          WHERE hash<>excluded.hash OR version<=excluded.version",
-            params![id, path, hash, version, game.to_string()],
+            params![
+                id,
+                path,
+                hash,
+                version,
+                game.to_string(),
+                preserve_perspectives
+            ],
         )
         .map_err(message)?;
     if changed == 0 {

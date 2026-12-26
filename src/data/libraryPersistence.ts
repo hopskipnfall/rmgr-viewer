@@ -1,5 +1,5 @@
 import type { AnalysisWork } from "./analysisLane";
-import type { PortIndex } from "@hopskipnfall/rmgr";
+import type { Perspective } from "./identity.js";
 import {
   ANALYSIS_VERSION,
   isStale,
@@ -54,7 +54,7 @@ export function summaryFromEntry(
   const summary = deserializeGameSummary(entry.summary);
   summary.source = source;
   summary.analysisVersion = entry.analysisVersion;
-  if (entry.manualPerspectivePort !== null) {
+  if (entry.manualPerspectivePort != null) {
     summary.manualPerspectivePort = entry.manualPerspectivePort;
   }
   return summary;
@@ -107,7 +107,7 @@ function legacyIdFor(game: ImportedGame): string {
 
 function entryFromImport(
   game: ImportedGame,
-  manualPerspectivePort: PortIndex | null,
+  manualPerspectivePort: Perspective | null,
 ): StoredGame {
   return {
     id: game.summary.id,
@@ -349,7 +349,7 @@ export async function importIntoLibrary(
 export async function setManualPerspective(
   store: LibraryStore,
   id: string,
-  port: PortIndex | null,
+  port: Perspective | null,
 ): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     const entry = (await store.getAll()).find((e) => e.id === id);

@@ -104,6 +104,7 @@ export function createPlayer(
   all: () => Entry[],
   games: () => GameSummary[],
   setCurrent: (g: GameSummary) => void,
+  correct: (g: GameSummary) => void,
 ) {
   const player = lib.player,
     bar = el("watchBar"),
@@ -122,7 +123,8 @@ export function createPlayer(
     missing = 0;
   // Files opened from the OS don't necessarily belong to a library or session.
   let localEntry: Entry | undefined;
-  const current = () => localEntry ?? all().find((e) => e.game.id === game?.id);
+  const identityEntry = () => all().find((e) => e.game.id === game?.id);
+  const current = () => localEntry ?? identityEntry();
   const sessionIndex = () => games().findIndex((g) => g.id === game.id);
   const localOnly = () => sessionIndex() < 0 || !!localEntry;
   function localPerspective(g: GameSummary, index?: number) {
@@ -140,8 +142,10 @@ export function createPlayer(
   >();
   function toolbar() {
     const i = sessionIndex();
-    const e = current();
+    const e = identityEntry();
     const group = games();
+    const canCorrect =
+      game.ports.length === 2 && lib.games().some(({ id }) => id === game.id);
     const opponent =
       e?.opp.playerName ||
       game.ports.map((p) => p.playerName || "P" + (p.port + 1)).join(" vs. ");
@@ -158,6 +162,7 @@ export function createPlayer(
         <small>${esc(opponent)} · ${day(game.recordedAt)} · ${clock(game.recordedAt)} · ${formatBadge(game)}</small>
        </div></div>
       <div class="watch-tools">
+       ${canCorrect ? '<button type="button" data-rm="correctPlayer" aria-haspopup="dialog">Which player are you?</button>' : ""}
        <button data-rm="inspect" aria-controls="sidebar" title="Game statistics, inputs and settings">Inspect</button>
        <button data-rm="neutral" aria-controls="neutralSidebar" title="Neutral openings and notes">Neutral</button>
        <button data-rm="review" aria-controls="reviewList" aria-expanded="${open}" class="${open ? "active" : "primary"}">${open ? "Close review" : "Review"}</button>
@@ -205,7 +210,7 @@ export function createPlayer(
       return "<p>Focused review needs a two-player game.</p>";
     return `<label for="reviewPlayer">Review as</label>
       ${select("reviewPlayer", "Review as", ["Choose a player", ...game.ports.map((p) => `${p.playerName || "P" + (p.port + 1)} · ${char(p.characterId)}`)], 0)}
-      <small>Applies only to this game.</small>`;
+      <small>Changes this review view.</small>`;
   }
   function eventList() {
     if (loading) return btn("cancel", "Cancel");
@@ -464,6 +469,9 @@ export function createPlayer(
     const group = games(),
       at = sessionIndex();
     switch (cmd) {
+      case "correctPlayer":
+        correct(game);
+        break;
       case "review":
         open = !open;
         if (open) {
@@ -647,6 +655,16 @@ export function createPlayer(
   };
   return {
     find,
+    refreshIdentity(g: GameSummary) {
+      if (bar.hidden || game?.id !== g.id) return;
+      game = g;
+      localEntry = undefined;
+      toolbar();
+      if (open) {
+        const entry = current();
+        void find(entry ? [entry] : [], filter, false, reason);
+      }
+    },
     importProgress(n: number, total: number) {
       if (reconnecting && total)
         message.textContent = "Reading recordings · " + n + " / " + total;

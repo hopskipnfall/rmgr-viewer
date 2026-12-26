@@ -1,6 +1,7 @@
 import { computeRawCountersForPort } from "@hopskipnfall/rmgr-analysis/detectors";
 import { describeMatch, type RawCounters } from "@hopskipnfall/rmgr-analysis";
 import type { PortIndex } from "@hopskipnfall/rmgr";
+import type { Perspective } from "./identity.js";
 import type { ReplayFileSource } from "./replayFileSource.js";
 import type { LoadedReplay } from "../replaySource.js";
 
@@ -39,7 +40,7 @@ export interface GameSummary {
    */
   lobbyNames?: string[];
   statsByPort: Partial<Record<PortIndex, RawCounters>>;
-  manualPerspectivePort?: PortIndex | null;
+  manualPerspectivePort?: Perspective | null;
   source: ReplayFileSource | null;
   isUnevenStockStart?: boolean;
 }

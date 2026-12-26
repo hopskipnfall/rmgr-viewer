@@ -18,6 +18,7 @@ import {
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import { loadReplayFromSource, type LoadedReplay } from "./replaySource.js";
 import type { GameSummary } from "./data/gameSummary.js";
+import { mergeNames, openPlayerProfile } from "./desktop/playerProfile";
 import { useTemporaryStorage } from "./data/libraryStorage";
 import { isTauri } from "@tauri-apps/api/core";
 import {
@@ -55,8 +56,8 @@ import { MatchupViewController } from "./matchup/matchupView.js";
 import { PreviewController } from "./preview/previewPage.js";
 import { EdgeGuardWorkshopViewController } from "./workshop/edgeGuardWorkshopView.js";
 import {
-  createDefaultIdentity,
-  matchesAlias,
+  type Identity,
+  type Perspective,
   resolvePerspectivePort,
   saveIdentity,
 } from "./data/identity.js";
@@ -357,7 +358,11 @@ function attachImportedSummaries(imported: GameSummary[]): void {
     if (desktopProject?.removed.has(summary.id)) continue;
     const existing = indexed.get(summary.id);
     if (existing) {
+      // A correction made since indexing began wins over the scan snapshot.
+      const override = existing.manualPerspectivePort;
       Object.assign(existing, summary);
+      if (override == null) delete existing.manualPerspectivePort;
+      else existing.manualPerspectivePort = override;
     } else {
       added.push(summary);
     }
@@ -662,20 +667,7 @@ function computeMatchupBaselineForPort(
 ): DerivedRates | null {
   if (summary.ports.length !== 2) return null;
   const currentIdentity = libraryController.getIdentity();
-  if (currentIdentity.aliases.size === 0) {
-    return null;
-  }
-
-  const targetPort = summary.ports.find((p) => p.port === port);
-  if (!targetPort) return null;
-
-  const resolvedYouPort = resolvePerspectivePort(summary, currentIdentity);
-  const name = targetPort.playerName?.trim() ?? "";
-  const isYou =
-    matchesAlias(name, currentIdentity) ||
-    (resolvedYouPort !== null && resolvedYouPort === port);
-
-  if (isYou) {
+  if (resolvePerspectivePort(summary, currentIdentity) === port) {
     return computeOverallBaseline(
       libraryController.getSummaries(),
       currentIdentity,
@@ -764,9 +756,7 @@ function handleShowFailedEdgeGuards(session: SessionGroup): void {
   const firstGame = session.games[0];
   let playerName: string | null = null;
   if (firstGame) {
-    const yourPort =
-      firstGame.manualPerspectivePort ??
-      resolvePerspectivePort(firstGame, identity);
+    const yourPort = resolvePerspectivePort(firstGame, identity);
     playerName =
       firstGame.ports.find((p) => p.port === yourPort)?.playerName ?? null;
   }
@@ -970,9 +960,7 @@ async function handleRouteChange(route: Route): Promise<void> {
 
       analysis.setPlayback(true);
       const identity = libraryController.getIdentity();
-      const perspectivePort =
-        summary.manualPerspectivePort ??
-        resolvePerspectivePort(summary, identity);
+      const perspectivePort = resolvePerspectivePort(summary, identity);
 
       const initialPort: PortIndex =
         perspectivePort !== null
@@ -1583,28 +1571,59 @@ async function init(): Promise<void> {
     },
   );
 
+  // App-wide on desktop. Keep legacy folder identities as migration inputs.
+  let profile: ReturnType<typeof openPlayerProfile> | undefined;
+  if (isTauri() && !standalone) {
+    try {
+      profile = openPlayerProfile(libraryController.getIdentity());
+      libraryController.setIdentity(profile.initial);
+    } catch (error) {
+      window.alert("Could not open your shared player names. " + String(error));
+    }
+  }
+  function refreshPlayers() {
+    const identity = libraryController.getIdentity();
+    const games = libraryController.getSummaries();
+    homeSidebarController.setData(games, identity);
+    if (currentMatchSummary) {
+      matchController.setIdentity(identity);
+      refreshCurrentMatchSessionSummaries();
+      matchController.refreshPerspectiveBaseline();
+    }
+    rerenderMatchupIfActive();
+  }
+  function setIdentity(identity: Identity) {
+    if (isTauri() && !standalone) {
+      if (!profile) throw new Error("Shared player names are unavailable.");
+      identity = profile.save(identity);
+    } else saveIdentity(identity);
+    libraryController.setIdentity(identity);
+    refreshPlayers();
+  }
+  async function correctPlayers(changes: Map<string, Perspective | null>) {
+    if (mounted) await mounted.project.setPerspectives(changes);
+    else if (libraryStore) {
+      for (const [id, port] of changes)
+        await setManualPerspective(libraryStore, id, port);
+    }
+    for (const game of libraryController.getSummaries()) {
+      const port = changes.get(game.id);
+      if (port === null) delete game.manualPerspectivePort;
+      else if (port !== undefined) game.manualPerspectivePort = port;
+    }
+    libraryController.render();
+    refreshPlayers();
+  }
+
   homeSidebarController = new HomeSidebarController(
     homeSidebarEl,
-    modalContainerEl,
     libraryController.getIdentity(),
-    (identity) => {
-      saveIdentity(identity);
-      libraryController.setIdentity(identity);
-      homeSidebarController.setData(libraryController.getSummaries(), identity);
-    },
+    setIdentity,
     (sessionId) => navigateToSession(sessionId),
     () => navigateToLibrary(),
   );
 
   libraryController.setPersistenceHooks({
-    identity: (identity) => saveIdentity(identity),
-    perspective: (id, port) => {
-      if (libraryStore) {
-        void setManualPerspective(libraryStore, id, port).then(() =>
-          desktopProject?.setPerspective(id, port),
-        );
-      }
-    },
     remove: (id) => {
       if (mounted) {
         void mounted.repo
@@ -1627,10 +1646,6 @@ async function init(): Promise<void> {
     matchupViewEl,
     (summary) => {
       navigateToMatch(summary.id);
-    },
-    (summary, port) => {
-      libraryController.selectPlayerPerspective(summary, port);
-      rerenderMatchupIfActive();
     },
     (id) => {
       libraryController.removeSummary(id);
@@ -1793,7 +1808,9 @@ async function init(): Promise<void> {
         );
       };
       const blob = serializeProjectFile(
-        mounted ? mounted.project.exportProject(rows) : webExport(),
+        mounted
+          ? mounted.project.exportProject(rows, libraryController.getIdentity())
+          : webExport(),
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1821,7 +1838,9 @@ async function init(): Promise<void> {
       try {
         const parsed = parseProjectFile(await file.text());
         const result = await mergeProjectFile(parsed, libraryStore);
-        saveIdentity(identityOf(parsed));
+        setIdentity(
+          mergeNames(libraryController.getIdentity(), identityOf(parsed)),
+        );
         for (const [id, link] of Object.entries(parsed.videoLinks)) {
           saveVideoLink(id, link);
         }
@@ -1972,6 +1991,7 @@ async function init(): Promise<void> {
       : isTauri()
         ? (mounted?.repo.store ?? null)
         : await openLibraryStore();
+    await mounted?.project.applyPerspectives();
     const persisted = libraryStore
       ? await loadPersistedLibrary(
           libraryStore,
@@ -2003,15 +2023,8 @@ async function init(): Promise<void> {
   review.connect({
     games: () => libraryController.getSummaries(),
     identity: () => libraryController.getIdentity(),
-    setPlayer(name) {
-      const current = libraryController.getIdentity();
-      const identity = matchesAlias(name, current)
-        ? current
-        : createDefaultIdentity(name);
-      saveIdentity(identity);
-      libraryController.setIdentity(identity);
-      homeSidebarController.setData(libraryController.getSummaries(), identity);
-    },
+    setIdentity,
+    correctPlayers,
     read: async (summary) => (await loadReplayForSummary(summary)).replay,
     desktop: isTauri(),
     archived: (g) => !g.source && !!mounted?.project.archived.has(g.id),

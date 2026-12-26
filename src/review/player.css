@@ -319,4 +319,7 @@
   #matchFooter {
     flex-wrap: wrap;
   }
+  .watch-tools {
+    flex-wrap: wrap;
+  }
 }

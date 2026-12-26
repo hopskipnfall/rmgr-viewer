@@ -2895,42 +2895,52 @@ export class MatchViewController {
       );
       btn.innerHTML = `${iconUrl ? `<img class="perspective-btn-icon" src="${iconUrl}" alt="" />` : ""}<span>${escapeHtml(name)}</span>`;
 
-      btn.addEventListener("click", () => {
-        const wasOverlayActive =
-          this.stageRenderer.isQuickAttackOverlayActive();
-        this.perspectivePort = port;
-        const newCharId = replay.matchSettings?.characterId[port] ?? -1;
-        if (wasOverlayActive && isPikachuCharacter(newCharId)) {
-          const newPaths = extractAllQuickAttackPaths(replay, port, true);
-          this.stageRenderer.setQuickAttackOverlay(newPaths);
-          this.stageRenderer.setHoveredQuickAttackIndex(null);
-        } else {
-          this.stageRenderer.setQuickAttackOverlay(null);
-          this.stageRenderer.setHoveredQuickAttackIndex(null);
-        }
-        this.onPerspectiveChangedCb?.(port);
-        this.updatePlayerPanelColors();
-        this.renderStatsPanel(replay);
-        this.renderNeutralHeatmapPanel(replay);
-        this.renderMatchTimelinePanel(replay);
-        this.renderCharacterMetaPanel(replay);
-        this.render12CbMatchWidget();
-        this.buildEventLog();
-        this.updateEventLogHighlight(this.playback?.currentIndex ?? 0);
-        this.onFrameChange(
-          this.playback?.currentIndex ?? 0,
-          this.playback?.isPlaying ?? false,
-          "jump",
-        );
-        for (const b of this.perspectiveToggleEl.querySelectorAll(
-          ".perspective-btn",
-        )) {
-          b.classList.toggle("active", b === btn);
-        }
-      });
+      btn.addEventListener("click", () => this.selectPerspective(port));
       this.perspectiveToggleEl.appendChild(btn);
     }
 
+    this.highlightPerspective(seated);
+  }
+
+  public refreshPerspectiveBaseline() {
+    if (this.perspectivePort !== null)
+      this.onPerspectiveChangedCb?.(this.perspectivePort);
+  }
+
+  public selectPerspective(port: PortIndex) {
+    const replay = this.currentReplay;
+    if (!replay) return;
+    const seated = getSeatedPorts(replay);
+    if (!seated.includes(port)) return;
+    const wasOverlayActive = this.stageRenderer.isQuickAttackOverlayActive();
+    this.perspectivePort = port;
+    const newCharId = replay.matchSettings?.characterId[port] ?? -1;
+    if (wasOverlayActive && isPikachuCharacter(newCharId)) {
+      const newPaths = extractAllQuickAttackPaths(replay, port, true);
+      this.stageRenderer.setQuickAttackOverlay(newPaths);
+      this.stageRenderer.setHoveredQuickAttackIndex(null);
+    } else {
+      this.stageRenderer.setQuickAttackOverlay(null);
+      this.stageRenderer.setHoveredQuickAttackIndex(null);
+    }
+    this.onPerspectiveChangedCb?.(port);
+    this.updatePlayerPanelColors();
+    this.renderStatsPanel(replay);
+    this.renderNeutralHeatmapPanel(replay);
+    this.renderMatchTimelinePanel(replay);
+    this.renderCharacterMetaPanel(replay);
+    this.render12CbMatchWidget();
+    this.buildEventLog();
+    this.updateEventLogHighlight(this.playback?.currentIndex ?? 0);
+    this.onFrameChange(
+      this.playback?.currentIndex ?? 0,
+      this.playback?.isPlaying ?? false,
+      "jump",
+    );
+    this.highlightPerspective(seated);
+  }
+
+  private highlightPerspective(seated: readonly PortIndex[]) {
     const buttons =
       this.perspectiveToggleEl.querySelectorAll<HTMLButtonElement>(
         ".perspective-btn",

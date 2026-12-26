@@ -26,7 +26,6 @@ export class HomeSidebarController {
 
   constructor(
     private readonly container: HTMLElement,
-    modalContainer: HTMLElement,
     identity: Identity,
     onIdentityChanged: (identity: Identity) => void,
     onSelectSession: (id: string) => void,
@@ -41,7 +40,6 @@ export class HomeSidebarController {
 
     this.identityPanel = new IdentityPanel(
       identityCard ?? document.createElement("div"),
-      modalContainer,
       identity,
       () => this.summaries,
       onIdentityChanged,
