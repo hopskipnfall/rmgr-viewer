@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { GameSummary } from "../data/gameSummary";
 import { createDefaultIdentity } from "../data/identity";
-import { addNames, nameOptions } from "./identity";
+import { addNames, nameOptions, participationLabels } from "./identity";
 import { identityGroups } from "./identityGroups";
 import { sessionsFor } from "./model";
 
@@ -74,4 +74,27 @@ it("adds only selected aliases while keeping unrelated explicit negatives", () =
   expect([...identity.aliases]).toEqual(["Me", "Bruno", "Casey"]);
   expect([...identity.notMe!]).toEqual(["Ada"]);
   expect(addNames(createDefaultIdentity(), ["Bruno"]).notMe).toBeUndefined();
+});
+
+it("distinguishes unresolved games from known absences without labeling a whole mixed session", () => {
+  const identity = createDefaultIdentity("Me");
+  const played = game(1, "Me", "Ada");
+  const unknown = game(2, "Ada", "Lia");
+  const skipped = {
+    ...game(3, "Ada", "Lia"),
+    manualPerspectivePort: "neither" as const,
+  };
+  const satOut = { ...game(4, "Ada", "Lia"), lobbyNames: ["Me", "Ada", "Lia"] };
+  expect(participationLabels([played], identity)).toBe("");
+  expect(participationLabels([unknown], identity)).toContain("Player unknown");
+  expect(participationLabels([skipped, satOut], identity)).toContain(
+    "Didn’t play",
+  );
+  const mixed = participationLabels(
+    [played, skipped, satOut, unknown],
+    identity,
+  );
+  expect(mixed).toContain("1 unknown");
+  expect(mixed).toContain("2 sat out");
+  expect(mixed).not.toContain("Didn’t play");
 });

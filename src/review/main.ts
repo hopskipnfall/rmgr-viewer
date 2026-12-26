@@ -52,6 +52,7 @@ import {
   addNames,
   createIdentityDialogs,
   nameOptions,
+  participationLabels,
   suggestedNameLimit,
 } from "./identity";
 import { identityGroups } from "./identityGroups";
@@ -164,18 +165,14 @@ let scanning = false;
 // library to put them in (the public website, or storage that won't open).
 function imports() {
   if (lib.standalone) return btn("files", "Open replay", "primary");
-  const folder = btn(
+  if (lib.desktop && lib.folderConfigured)
+    return btn("rescan", "Rescan", "outline");
+  if (sessions.length) return "";
+  return btn(
     "folder",
     lib.desktop ? "Choose folder" : "Open folder",
     "primary",
   );
-  if (lib.desktop)
-    return el("studyRoot").textContent
-      ? folder + btn("rescan", "Rescan", "outline")
-      : folder;
-  return sessions.length
-    ? folder + btn("files", "Select files", "outline")
-    : folder;
 }
 // The scene is decoration. Reuse the renderer's drawings and leave all
 // matchup and result text in the game list.
@@ -194,6 +191,11 @@ function welcome() {
   <div class="rm-row">${imports()}</div>
   <p>For sessions, saved notes and progress over time,<br><a class="link" href="https://github.com/hopskipnfall/rmgr-viewer/releases">get the desktop app →</a></p></div>`;
 
+  if (lib.folderConfigured)
+    return `<div class="welcome">${platformArt}
+      <h1>No games yet</h1>
+      <p>New recordings will appear here. To change your replay folder, open <a class="link" href="#/settings">Settings</a>.</p>
+      <div class="rm-row">${imports()}</div></div>`;
   return `<div class="welcome">${platformArt}
  <div class="eyebrow">Smash 64 · Replay library</div><h1>Watch your matches</h1>
  <p>${lib.standalone ? "Library storage is unavailable. Changes will last only for this session." : lib.desktop ? "Choose the folder where RMG-K saves your .rmgr files.<br>We’ll index games for playback. You decide when to analyze them." : "Open your .rmgr folder to browse sessions, replay games<br>and jump to the moments you want to study."}</p>
@@ -254,6 +256,7 @@ function correctGame(game: GameSummary, manage?: () => void) {
   if (group) identityDialogs.correction(game, group.group.games, manage);
 }
 function sessionList() {
+  const identity = lib.identity();
   return sessions
     .map((s, i) => {
       const g = s.group;
@@ -262,7 +265,7 @@ function sessionList() {
       ].slice(0, 4);
       const current = !missingSession && s === session;
       return `<a href="${sessionHash(g.id)}" class="session${current ? " active" : ""}" data-rm="session:${i}" ${current && sessionLink ? 'aria-current="page"' : ""}>
-        <small>${day(g.startTime)} · ${clock(g.startTime)}</small><b>${esc(g.opponentName || "Local games")}</b><div class="rm-row">${pics.map(icon).join("")}<small class="push">${count(g.games.length)}</small></div></a>`;
+        <div class="rm-row session-time"><small>${day(g.startTime)} · ${clock(g.startTime)}</small>${participationLabels(g.games, identity)}</div><b>${esc(g.opponentName || "Local games")}</b><div class="rm-row">${pics.map(icon).join("")}<small class="push">${count(g.games.length)}</small></div></a>`;
     })
     .join("");
 }
@@ -284,17 +287,8 @@ function gameRow(g: GameSummary, i: number) {
           g.analysisVersion !== ANALYSIS_VERSION
         ? " · Stats v" + g.analysisVersion
         : "";
-  const identity =
-    !e && g.ports.length === 2 ? resolveIdentity(g, lib.identity()) : undefined;
-  const identityStatus =
-    identity?.kind === "satOut"
-      ? " · Sat out"
-      : identity?.kind === "neither"
-        ? " · Neither"
-        : identity?.kind === "unknown"
-          ? " · Unidentified"
-          : "";
-  const metadata = `<small class="gameMeta">${clock(g.recordedAt)}${state}${identityStatus}${archived ? " · Archived · stats only" : ""}${notes ? " · " + count(notes, "note") : ""} ${playLabel}</small>`;
+  const identityStatus = e ? "" : participationLabels([g], lib.identity());
+  const metadata = `<small class="gameMeta">${clock(g.recordedAt)}${state} ${identityStatus}${archived ? " · Archived · stats only" : ""}${notes ? " · " + count(notes, "note") : ""} ${playLabel}</small>`;
   const banner =
     ports.length === 2
       ? figures(ports[0]!.characterId, ports[1]!.characterId)
@@ -393,7 +387,7 @@ function identityReviewLink(inSession = false) {
 function library() {
   const reviewLink = suggestions.length ? "" : identityReviewLink();
   return `${!sessionLink && suggestions.length ? onboarding() : ""}<div class="library-layout"><aside class="sessions"><h2>Sessions</h2>${reviewLink}<div id="rmSessions">${sessionList()}</div></aside>
- <section class="sheet" id="rmSession">${sessionLink ? allSessions : ""}${missingSession ? "<h1>Session unavailable</h1><p>Open the replay folder containing this session or choose another session.</p>" : sessionBody()}</section></div>`;
+ <section class="sheet" id="rmSession">${sessionLink ? allSessions : ""}${missingSession ? '<h1>Session unavailable</h1><p>Choose another session or check your replay folder in <a class="link" href="#/settings">Settings</a>.</p>' : sessionBody()}</section></div>`;
 }
 const opponents = () => [
   ...new Set(
@@ -513,7 +507,7 @@ function render() {
   host.classList.toggle("missing-session", missingSession);
   app.innerHTML = empty
     ? `${sessionLink ? allSessions : ""}${welcome()}`
-    : `<div class="rm-wrap">${progressPage() ? "" : `<div class="rm-row rm-top"><small>${count(sessions.length, "session")} · ${count(lib.games().length)}${lib.identity().displayName ? " · " + esc(lib.identity().displayName) : ""}</small><div class="rm-row push">${imports()}</div></div>`}${progressPage() ? progress() : library()}</div>`;
+    : `<div class="rm-wrap">${progressPage() ? "" : `<div class="rm-row rm-top"><small>${count(sessions.length, "session")} · ${count(lib.games().length)}</small><div class="rm-row push">${imports()}</div></div>`}${progressPage() ? progress() : library()}</div>`;
   scanButtons();
 }
 function act(cmd: string, i: number) {

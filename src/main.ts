@@ -268,6 +268,8 @@ function updateHeaderTranslations(): void {
   shortcutsClose.textContent = tr.shortcutsClose;
   shortcutsModalFooterCloseBtn.textContent = tr.close;
 
+  langSelect.title = tr.language;
+  langSelect.setAttribute("aria-label", tr.language);
   renderAppearance();
 }
 
@@ -1717,41 +1719,12 @@ async function init(): Promise<void> {
       else folderPicker.click();
     });
 
-  // Import button controls (delegated on homeSidebarEl — elements live inside
-  // the persistent #librarySidebar shell, a sibling of libraryViewEl inside
-  // #homeShell, not a descendant of it)
-  homeSidebarEl.addEventListener("click", (e) => {
-    const target = e.target as HTMLElement;
-    const importDropdownMenu = document.getElementById(
-      "importDropdownMenu",
-    ) as HTMLDivElement | null;
-
-    if (target.id === "importBtn" || target.closest("#importBtn")) {
-      e.stopPropagation();
-      if (importDropdownMenu) {
-        importDropdownMenu.hidden = !importDropdownMenu.hidden;
-      }
-    } else if (target.id === "importFilesBtn") {
-      if (importDropdownMenu) importDropdownMenu.hidden = true;
-      filePicker.click();
-    } else if (target.id === "importFolderBtn") {
-      if (importDropdownMenu) importDropdownMenu.hidden = true;
-      folderPicker.click();
-    } else {
-      // Clicks outside the dropdown close it
-      if (importDropdownMenu && !importDropdownMenu.contains(target)) {
-        importDropdownMenu.hidden = true;
-      }
-    }
-  });
-
-  // Also close the import dropdown on any click outside the library view
-  document.addEventListener("click", () => {
-    const importDropdownMenu = document.getElementById(
-      "importDropdownMenu",
-    ) as HTMLDivElement | null;
-    if (importDropdownMenu) importDropdownMenu.hidden = true;
-  });
+  if (!isTauri() && !publicViewer) {
+    document.getElementById("importContainer")!.hidden = false;
+    document
+      .getElementById("browserChangeFolderBtn")
+      ?.addEventListener("click", () => folderPicker.click());
+  }
 
   filePicker.addEventListener("change", () => {
     if (filePicker.files) {
@@ -2024,6 +1997,7 @@ async function init(): Promise<void> {
     correctPlayers,
     read: async (summary) => (await loadReplayForSummary(summary)).replay,
     desktop: isTauri(),
+    folderConfigured: !!mounted?.root,
     archived: (g) => !g.source && !!mounted?.project.archived.has(g.id),
     manage: mounted
       ? async (game) => {

@@ -63,7 +63,7 @@ The installers have no Apple notarization or Windows publisher signature, so the
 
 **Editions.** **RMGR Viewer** is the stable build. **RMGR Viewer Dev** is a prerelease build that installs alongside it with its own library and settings, and does not register `.rmgr` files. Both can read the same replay folder.
 
-**Library folder.** On first launch, choose the folder where RMG-K saves recordings or open a single replay. Returning users keep their chosen folder. It watches the folder, skips empty recordings and never edits replay files. **Rescan** checks for changes.
+**Library folder.** On first launch, choose the folder where RMG-K saves recordings. To switch folders later, go to **Settings → Library folder → Change…**. The app watches the folder, skips empty recordings and never edits replay files. **Rescan** checks for changes.
 
 **Your names.** Select the tags you play under or skip setup and watch immediately. Edit them in **Settings → Your names**. These choices apply across folders in the same edition. Leave shared names undecided. Games you sat out and games awaiting identification stay watchable and stay out of your personal stats.
 

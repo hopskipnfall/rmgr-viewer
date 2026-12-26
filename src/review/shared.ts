@@ -14,6 +14,7 @@ export interface Library {
   correctPlayers(changes: Map<string, Perspective | null>): Promise<void>;
   read(game: GameSummary): Promise<Replay>;
   desktop: boolean;
+  folderConfigured?: boolean;
   manage?(game: GameSummary): void;
   archived?(game: GameSummary): boolean;
   standalone?: boolean;

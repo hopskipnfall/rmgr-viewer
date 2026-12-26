@@ -11,6 +11,7 @@ const select = document.querySelector<HTMLSelectElement>("#appearance")!;
 export function renderAppearance() {
   const { appearance, themeSystem, themeLight, themeDark } = t();
   const labels = { system: themeSystem, light: themeLight, dark: themeDark };
+  select.title = appearance;
   select.setAttribute("aria-label", appearance);
   for (const option of Array.from(select.options)) {
     const value = option.value;

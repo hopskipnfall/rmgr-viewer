@@ -39,11 +39,16 @@ describe("start screen with an empty library", () => {
     review = (await import("./main")).review;
   });
 
-  const buttons = (desktop: boolean, standalone: boolean) => {
+  const buttons = (
+    desktop: boolean,
+    standalone: boolean,
+    folderConfigured = false,
+  ) => {
     review.connect({
       games: () => [],
       identity: () => ({ displayName: "", aliases: new Set() }),
       desktop,
+      folderConfigured,
       standalone,
     } as unknown as Library);
     review.visible(true);
@@ -55,6 +60,11 @@ describe("start screen with an empty library", () => {
   it("only asks for a folder", () => {
     expect(buttons(true, false)).toEqual(["folder"]);
     expect(buttons(false, false)).toEqual(["folder"]);
+  });
+
+  it("keeps folder changes in Settings even when a configured folder is empty", () => {
+    expect(buttons(true, false, true)).toEqual(["rescan"]);
+    expect(byId("studyContent").innerHTML).toContain('href="#/settings"');
   });
 
   it("offers one replay where a folder is no use", () => {

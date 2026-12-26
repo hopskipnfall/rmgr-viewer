@@ -14,6 +14,62 @@ body {
   --accent-hover: var(--rm-cta-hover);
 }
 
+.header-icon-select {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--text);
+}
+.header-icon-select > * {
+  grid-area: 1 / 1;
+}
+.header-icon-select > .header-select {
+  appearance: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: inherit;
+  background-color: var(--btn-secondary-bg);
+  color: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.header-icon-select > .header-select option {
+  background-color: var(--panel);
+  color: var(--text);
+}
+.header-icon-select > svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+.header-icon-select [data-appearance-icon] {
+  display: none;
+}
+.header-icon-select:has(option[value="system"]:checked)
+  [data-appearance-icon="system"],
+.header-icon-select:has(option[value="light"]:checked)
+  [data-appearance-icon="light"],
+.header-icon-select:has(option[value="dark"]:checked)
+  [data-appearance-icon="dark"] {
+  display: inline;
+}
+@media (forced-colors: active) {
+  .header-icon-select {
+    outline: 1px solid ButtonText;
+  }
+  .header-icon-select > .header-select {
+    opacity: 0;
+  }
+  .header-icon-select:has(> .header-select:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+
 @media (max-width: 850px) {
   #study:not(.session-detail) .session.active:not(:hover) {
     background: none;

@@ -1,6 +1,7 @@
 import type { GameSummary } from "../data/gameSummary";
 import {
   normalizeName,
+  resolveIdentity,
   extractAllPlayerNames,
   type Identity,
   type Perspective,
@@ -27,6 +28,31 @@ export function addNames(
       ),
     }),
   };
+}
+
+/** Keep confirmed absences distinct from games still awaiting a choice. */
+export function participationLabels(
+  games: readonly GameSummary[],
+  identity: Identity,
+) {
+  let absent = 0,
+    unknown = 0;
+  for (const game of games) {
+    if (game.ports.length !== 2) continue;
+    const { kind } = resolveIdentity(game, identity);
+    if (kind === "neither" || kind === "satOut") absent++;
+    else if (kind === "unknown") unknown++;
+  }
+  const labels: string[] = [];
+  if (unknown)
+    labels.push(
+      `<span class="participation unresolved">${unknown === games.length ? "Player unknown" : unknown + " unknown"}</span>`,
+    );
+  if (absent)
+    labels.push(
+      `<span class="participation absent">${absent === games.length ? "Didn’t play" : absent + " sat out"}</span>`,
+    );
+  return labels.join(" ");
 }
 
 export const suggestedNameLimit = 5;

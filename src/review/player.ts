@@ -322,7 +322,6 @@ export function createPlayer(
   const dialog = el("reviewLoading") as HTMLDialogElement;
   const message = el("reviewMessage");
   const folder = el("reconnectFolder");
-  const files = el("reconnectFiles");
   const available = el("reviewAvailable");
   let reconnecting = false;
   function showReviewStatus(title: string, text: string, reconnect = false) {
@@ -330,7 +329,6 @@ export function createPlayer(
     el("reviewTitle").textContent = title;
     message.textContent = text;
     folder.hidden = !reconnect;
-    files.hidden = !reconnect || lib.desktop;
     available.hidden = !reconnect || !points.length;
     available.textContent =
       "Review " +
@@ -343,7 +341,6 @@ export function createPlayer(
   }
   folder.textContent = lib.desktop ? "Rescan folder" : "Open folder";
   folder.onclick = () => (lib.desktop ? el("rescanBtn").click() : lib.folder());
-  files.onclick = () => lib.files();
   available.onclick = () => {
     reconnecting = false;
     dialog.close();
