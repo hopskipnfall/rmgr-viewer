@@ -1,5 +1,6 @@
 import { navigateToMatch, navigateToEdgeGuardWorkshop } from "../router";
 import { loadMatchNotes } from "../notes";
+import { resolveIdentity } from "../data/identity";
 import type { GameSummary } from "../data/gameSummary";
 import { stageGeometry } from "@hopskipnfall/rmgr-analysis/drawing";
 import { supportsNeutralAnalysis } from "@hopskipnfall/rmgr-analysis";
@@ -144,8 +145,11 @@ export function createPlayer(
     const i = sessionIndex();
     const e = identityEntry();
     const group = games();
-    const canCorrect =
-      game.ports.length === 2 && lib.games().some(({ id }) => id === game.id);
+    const askIdentity =
+      !e &&
+      game.ports.length === 2 &&
+      resolveIdentity(game, lib.identity()).kind === "unknown" &&
+      lib.games().some(({ id }) => id === game.id);
     const opponent =
       e?.opp.playerName ||
       game.ports.map((p) => p.playerName || "P" + (p.port + 1)).join(" vs. ");
@@ -162,7 +166,7 @@ export function createPlayer(
         <small>${esc(opponent)} · ${day(game.recordedAt)} · ${clock(game.recordedAt)} · ${formatBadge(game)}</small>
        </div></div>
       <div class="watch-tools">
-       ${canCorrect ? '<button type="button" data-rm="correctPlayer" aria-haspopup="dialog">Which player are you?</button>' : ""}
+       ${askIdentity ? '<button type="button" data-rm="correctPlayer" aria-haspopup="dialog">Which player are you?</button>' : ""}
        <button data-rm="inspect" aria-controls="sidebar" title="Game statistics, inputs and settings">Inspect</button>
        <button data-rm="neutral" aria-controls="neutralSidebar" title="Neutral openings and notes">Neutral</button>
        <button data-rm="review" aria-controls="reviewList" aria-expanded="${open}" class="${open ? "active" : "primary"}">${open ? "Close review" : "Review"}</button>
