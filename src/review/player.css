@@ -187,9 +187,14 @@
   font-family: var(--rm-font, system-ui, sans-serif);
 }
 #matchFooter :is(#playPause, #stepForward, #stepBack, #addNoteBtn),
-#matchView :is(#stageExpandBtn, #playlistPrevBtn, #playlistNextBtn) {
-  display: grid;
-  place-items: center;
+#matchView
+  :is(#stageBgBtn, #stageExpandBtn, #playlistPrevBtn, #playlistNextBtn) {
+  /* Keep the fallback text and the drawn icon on one line. In a grid the
+     text creates a second row even at zero font size. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   width: var(--control-size, 32px);
   height: var(--control-size, 32px);
   padding: 0;
@@ -277,9 +282,6 @@
     100% 100%,
     100% 0
   );
-}
-#matchView #stageBgBtn {
-  font-size: 0;
 }
 #stageBgBtn::before {
   content: "";
