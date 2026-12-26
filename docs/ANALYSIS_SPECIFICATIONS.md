@@ -71,7 +71,11 @@ _Hitstun Gating Rule_: If a player is launched offstage in hitstun and dies with
 - **Recovery Success (Edge Guard Failure)**:
   - Recovering player grabs the ledge (`0x054` CliffCatch, `0x055` CliffWait, `0x056` CliffQuick, `0x059` CliffSlow).
   - Recovering player reaches the stage surface and sustains grounded, actionable state without taking damage for $30\text{ consecutive frames}$ ($0.5\text{ s}$).
-  - Edge-guarder dies while offstage (`stocksRemaining` drops).
+- **Edge-guarder dies first**: The situation stays open until the recovering player's own fate is known.
+- **Recording ends first**:
+  - Recovering player is out of the match: recovery failure.
+  - Edge-guarder is out of the match and the recovering player has already touched the ground: recovery success.
+  - Anything else is unresolved and counts for neither player.
 
 ---
 

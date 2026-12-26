@@ -1,5 +1,5 @@
 {
-  "analysisVersion": 25,
+  "analysisVersion": 26,
   "games": [
     {
       "id": "g_mt9qi5yw_4sx",
@@ -79,7 +79,7 @@
           "openingsLostByReversal": 1,
           "damageDealtOnOpenings": 411,
           "damageLeakOnOpenings": 0,
-          "openingsConvertedToKill": 5,
+          "openingsConvertedToKill": 4,
           "zCancelAttempts": 5,
           "zCancelSuccesses": 4,
           "attacks": {
@@ -387,7 +387,7 @@
           "openingsLostByReversal": 3,
           "damageDealtOnOpenings": 454,
           "damageLeakOnOpenings": 42,
-          "openingsConvertedToKill": 4,
+          "openingsConvertedToKill": 3,
           "zCancelAttempts": 34,
           "zCancelSuccesses": 28,
           "attacks": {
@@ -1547,7 +1547,7 @@
           "openingsLostByReversal": 5,
           "damageDealtOnOpenings": 406,
           "damageLeakOnOpenings": 61,
-          "openingsConvertedToKill": 5,
+          "openingsConvertedToKill": 4,
           "zCancelAttempts": 21,
           "zCancelSuccesses": 18,
           "attacks": {
@@ -1981,7 +1981,7 @@
           "openingsLostByReversal": 0,
           "damageDealtOnOpenings": 174,
           "damageLeakOnOpenings": 11,
-          "openingsConvertedToKill": 2,
+          "openingsConvertedToKill": 1,
           "zCancelAttempts": 3,
           "zCancelSuccesses": 3,
           "attacks": {
