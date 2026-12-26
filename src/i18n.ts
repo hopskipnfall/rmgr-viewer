@@ -31,15 +31,13 @@ export interface Translations {
   quickSearchCombos: string;
   quickSearchKillCombos: string;
   viewSession: string;
+  backupHeading: string;
+  backupDescription: string;
   exportProject: string;
   importProject: string;
   exportProjectDone: (games: number) => string;
   importProjectDone: (imported: number, recomputed: number) => string;
   importProjectInvalid: string;
-  themeSelectLabel: string;
-  themeSystem: string;
-  themeLight: string;
-  themeDark: string;
 
   // Player panel
   damage: string;
@@ -220,7 +218,6 @@ export interface Translations {
   clearLocalData: string;
   clearLocalDataConfirm: string;
   importingProgress: (loaded: number, total: number) => string;
-  loadingDemoReplays: string;
   backToLibrary: string;
   you: string;
   aliasesCount: (n: number) => string;
@@ -691,6 +688,9 @@ export interface Translations {
   startingAreaModalTitle: string;
   startingAreaModalSubtitle: string;
   startingAreaModalClear: string;
+  searchRun: string;
+  searchStop: string;
+  searchHint: string;
   searchInProgress: string;
   searchProgress: (done: number, total: number) => string;
   searchResultsCount: (count: number) => string;
@@ -743,8 +743,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     complete: "complete",
     incomplete: "incomplete recording",
     failedToLoad: (name, err) => `Failed to load ${name}: ${err}`,
-    themeToggleDark: "Dark mode",
-    themeToggleLight: "Light mode",
+    themeToggleDark: "Switch to dark mode",
+    themeToggleLight: "Switch to light mode",
     navLibrary: "Library",
     navSearch: "Search",
     sessionGameCounter: (index, total) => `Game ${index} of ${total}`,
@@ -762,18 +762,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     quickSearchCombos: "Combos",
     quickSearchKillCombos: "Kill Combos",
     viewSession: "Session details",
-    exportProject: "Export project",
-    importProject: "Import project",
-    exportProjectDone: (games) => `Exported ${games} games.`,
+    backupHeading: "Backup",
+    backupDescription:
+      "Your library saves itself. A backup carries your stats, notes, tags and video links to another folder or computer; replay files aren't included.",
+    exportProject: "Save backup",
+    importProject: "Restore backup",
+    exportProjectDone: (games) => `Saved a backup of ${games} games.`,
     importProjectDone: (imported, recomputed) =>
       recomputed > 0
-        ? `Imported ${imported} games; ${recomputed} need re-analysis.`
-        : `Imported ${imported} games.`,
-    importProjectInvalid: "That file isn't an rmgr-viewer project file.",
-    themeSelectLabel: "Theme",
-    themeSystem: "System",
-    themeLight: "Light",
-    themeDark: "Dark",
+        ? `Restored ${imported} games; ${recomputed} need re-analysis.`
+        : `Restored ${imported} games.`,
+    importProjectInvalid: "That file isn't an rmgr-viewer backup.",
 
     damage: "Damage:",
     stocks: "Stocks:",
@@ -960,7 +959,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     changeFolder: "Change…",
     libraryFolderNotFound: "Library folder not found",
     desktopHint:
-      "Notes, comments and settings from the web version can be brought over with project export/import.",
+      "Notes, comments and settings from the web version can be brought over with Save backup and Restore backup.",
     dismiss: "Dismiss",
     notInLibraryTitle: "Not found in your library folder",
     notInLibraryBody: (path) =>
@@ -971,7 +970,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     clearLocalDataConfirm:
       "Delete everything this app has saved in this browser: the imported game library, your identity, video links and preferences? Your replay files are not affected. This can't be undone.",
     importingProgress: (l, tot) => `Importing replays (${l}/${tot})...`,
-    loadingDemoReplays: "Loading demo replays...",
     backToLibrary: "← Library",
     you: "YOU",
     aliasesCount: (n) => `${n} alias${n !== 1 ? "es" : ""}`,
@@ -1467,6 +1465,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     startingAreaModalSubtitle:
       "Click and drag to draw the area where the recovery starts. Also matches the mirrored area on the other side of the stage.",
     startingAreaModalClear: "Clear",
+    searchRun: "Search",
+    searchStop: "Stop",
+    searchHint: "Set the filters, then press Search.",
     searchInProgress: "Searching…",
     searchProgress: (done, total) => `Searching… ${done} / ${total} games`,
     searchResultsCount: (count: number) =>
@@ -1520,8 +1521,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     complete: "完全録画",
     incomplete: "不完全な録画",
     failedToLoad: (name, err) => `${name} の読み込みに失敗しました: ${err}`,
-    themeToggleDark: "ダークモード",
-    themeToggleLight: "ライトモード",
+    themeToggleDark: "ダークモードに切り替え",
+    themeToggleLight: "ライトモードに切り替え",
     navLibrary: "ライブラリ",
     navSearch: "検索",
     sessionGameCounter: (index, total) => `${total} 試合中 ${index} 試合目`,
@@ -1539,19 +1540,18 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     quickSearchCombos: "コンボ",
     quickSearchKillCombos: "撃墜コンボ",
     viewSession: "セッション詳細",
-    exportProject: "プロジェクトを書き出す",
-    importProject: "プロジェクトを読み込む",
-    exportProjectDone: (games) => `${games} 試合を書き出しました。`,
+    backupHeading: "バックアップ",
+    backupDescription:
+      "ライブラリは自動的に保存されます。バックアップを使うと、戦績・メモ・タグ・動画リンクを別のフォルダやパソコンに引き継げます。リプレイファイルは含まれません。",
+    exportProject: "バックアップを保存",
+    importProject: "バックアップから復元",
+    exportProjectDone: (games) => `${games} 試合をバックアップしました。`,
     importProjectDone: (imported, recomputed) =>
       recomputed > 0
-        ? `${imported} 試合を読み込みました（${recomputed} 件は再解析が必要）。`
-        : `${imported} 試合を読み込みました。`,
+        ? `${imported} 試合を復元しました（${recomputed} 件は再解析が必要）。`
+        : `${imported} 試合を復元しました。`,
     importProjectInvalid:
-      "このファイルは rmgr-viewer のプロジェクトファイルではありません。",
-    themeSelectLabel: "テーマ",
-    themeSystem: "システム",
-    themeLight: "ライト",
-    themeDark: "ダーク",
+      "このファイルは rmgr-viewer のバックアップではありません。",
 
     damage: "ダメージ:",
     stocks: "ストック:",
@@ -1728,7 +1728,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     changeFolder: "変更…",
     libraryFolderNotFound: "ライブラリフォルダが見つかりません",
     desktopHint:
-      "ウェブ版のメモ・コメント・設定は、プロジェクトのエクスポート/インポートで引き継げます。",
+      "ウェブ版のメモ・コメント・設定は、バックアップの保存と復元で引き継げます。",
     dismiss: "閉じる",
     notInLibraryTitle: "ライブラリフォルダに見つかりません",
     notInLibraryBody: (path) =>
@@ -1739,7 +1739,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     clearLocalDataConfirm:
       "このブラウザに保存されたすべてのデータ（インポートしたゲームライブラリ、プレイヤー設定、動画リンク、表示設定）を削除しますか？リプレイファイル自体は削除されません。この操作は元に戻せません。",
     importingProgress: (l, tot) => `読み込み中 (${l}/${tot})...`,
-    loadingDemoReplays: "デモリプレイを読み込み中...",
     backToLibrary: "← ライブラリに戻る",
     you: "プレイヤー",
     aliasesCount: (n) => `別名: ${n}件`,
@@ -2222,6 +2221,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     startingAreaModalSubtitle:
       "ドラッグして復帰が始まる範囲を描いてください。反対側も自動的に対象になります。",
     startingAreaModalClear: "クリア",
+    searchRun: "検索",
+    searchStop: "中止",
+    searchHint: "条件を選んで「検索」を押してください。",
     searchInProgress: "検索中…",
     searchProgress: (done, total) => `検索中… ${done} / ${total} 試合`,
     searchResultsCount: (count: number) =>

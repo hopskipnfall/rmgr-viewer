@@ -1,57 +1,35 @@
 import { t } from "./i18n";
-import {
-  getStoredThemePreference,
-  initTheme,
-  setThemePreference,
-} from "./theme";
+import { getEffectiveTheme, initTheme, toggleTheme } from "./theme";
 import "./appearance.css";
 
-const chooser = document.querySelector<HTMLDetailsElement>("#appearance")!;
+const svg = (body: string) =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const SUN = svg(
+  '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9 7 7m10 10 2.1 2.1m0-14.2L17 7M7 17l-2.1 2.1"/>',
+);
+const MOON = svg(
+  '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>',
+);
 
+const button = document.querySelector<HTMLButtonElement>("#appearance")!;
+
+/** Shows what a click does: the sun while dark, the moon while light. */
 export function renderAppearance() {
-  const tr = t();
-  const mode = getStoredThemePreference();
-  const modes = {
-    system: tr.themeSystem,
-    light: tr.themeLight,
-    dark: tr.themeDark,
-  };
-  chooser.innerHTML = `
-    <summary aria-label="${tr.themeSelectLabel}"><i aria-hidden="true"></i><span>${tr.themeSelectLabel}</span></summary>
-    <div class="appearance-menu">
-      <div class="appearance-modes" role="radiogroup" aria-label="${tr.themeLight} / ${tr.themeDark}">
-        ${Object.entries(modes)
-          .map(
-            ([key, label]) => `<label>
-          <input type="radio" name="brightness" value="${key}" ${mode === key ? "checked" : ""}>
-          <span>${label}</span>
-        </label>`,
-          )
-          .join("")}
-      </div>
-    </div>`;
+  const dark = getEffectiveTheme() === "dark";
+  const label = dark ? t().themeToggleLight : t().themeToggleDark;
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  button.innerHTML = dark ? SUN : MOON;
 }
 
 export function initAppearance() {
-  initTheme();
-  chooser.addEventListener("change", (event) => {
-    if (!(event.target instanceof HTMLInputElement)) return;
-    const { value } = event.target;
-    if (value === "system" || value === "light" || value === "dark") {
-      setThemePreference(value);
-    }
+  initTheme(renderAppearance);
+  button.addEventListener("click", () => {
+    toggleTheme();
+    renderAppearance();
   });
-  chooser.addEventListener("keydown", (event) => {
-    event.stopPropagation();
-    if (event.key === "Escape" && chooser.open) {
-      chooser.open = false;
-      chooser.querySelector("summary")?.focus();
-    }
+  // Keep the player's shortcuts from also acting on the key that presses it.
+  button.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
   });
-  const dismiss = (event: Event) => {
-    if (chooser.open && !chooser.contains(event.target as Node))
-      chooser.open = false;
-  };
-  document.addEventListener("pointerdown", dismiss, true);
-  document.addEventListener("focusin", dismiss);
 }

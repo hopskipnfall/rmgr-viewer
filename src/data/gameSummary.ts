@@ -41,8 +41,6 @@ export interface GameSummary {
   statsByPort: Partial<Record<PortIndex, RawCounters>>;
   manualPerspectivePort?: PortIndex | null;
   source: ReplayFileSource | null;
-  url?: string;
-  isBundledSample?: boolean;
   isUnevenStockStart?: boolean;
 }
 
@@ -109,13 +107,11 @@ export function legacyGameId(
 /**
  * JSON-serializable form of the fields `summarizeReplay()` computes (i.e.
  * everything except `recordedAt`, which becomes an ISO string, and
- * `source`/`url`/`isBundledSample`/`manualPerspectivePort`, which are
- * either not applicable or assigned by the caller afterward).
+ * `source`/`manualPerspectivePort`, which are either not applicable or
+ * assigned by the caller afterward).
  *
- * Written by `scripts/generateDemoSummaries.ts` to
- * `public/replays/demo-summaries.json` and read back by `main.ts` at
- * startup, so the app can populate the library list from one small JSON
- * fetch instead of downloading and parsing every bundled demo `.rmgr` file.
+ * Stored in the library cache, and written by `scripts/generateDemoSummaries.ts`
+ * to `public/replays/demo-summaries.json` as the analysis-output snapshot.
  */
 export type SerializedGameSummary = Pick<
   GameSummary,

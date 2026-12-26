@@ -12,7 +12,6 @@ export interface Library {
   identity(): Identity;
   setPlayer(name: string): void;
   read(game: GameSummary): Promise<Replay>;
-  sample(): Promise<void>;
   desktop: boolean;
   manage?(game: GameSummary): void;
   archived?(game: GameSummary): boolean;

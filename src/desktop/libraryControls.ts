@@ -4,8 +4,7 @@ import type { AnalysisLane } from "../data/analysisLane";
 
 export function pendingGames(games: readonly GameSummary[], upgrade: boolean) {
   return games.filter(
-    ({ source, analysisVersion, isBundledSample }) =>
-      !isBundledSample &&
+    ({ source, analysisVersion }) =>
       source &&
       analysisVersion !== undefined &&
       (upgrade

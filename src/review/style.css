@@ -695,15 +695,24 @@ body #expandRightSidebarBtn,
 body #expandLeftSidebarBtn {
   display: none;
 }
+/* The full-width shell scrolls, so the wheel works beside the column too. */
 body.rm-settings #homeShell {
   background: var(--bg);
   color: var(--text);
   justify-content: center;
+  align-items: flex-start;
+  overflow-y: auto;
 }
 body.rm-settings #librarySidebar {
   width: min(95%, 640px);
   max-width: none;
-  flex: 0 1 640px;
+  flex: none;
+  overflow: visible;
+}
+@media (max-width: 860px) {
+  body.rm-settings #homeShell {
+    justify-content: flex-start;
+  }
 }
 body.rm-settings
   :is(#sidebarStatisticsLink, #sessionSidebarListWrap, #desktopHint) {

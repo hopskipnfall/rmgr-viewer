@@ -389,7 +389,7 @@ export function createPlayer(
       }
       let hit = cache.get(g);
       const active = player.activeGameId === g.id ? player.activeReplay : null;
-      if (!active && !g.source && !g.url) {
+      if (!active && !g.source) {
         missing++;
         continue;
       }

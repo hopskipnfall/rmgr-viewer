@@ -61,7 +61,7 @@ export async function runNativeAnalysis(
     view.publish(
       rows.flatMap((row) => {
         const old = view.find(row.id);
-        if (!old || old.isBundledSample) return [];
+        if (!old) return [];
         const fresh = summaryFromEntry(row, old.source);
         // The one on screen may be newer than the one saved.
         delete fresh.manualPerspectivePort;
