@@ -14,33 +14,6 @@ body {
   --accent-hover: var(--rm-cta-hover);
 }
 
-/* Dark/light button */
-#appearance {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  background: none;
-  color: var(--text);
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-#appearance:hover {
-  background: var(--rm-tint);
-}
-#appearance svg {
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 @media (max-width: 850px) {
   #study:not(.session-detail) .session.active:not(:hover) {
     background: none;

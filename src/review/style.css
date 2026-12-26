@@ -52,11 +52,11 @@ body > header {
   background: var(--panel);
   border-color: var(--panel-border);
 }
-body .lang-select {
+body .header-select {
   background-color: transparent;
   border-color: var(--panel-border);
 }
-body .lang-select:hover {
+body .header-select:hover {
   background-color: var(--accent-subtle);
 }
 body > header :focus-visible,
