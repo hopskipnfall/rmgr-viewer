@@ -29,15 +29,23 @@ export function addNames(
   };
 }
 
+export const suggestedNameLimit = 5;
+
 export function nameOptions(
   names: NamedGames[],
   selected: ReadonlySet<string>,
   query: string,
+  expanded = false,
 ) {
   const search = normalizeName(query);
   const visible = search
     ? names.filter(({ name }) => normalizeName(name).includes(search))
-    : names.filter(({ name }, i) => i < 5 || selected.has(normalizeName(name)));
+    : expanded
+      ? names
+      : names.filter(
+          ({ name }, i) =>
+            i < suggestedNameLimit || selected.has(normalizeName(name)),
+        );
   return visible.length
     ? visible
         .map(

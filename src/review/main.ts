@@ -48,7 +48,12 @@ import {
   type Library,
 } from "./shared";
 import { createPlayer } from "./player";
-import { addNames, createIdentityDialogs, nameOptions } from "./identity";
+import {
+  addNames,
+  createIdentityDialogs,
+  nameOptions,
+  suggestedNameLimit,
+} from "./identity";
 import { identityGroups } from "./identityGroups";
 import { migratePins, pinKey } from "./pins";
 import "./style.css";
@@ -70,6 +75,7 @@ let suggestions = [] as ReturnType<typeof extractAllPlayerNames>;
 const onboardingKey = "rmgr-viewer-identity-onboarding-complete";
 const selectedNames = new Set<string>();
 let nameSearch = "";
+let namesExpanded = false;
 let onboardingComplete = false;
 const expanded = new Set<string>();
 let lastWatched = "";
@@ -199,12 +205,34 @@ const onboardingSelection = () =>
     .filter((name) => selectedNames.has(normalizeName(name)));
 const selectedLabel = () => `${onboardingSelection().length} selected`;
 
+function nameToggleLabel() {
+  return namesExpanded
+    ? "Show fewer"
+    : `Show all ${count(suggestions.length, "name")}`;
+}
+function refreshNames() {
+  const names = el("identityNames");
+  names.scrollTop = 0;
+  names.innerHTML = nameOptions(
+    suggestions,
+    selectedNames,
+    nameSearch,
+    namesExpanded,
+  );
+  const toggle = el("identityToggle");
+  if (toggle) {
+    toggle.hidden = !!nameSearch.trim();
+    toggle.textContent = nameToggleLabel();
+    toggle.setAttribute("aria-expanded", String(namesExpanded));
+  }
+}
 function onboarding() {
   return `<section class="sheet identity-onboarding" aria-labelledby="onboarding-title">
     <h2 id="onboarding-title">Which names are yours?</h2>
     <p>Select all the in-game names you play under to see your results in Progress.</p>
-    <label class="identity-search"><span class="identity-sr">Search player names</span><input type="search" id="identitySearch" placeholder="Search player names" value="${esc(nameSearch)}" aria-controls="identityNames"></label>
-    <div id="identityNames" class="identity-names">${nameOptions(suggestions, selectedNames, nameSearch)}</div>
+    <div class="rm-row"><label class="identity-search"><span class="identity-sr">Search player names</span><input type="search" id="identitySearch" placeholder="Search player names" value="${esc(nameSearch)}" aria-controls="identityNames"></label>
+    ${suggestions.length > suggestedNameLimit ? `<button type="button" class="link" id="identityToggle" data-rm="toggleNames" aria-expanded="${namesExpanded}" aria-controls="identityNames" ${nameSearch.trim() ? "hidden" : ""}>${nameToggleLabel()}</button>` : ""}</div>
+    <div id="identityNames" class="identity-names">${nameOptions(suggestions, selectedNames, nameSearch, namesExpanded)}</div>
     <div class="rm-row identity-actions"><small id="identitySelected" role="status">${selectedLabel()}</small><button class="push" type="button" data-rm="skipIdentity">Skip for now</button><button class="primary" type="button" data-rm="saveIdentity" ${onboardingSelection().length ? "" : "disabled"}>Save names</button></div>
   </section>`;
 }
@@ -217,6 +245,7 @@ function finishOnboarding() {
   }
   selectedNames.clear();
   nameSearch = "";
+  namesExpanded = false;
 }
 function correctGame(game: GameSummary, manage?: () => void) {
   const group = sessions.find(({ group }) =>
@@ -496,6 +525,10 @@ function act(cmd: string, i: number) {
     case "reviewIdentity":
       if (pending.length) identityDialogs.review(pending);
       return;
+    case "toggleNames":
+      namesExpanded = !namesExpanded;
+      refreshNames();
+      return;
     case "skipIdentity":
     case "saveIdentity": {
       if (cmd === "saveIdentity") {
@@ -615,6 +648,7 @@ function refreshLibrary() {
   const editing = note && note === document.activeElement;
   const search = app.querySelector<HTMLInputElement>("#identitySearch");
   const searching = search && search === document.activeElement;
+  const namesScroll = app.querySelector("#identityNames")?.scrollTop;
   const prev = progressPage() ? entry?.pair : session?.group.id;
   if (session && (editing || table || expanded.size))
     preferred = session.group.id;
@@ -636,6 +670,8 @@ function refreshLibrary() {
     nextSearch.replaceWith(search);
     search.focus({ preventScroll: true });
   }
+  const names = app.querySelector("#identityNames");
+  if (names && namesScroll) names.scrollTop = namesScroll;
   const list = el("rmSessions");
   if (list) list.scrollTop = side;
   const games = app.querySelector(".gameTable");
@@ -653,6 +689,7 @@ export const review = {
     }
     selectedNames.clear();
     nameSearch = "";
+    namesExpanded = false;
     identityDialogs = createIdentityDialogs(
       lib,
       refreshLibrary,
@@ -693,11 +730,7 @@ export const review = {
       const t = e.target as HTMLInputElement;
       if (t.id === "identitySearch") {
         nameSearch = t.value;
-        el("identityNames").innerHTML = nameOptions(
-          suggestions,
-          selectedNames,
-          nameSearch,
-        );
+        refreshNames();
         return;
       }
       if (t.id === "rmNote") {

@@ -42,15 +42,23 @@ it("keeps unresolved games between previous opponents at the end of the review l
   ]);
 });
 
-it("suggests five names before searching and preserves a selected result across queries", () => {
+it("shows five suggestions by default, expands to all names and preserves a selected result across queries", () => {
   const candidates = ["Ada", "Lia", "Ned", "Tom", "Sol", "Jo & Al"].map(
     (name, i) => ({ name, count: 10 - i }),
   );
   expect(
     nameOptions(candidates, new Set(), "").match(/type="checkbox"/g),
   ).toHaveLength(5);
-  expect(nameOptions(candidates, new Set(), " JO ")).toContain("Jo &amp; Al");
-  expect(nameOptions(candidates, new Set(["jo & al"]), "")).toContain(
+  expect(
+    nameOptions(candidates, new Set(), "", true).match(/type="checkbox"/g),
+  ).toHaveLength(candidates.length);
+  const selected = new Set(["jo & al"]);
+  const matching = nameOptions(candidates, selected, " JO ");
+  expect(matching.match(/type="checkbox"/g)).toHaveLength(1);
+  expect(matching).toContain("<span>Jo &amp; Al</span>");
+  expect(matching).toContain('data-player="Jo &amp; Al" checked');
+  expect(nameOptions(candidates, selected, "ada")).not.toContain("checked");
+  expect(nameOptions(candidates, selected, "")).toContain(
     'data-player="Jo &amp; Al" checked',
   );
 });
