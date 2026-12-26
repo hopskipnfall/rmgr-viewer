@@ -32,8 +32,7 @@ export function setTobloSfxEnabled(enabled: boolean): void {
 // import.meta.env.BASE_URL, not a bare leading slash - this app is served
 // from a subpath on GitHub Pages (see vite.config.ts's `base`), so a
 // hardcoded "/sfx/..." 404s there even though it resolves fine in local
-// dev where the app happens to sit at the domain root. Same fix already
-// applied to the demo replay/summary URLs in main.ts.
+// dev where the app happens to sit at the domain root.
 const SFX_BASE_URL = `${import.meta.env.BASE_URL}sfx/`;
 
 const JUMP_SFX_FILES = [

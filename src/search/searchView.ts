@@ -66,7 +66,8 @@ export class SearchViewController {
     startingAreaBox: null,
   };
 
-  private results: PlaylistClip[] = [];
+  /** Null until this exact search has been run: nothing is searched until asked. */
+  private results: PlaylistClip[] | null = null;
   private searching = false;
   /** Games searched so far / to search, for the progress bar. */
   private progress: { done: number; total: number } = { done: 0, total: 0 };
@@ -100,10 +101,47 @@ export class SearchViewController {
     this.searching = false;
   }
 
+  /** Shows the filters, plus the results if this search already ran. Never searches. */
   public setCriteria(criteria: SearchRouteCriteria): void {
+    const unchanged =
+      JSON.stringify(criteria) === JSON.stringify(this.criteria);
     this.criteria = criteria;
+    // A running search for these same filters carries on.
+    if (!unchanged) this.cancelSearch();
+    if (!this.searching) {
+      const cached = searchCache.get(this.plan().cacheKey);
+      this.results = cached ? [...cached.results] : null;
+      this.unloadedCount = cached?.unloadedCount ?? 0;
+    }
     this.render();
-    void this.runSearch();
+  }
+
+  /**
+   * The games a search of the current filters would read. Search reads each
+   * game's raw replay, which after a page refresh only exists for games
+   * re-imported this session (the persistent library caches summaries, not
+   * frames), so the rest are counted and reported rather than silently skipped.
+   */
+  private plan() {
+    // Named players (who did it / who it was done on) must be in the game.
+    const names = [
+      this.criteria.playerName,
+      this.criteria.type === "combos" ? this.criteria.victimName : null,
+    ].filter((n): n is string => n !== null);
+    const candidates = this.getCandidateGames().filter((g) =>
+      names.every((name) => g.ports.some((p) => p.playerName === name)),
+    );
+    const games = candidates.filter((g) => g.source !== null);
+    return {
+      games,
+      unloadedCount: candidates.length - games.length,
+      // Re-running the same search over the same games (a back-navigation, a
+      // filter toggled and toggled back) shouldn't re-read every replay.
+      cacheKey: searchCacheKey(
+        this.criteria,
+        games.map((g) => g.id),
+      ),
+    };
   }
 
   private getSessions(): SessionGroup[] {
@@ -270,6 +308,7 @@ export class SearchViewController {
             </button>
           </label>`
           }
+          <button type="button" id="searchRunBtn" class="primary wide"></button>
         </aside>
         <section class="sheet search-results">
           <div id="searchStatus" role="status" class="rm-row search-status"></div>
@@ -307,7 +346,8 @@ export class SearchViewController {
 
     // Every filter navigates to a new #/search URL rather than mutating
     // local state - the route change comes back through setCriteria()
-    // (main.ts wires onRoute to that), which re-renders and re-searches.
+    // (main.ts wires onRoute to that), which re-renders. Only the Search
+    // button searches.
     const onFilterChange = (): void => {
       const result = value("searchResultSelect");
       const ko = value("searchKoSelect");
@@ -342,6 +382,14 @@ export class SearchViewController {
       });
     });
 
+    this.container.querySelector<HTMLButtonElement>("#searchRunBtn")!.onclick =
+      () => {
+        if (!this.searching) return void this.runSearch();
+        this.cancelSearch();
+        this.results = null;
+        this.renderResultsList();
+      };
+
     this.renderResultsList();
   }
 
@@ -354,6 +402,11 @@ export class SearchViewController {
       "#searchStatus",
     ) as HTMLElement | null;
     if (!listEl || !statusEl) return;
+    // Updated in place, so it keeps keyboard focus while progress redraws.
+    const runBtn =
+      this.container.querySelector<HTMLButtonElement>("#searchRunBtn");
+    if (runBtn)
+      runBtn.textContent = this.searching ? tr.searchStop : tr.searchRun;
 
     if (this.searching) {
       const { done, total } = this.progress;
@@ -367,10 +420,17 @@ export class SearchViewController {
           : "";
       return;
     }
-    statusEl.textContent = !this.summaries.length
-      ? "Open a replay folder in Library to search for clips."
-      : this.results.length > 0
-        ? tr.searchResultsCount(this.results.length)
+    const results = this.results;
+    if (!this.summaries.length || !results) {
+      statusEl.textContent = "";
+      listEl.textContent = this.summaries.length
+        ? tr.searchHint
+        : "Open a replay folder in Library to search for clips.";
+      return;
+    }
+    statusEl.textContent =
+      results.length > 0
+        ? tr.searchResultsCount(results.length)
         : this.unloadedCount
           ? "Reconnect recordings"
           : tr.searchNoResults;
@@ -379,9 +439,9 @@ export class SearchViewController {
     const session = this.criteria.sessionId
       ? this.getSessions().find((s) => s.id === this.criteria.sessionId)
       : undefined;
-    if (session?.videoId && this.results.length > 0) {
+    if (session?.videoId && results.length > 0) {
       const { ranges, skipped } = clipVideoRanges(
-        this.results,
+        results,
         session.videoId,
         loadVideoLink,
       );
@@ -408,11 +468,11 @@ export class SearchViewController {
     }
 
     const games = new Map(this.summaries.map((g) => [g.id, g]));
-    listEl.innerHTML = this.results
+    listEl.innerHTML = results
       .map((clip, i) => {
         const game = games.get(clip.gameId);
         let heading = "";
-        if (game && this.results[i - 1]?.gameId !== game.id) {
+        if (game && results[i - 1]?.gameId !== game.id) {
           const me =
             this.identity && resolvePerspectivePort(game, this.identity);
           const players = [...game.ports].sort(
@@ -433,7 +493,7 @@ export class SearchViewController {
       .forEach((row) => {
         row.addEventListener("click", () => {
           const idx = Number(row.dataset.index);
-          this.onPlayClips(this.results, idx);
+          this.onPlayClips(results, idx);
         });
       });
   }
@@ -443,38 +503,10 @@ export class SearchViewController {
     this.searching = true;
     this.renderResultsList();
 
-    // Search reads each game's raw replay, which after a page refresh only
-    // exists for games re-imported this session (the persistent library
-    // caches summaries, not frames). Skip the rest - and say so in
-    // renderResultsList rather than silently searching a subset.
     const tr = t();
     const isCombos = this.criteria.type === "combos";
-    // Named players (who did it / who it was done on) must be in the game.
-    const names = [
-      this.criteria.playerName,
-      isCombos ? this.criteria.victimName : null,
-    ].filter((n): n is string => n !== null);
-    const isLoaded = (g: GameSummary) => g.source !== null || !!g.url;
-    const candidates = this.getCandidateGames().filter((g) =>
-      names.every((name) => g.ports.some((p) => p.playerName === name)),
-    );
-    const games = candidates.filter(isLoaded);
-    this.unloadedCount = candidates.length - games.length;
-
-    // Re-running the same search over the same games (a back-navigation, a
-    // filter toggled and toggled back) shouldn't re-read every replay.
-    const cacheKey = searchCacheKey(
-      this.criteria,
-      games.map((g) => g.id),
-    );
-    const cached = searchCache.get(cacheKey);
-    if (cached) {
-      this.results = [...cached.results];
-      this.unloadedCount = cached.unloadedCount;
-      this.searching = false;
-      this.renderResultsList();
-      return;
-    }
+    const { games, unloadedCount, cacheKey } = this.plan();
+    this.unloadedCount = unloadedCount;
 
     const results: PlaylistClip[] = [];
     this.progress = { done: 0, total: games.length };

@@ -3,7 +3,7 @@
 A desktop replay library and match viewer for _Super Smash Bros. (N64)_ and _Smash Remix_.
 Open a folder of `.rmgr` recordings from [RMG-K](https://github.com/hopskipnfall/RMG-K)
 to browse play sessions, watch individual games and review specific exchanges.
-Replay analysis runs locally. The public website opens one recording at a time. The desktop app and development server support full libraries and optional sample sessions.
+Replay analysis runs locally. The public website opens one recording at a time. The desktop app and development server support full libraries.
 
 > **Alpha software.** Everything here — the UI, the viewer's own code, and the `.rmgr`
 > format it reads — is under active early development and subject to change without
@@ -75,9 +75,9 @@ Use **Settings → Removed replays** to show hidden games again. For playback or
 
 **Opening `.rmgr` files.** The stable Windows installer, macOS app and Linux `.deb`/`.rpm` packages associate `.rmgr` files with RMGR Viewer. The AppImage does not. Opening a `.rmgr` file from Finder, File Explorer, or your file manager launches RMGR Viewer (or focuses the running window) and loads that game directly. Files outside your library folder open for playback without being added to your library stats.
 
-**Desktop storage.** Each selected folder has its own SQLite database in app data. The app indexes recordings from scratch on first use. It leaves old project files and browser caches untouched. To bring in previously exported data, use **Import project** in Settings. Use **Export project** before moving a replay folder or changing computers.
+**Desktop storage.** Each selected folder has its own SQLite database in app data. The app indexes recordings from scratch on first use. It leaves old project files and browser caches untouched. To bring in a backup, use **Restore backup** in Settings. Use **Save backup** before moving a replay folder or changing computers.
 
-**Bringing over web data.** The desktop app has its own storage. Import a previously exported project in the desktop app to carry over notes, comments and settings. The public viewer leaves earlier browser libraries untouched.
+**Bringing over web data.** The desktop app has its own storage. Restore a previously saved backup in the desktop app to carry over notes, comments and settings. The public viewer leaves earlier browser libraries untouched.
 
 **Development.** Requires the Rust toolchain and [Tauri's platform prerequisites](https://tauri.app/start/prerequisites/). Run `npm run tauri:dev` (or `npm run tauri:build`). These build the stable edition. Debug builds do not look for updates unless `RMGR_UPDATER_LIVE=1` is set, and no build does while its updater public key is still the placeholder. For the dev edition, set `RMGR_EDITION=dev` and pass the override, for example `RMGR_EDITION=dev npm run tauri:dev -- --config src-tauri/tauri.dev.conf.json`. No signing key is needed locally.
 

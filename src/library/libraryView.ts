@@ -118,11 +118,6 @@ export class LibraryViewController {
     this.persistence = hooks;
   }
 
-  /** Demo mode's "George" identity is a stand-in and must never overwrite the user's saved one. */
-  private persistIdentity(): void {
-    if (!this.isDemoMode) this.persistence?.identity(this.identity);
-  }
-
   constructor(
     container: HTMLElement,
     onSelectGame: (summary: GameSummary) => void,
@@ -192,16 +187,6 @@ export class LibraryViewController {
     watchDesktopWidth(() => this.render());
   }
 
-  private isDemoMode = false;
-
-  public setDemoMode(isDemo: boolean): void {
-    this.isDemoMode = isDemo;
-  }
-
-  public getIsDemoMode(): boolean {
-    return this.isDemoMode;
-  }
-
   public setIdentity(identity: Identity): void {
     this.identity = identity;
     this.render();
@@ -213,17 +198,6 @@ export class LibraryViewController {
   }
 
   public addSummaries(newSummaries: GameSummary[]): void {
-    // When adding user-imported replays, remove the default preloaded demo files and clear demo identity
-    const hasUserImported = newSummaries.some((s) => !s.isBundledSample);
-    if (hasUserImported) {
-      this.summaries = this.summaries.filter((s) => !s.isBundledSample);
-      if (this.isDemoMode) {
-        this.isDemoMode = false;
-        // Back to the user's own saved identity (empty if they never set one).
-        this.identity = loadIdentity();
-      }
-    }
-
     // Avoid duplicate IDs
     const existingIds = new Set(this.summaries.map((s) => s.id));
     for (const s of newSummaries) {
@@ -289,7 +263,7 @@ export class LibraryViewController {
           this.persistence?.perspective(s.id, null);
         }
       }
-      this.persistIdentity();
+      this.persistence?.identity(this.identity);
     } else {
       // Fallback for unnamed ports: toggle manual override
       if (summary.manualPerspectivePort === port) {

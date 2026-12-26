@@ -1,14 +1,8 @@
 /**
- * Filenames (basenames) of the bundled demo `.rmgr` replay files, served
- * statically from `public/replays/`.
- *
- * This is the single source of truth for "what ships as a demo replay" -
- * both the app (`main.ts`, to build fetch URLs at runtime) and
- * `scripts/generateDemoSummaries.ts` (to know which files to precompute
- * `GameSummary`s for) read from this list. Keep it in sync with the actual
- * contents of `public/replays/` - add/remove a filename here whenever a
- * demo replay is added/removed, then re-run
- * `npm run generate:demo-summaries`.
+ * Filenames (basenames) of the sample `.rmgr` replays in `public/replays/`,
+ * used by tests and `scripts/generateDemoSummaries.ts`. The app itself doesn't
+ * load them. Add or remove a filename here whenever a sample replay is added
+ * or removed, then re-run `npm run generate:demo-summaries`.
  */
 export const DEMO_REPLAY_FILENAMES: readonly string[] = [
   "20260822-222803-George-Harold-6.rmgr",

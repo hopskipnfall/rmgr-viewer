@@ -53,6 +53,10 @@
 .search-filters .wide {
   grid-column: 1/-1;
 }
+.rm .search-filters #searchRunBtn {
+  grid-column: 1/-1;
+  padding: 10px;
+}
 .search-divider {
   border-top: 1px solid var(--panel-border);
 }

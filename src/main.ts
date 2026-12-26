@@ -16,17 +16,8 @@ import {
   type SearchRouteCriteria,
 } from "./router.js";
 import type { PortIndex } from "@hopskipnfall/rmgr";
-import {
-  loadReplayFromSource,
-  loadReplayFromUrl,
-  type LoadedReplay,
-} from "./replaySource.js";
-import {
-  deserializeGameSummary,
-  type GameSummary,
-  type DemoSummariesFile,
-} from "./data/gameSummary.js";
-import { DEMO_REPLAY_FILENAMES } from "./data/demoReplayFiles.js";
+import { loadReplayFromSource, type LoadedReplay } from "./replaySource.js";
+import type { GameSummary } from "./data/gameSummary.js";
 import { useTemporaryStorage } from "./data/libraryStorage";
 import { isTauri } from "@tauri-apps/api/core";
 import {
@@ -75,9 +66,7 @@ import type { PlaylistClip } from "./playlist.js";
 import { SearchViewController } from "./search/searchView.js";
 import { searchCache } from "./search/searchCache.js";
 import {
-  hasVideoLink,
   loadVideoLink,
-  propagateVideoLinkToSession,
   saveVideoLink,
   type VideoLinkData,
 } from "./video/youtubeSync.js";
@@ -148,12 +137,6 @@ const folderPicker = document.getElementById(
 ) as HTMLInputElement;
 const appLoadingScreen = document.getElementById(
   "appLoadingScreen",
-) as HTMLDivElement;
-const appLoadingProgressBar = document.getElementById(
-  "appLoadingProgressBar",
-) as HTMLDivElement;
-const appLoadingText = document.getElementById(
-  "appLoadingText",
 ) as HTMLDivElement;
 const langSelect = document.getElementById("langSelect") as HTMLSelectElement;
 const appTitleBtn = document.getElementById("appTitleBtn") as HTMLButtonElement;
@@ -245,19 +228,6 @@ let searchController: SearchViewController;
 let matchupController: MatchupViewController;
 let edgeGuardWorkshopController: EdgeGuardWorkshopViewController;
 
-const DEMO_REPLAY_URLS = DEMO_REPLAY_FILENAMES.map(
-  (filename) => `${import.meta.env.BASE_URL}replays/${filename}`,
-);
-
-/**
- * Precomputed `GameSummary` data for the bundled demo replays (see
- * `scripts/generateDemoSummaries.ts`), so startup only needs one small JSON
- * fetch instead of downloading and parsing every demo `.rmgr` file. The
- * full `Replay` (frame-by-frame data) for a given demo game is only
- * fetched+parsed lazily, when the user opens that game (§4 below).
- */
-const DEMO_SUMMARIES_URL = `${import.meta.env.BASE_URL}replays/demo-summaries.json`;
-
 function updateHeaderTranslations(): void {
   const tr = t();
   backToLibraryBtn.textContent = tr.backToLibrary;
@@ -271,6 +241,9 @@ function updateHeaderTranslations(): void {
     clearLocalDataBtn.textContent = tr.clearLocalData;
   if (exportProjectBtn) exportProjectBtn.textContent = tr.exportProject;
   if (importProjectBtn) importProjectBtn.textContent = tr.importProject;
+  document.getElementById("projectHeading")!.textContent = tr.backupHeading;
+  document.getElementById("backupDescription")!.textContent =
+    tr.backupDescription;
   // About modal labels
   aboutModalTitle.textContent = tr.aboutTitle;
   aboutModalDesc.textContent = tr.aboutDescription;
@@ -383,7 +356,7 @@ function attachImportedSummaries(imported: GameSummary[]): void {
   for (const summary of imported) {
     if (desktopProject?.removed.has(summary.id)) continue;
     const existing = indexed.get(summary.id);
-    if (existing && !existing.isBundledSample) {
+    if (existing) {
       Object.assign(existing, summary);
     } else {
       added.push(summary);
@@ -713,7 +686,7 @@ function computeMatchupBaselineForPort(
   return null;
 }
 
-/** Loads the actual `.rmgr` data for a `GameSummary` - from its bundled file reference, its URL, or (for the very first library-load fallback) the first demo file. Shared by route navigation and by anything that needs a game's full frame data, like a playlist. */
+/** Loads the actual `.rmgr` data for a `GameSummary` from its file. Shared by route navigation and by anything that needs a game's full frame data, like a playlist. */
 async function loadReplayForSummary(
   summary: GameSummary,
 ): Promise<LoadedReplay> {
@@ -725,8 +698,6 @@ async function loadReplayForSummary(
       if (!desktopLibrary) throw err;
       summary.source = null;
     }
-  } else if (summary.url) {
-    return loadReplayFromUrl(summary.url);
   }
   // Loaded from the persistent cache, but its file isn't imported this session.
   // On a refresh of #/match/<id> this runs inside the first route, while the
@@ -1617,13 +1588,7 @@ async function init(): Promise<void> {
     modalContainerEl,
     libraryController.getIdentity(),
     (identity) => {
-      // Demo mode's placeholder identity must never overwrite the user's
-      // real saved one (mirrors LibraryViewController.persistIdentity's
-      // guard, which owned this write before the identity panel moved
-      // into HomeSidebarController).
-      if (!libraryController.getIsDemoMode()) {
-        saveIdentity(identity);
-      }
+      saveIdentity(identity);
       libraryController.setIdentity(identity);
       homeSidebarController.setData(libraryController.getSummaries(), identity);
     },
@@ -1790,7 +1755,7 @@ async function init(): Promise<void> {
     }
   });
 
-  // Project export/import: everything the app knows about this library except
+  // Backup save/restore (a project file): everything the app knows about this library except
   // the replay bytes. Lives here rather than in libraryView because main.ts
   // owns `libraryStore`, alongside Clear local data.
   exportProjectBtn?.addEventListener("click", () => {
@@ -1987,8 +1952,7 @@ async function init(): Promise<void> {
     }
   });
 
-  // 3. Initialize Theme & Language (before the demo-seeding progress text below,
-  // and before the router's initial route can render anything, so both
+  // 3. Initialize Theme & Language (before the router's initial route can render anything, so both
   // are localized and styled from the very first frame)
   initAppearance();
   const initialLang = initLanguage();
@@ -2044,12 +2008,11 @@ async function init(): Promise<void> {
       const identity = matchesAlias(name, current)
         ? current
         : createDefaultIdentity(name);
-      if (!libraryController.getIsDemoMode()) saveIdentity(identity);
+      saveIdentity(identity);
       libraryController.setIdentity(identity);
       homeSidebarController.setData(libraryController.getSummaries(), identity);
     },
     read: async (summary) => (await loadReplayForSummary(summary)).replay,
-    sample: loadSamples,
     desktop: isTauri(),
     archived: (g) => !g.source && !!mounted?.project.archived.has(g.id),
     manage: mounted
@@ -2107,17 +2070,6 @@ async function init(): Promise<void> {
       console.warn("Desktop library folder unavailable:", err),
     );
   }
-
-  // A copied sample URL (or a refresh while watching one) can restore the examples in an empty web
-  // library. Never mix sample games into an actual replay library.
-  const initialRoute = parseRoute(location.hash);
-  if (
-    !publicViewer &&
-    !isTauri() &&
-    (initialRoute.view === "session" || initialRoute.view === "match") &&
-    !libraryController.getSummaries().length
-  )
-    await loadSamples(initialRoute.id);
 
   // 5. Connect Router. onRoute() fires its callback once synchronously
   // during registration for the current URL (covering a direct
@@ -2186,128 +2138,4 @@ async function startDesktopUpdates(
   });
 }
 
-/** With a session or game id, loads the samples only if one of them has it. */
-async function loadSamples(requestedId?: string) {
-  const demoSummaries: GameSummary[] = [];
-  appLoadingProgressBar.style.setProperty("--progress-pct", "50%");
-  appLoadingText.textContent = t().loadingDemoReplays;
-  if (!libraryController.getSummaries().length) {
-    try {
-      const response = await fetch(DEMO_SUMMARIES_URL);
-      if (!response.ok) {
-        throw new Error(
-          `failed to fetch ${DEMO_SUMMARIES_URL}: ${response.status} ${response.statusText}`,
-        );
-      }
-      const file = (await response.json()) as DemoSummariesFile;
-      for (const s of file.games) {
-        const summary = deserializeGameSummary(s);
-        const url =
-          DEMO_REPLAY_URLS[DEMO_REPLAY_FILENAMES.indexOf(s.sourceName)];
-        if (!url) {
-          console.warn(
-            "No demo URL found for precomputed summary:",
-            s.sourceName,
-          );
-          continue;
-        }
-        summary.isBundledSample = true;
-        summary.url = url;
-        demoSummaries.push(summary);
-      }
-    } catch (err) {
-      console.warn("Could not load precomputed demo summaries:", err);
-    } finally {
-      appLoadingProgressBar.style.setProperty("--progress-pct", "100%");
-    }
-  }
-
-  if (
-    requestedId &&
-    !demoSummaries.some(
-      (g) => g.id === requestedId || `session_${g.id}` === requestedId,
-    )
-  )
-    return;
-  if (demoSummaries.length > 0) {
-    libraryController.setDemoMode(true);
-    homeSidebarController.setDemoMode(true);
-    libraryController.setIdentity(createDefaultIdentity("George"));
-    libraryController.addSummaries(demoSummaries);
-    homeSidebarController.setData(
-      libraryController.getSummaries(),
-      libraryController.getIdentity(),
-    );
-  }
-
-  // 3b. Seed the default YouTube sync link for the 12CB session recorded on
-  // 2026-08-13: frame 0 of the first file was confirmed to line up with
-  // 0:05.80 in the linked video. Propagate it across the rest of that same
-  // real-time session (not the unrelated 08-22/08-25 demo files) as a
-  // rough estimate so every match in the battle opens already synced.
-  // Skip if a visitor already set their own link for this game.
-  const TWELVE_CB_VIDEO_ID = "tcMChEWcHZ4";
-  const TWELVE_CB_VIDEO_URL = `https://www.youtube.com/watch?v=${TWELVE_CB_VIDEO_ID}`;
-  const TWELVE_CB_VIDEO_SOURCE = "20260813-175723-George-Harold.rmgr";
-  const twelveCbSourceSummary = demoSummaries.find(
-    (s) => s.sourceName === TWELVE_CB_VIDEO_SOURCE,
-  );
-  const twelveCbSessionGames = demoSummaries.filter((s) =>
-    s.sourceName.startsWith("20260813-"),
-  );
-  if (twelveCbSourceSummary && !hasVideoLink(twelveCbSourceSummary.id)) {
-    const linkData: VideoLinkData = {
-      videoId: TWELVE_CB_VIDEO_ID,
-      url: TWELVE_CB_VIDEO_URL,
-      offsetSeconds: 5.8,
-      viewMode: "canvas-muted",
-    };
-    saveVideoLink(twelveCbSourceSummary.id, linkData);
-    if (twelveCbSessionGames.length > 1) {
-      propagateVideoLinkToSession(
-        twelveCbSourceSummary.id,
-        linkData,
-        twelveCbSessionGames,
-      );
-    }
-  }
-
-  // 3c. Hand-synced exact offsets, replacing the proportional-delta
-  // estimate above as they're confirmed against the actual video (which
-  // drifts over a session this long - real matches don't run back-to-back
-  // at a constant cadence). Extend this map as more are confirmed; existing
-  // viewMode preference is preserved.
-  const TWELVE_CB_EXACT_OFFSETS: Record<string, number> = {
-    "20260813-175723-George-Harold.rmgr": 5.8,
-    "20260813-180007-George-Harold.rmgr": 169.95,
-    "20260813-180143-George-Harold.rmgr": 266.45,
-    "20260813-180226-George-Harold.rmgr": 309.2,
-    "20260813-180654-George-Harold.rmgr": 576.92,
-    "20260813-181039-George-Harold.rmgr": 802.21,
-    "20260813-181154-George-Harold.rmgr": 877.19,
-    "20260813-181410-George-Harold.rmgr": 1013.36,
-    "20260813-181508-George-Harold.rmgr": 1071.31,
-    "20260813-181817-George-Harold.rmgr": 1260.43,
-    "20260813-181913-George-Harold.rmgr": 1315.78,
-    "20260813-182305-George-Harold.rmgr": 1547.75,
-    "20260813-182535-George-Harold.rmgr": 1698.34,
-    "20260813-182629-George-Harold.rmgr": 1752.19,
-    "20260813-182923-George-Harold.rmgr": 1926.45,
-    "20260813-183109-George-Harold.rmgr": 2031.7,
-    "20260813-183147-George-Harold.rmgr": 2070.16,
-    "20260813-183420-George-Harold.rmgr": 2222.8,
-    "20260813-183643-George-Harold.rmgr": 2366.29,
-  };
-  for (const game of twelveCbSessionGames) {
-    const offsetSeconds = TWELVE_CB_EXACT_OFFSETS[game.sourceName];
-    if (offsetSeconds === undefined) continue;
-    const existing = loadVideoLink(game.id);
-    saveVideoLink(game.id, {
-      videoId: TWELVE_CB_VIDEO_ID,
-      url: TWELVE_CB_VIDEO_URL,
-      offsetSeconds,
-      viewMode: existing?.viewMode ?? "canvas-muted",
-    });
-  }
-}
 void init();

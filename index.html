@@ -7512,7 +7512,7 @@
           >
         </nav>
 
-        <details id="appearance"></details>
+        <button type="button" id="appearance"></button>
 
         <select
           id="langSelect"
@@ -7635,17 +7635,18 @@
           <div id="librarySidebarContent" class="library-sidebar-content">
             <div id="identityCard" class="identity-card"></div>
             <section class="rm settings-only" aria-labelledby="projectHeading">
-              <h2 id="projectHeading">Project files</h2>
-              <p>
-                Export game summaries, player identity, notes and video links to
-                a JSON file. Replay files stay in their original folder.
+              <h2 id="projectHeading">Backup</h2>
+              <p id="backupDescription">
+                Your library saves itself. A backup carries your stats, notes,
+                tags and video links to another folder or computer; replay files
+                aren't included.
               </p>
               <div class="rm-row">
                 <button id="exportProjectBtn" class="outline">
-                  Export project
+                  Save backup
                 </button>
                 <button id="importProjectBtn" class="outline">
-                  Import project
+                  Restore backup
                 </button>
                 <input
                   id="importProjectInput"

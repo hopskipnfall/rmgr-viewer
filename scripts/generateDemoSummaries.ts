@@ -1,16 +1,7 @@
 /**
- * Precomputes `GameSummary` data for the bundled demo `.rmgr` replays and
- * writes it to `public/replays/demo-summaries.json`.
- *
- * Why: on startup, demo mode used to fetch and fully parse every demo
- * `.rmgr` file just to build the small per-game summary the library list
- * needs (character matchups, stage, duration, stats, ...). Those files can
- * be large, so that meant a lot of network + CPU work before the user saw
- * anything. Precomputing the summaries once (here, offline) lets the app
- * fetch one small JSON file at startup instead, and lazily fetch+parse an
- * individual replay's full frame data only when the user opens that
- * specific game (see `replaySource.ts` and the "match" route handler in
- * `main.ts`).
+ * Precomputes `GameSummary` data for the sample `.rmgr` replays and writes it
+ * to `public/replays/demo-summaries.json`, the snapshot of the analysis output
+ * that demoSummaries.test.ts and the Rust parity test are held to.
  *
  * Run with `npm run generate:demo-summaries` whenever a demo replay file
  * is added, removed, or replaced (also update `DEMO_REPLAY_FILENAMES` in

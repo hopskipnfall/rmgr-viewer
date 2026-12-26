@@ -1,9 +1,9 @@
-import { copyFileSync, cpSync } from "node:fs";
+import { copyFileSync, cpSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 // Pages and Tauri have separate entry points. Never ship the desktop shell
-// (or the sample library) as part of the public player.
+// (or the sample recordings) as part of the public player.
 export default defineConfig(({ mode }) =>
   mode === "pages"
     ? {
@@ -41,5 +41,18 @@ export default defineConfig(({ mode }) =>
     : {
         base: "/",
         server: { port: 5183 },
+        plugins: [
+          {
+            // Only tests use the sample recordings.
+            name: "omit-sample-replays",
+            apply: "build",
+            writeBundle({ dir }) {
+              rmSync(resolve(dir!, "replays"), {
+                recursive: true,
+                force: true,
+              });
+            },
+          },
+        ],
       },
 );

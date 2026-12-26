@@ -20,7 +20,6 @@ export class HomeSidebarController {
   private sessionList: SessionSidebarList;
   private summaries: GameSummary[] = [];
   private identity: Identity;
-  private isDemoMode = false;
   /** Mobile only (below 860px) - moved here verbatim from
    * LibraryViewController, which used to own this same markup. */
   private mobileSidebarExpanded = false;
@@ -83,10 +82,6 @@ export class HomeSidebarController {
         this.mobileSidebarExpanded,
       );
     });
-  }
-
-  public setDemoMode(isDemo: boolean): void {
-    this.isDemoMode = isDemo;
   }
 
   public setData(summaries: GameSummary[], identity: Identity): void {

@@ -1,6 +1,6 @@
 # RMGR player workflows and product audit
 
-Historical design proposal for the shared desktop and web app, based on the working tree on `pr-110`, December 14, 2026. The reproducible examples below use bundled replays. For longitudinal design checks, use nue’s own local recordings with nue as the player. Keep private recordings out of the sample library. Screen labels describe proposed behavior.
+Historical design proposal for the shared desktop and web app, based on the working tree on `pr-110`, December 14, 2026. The reproducible examples below use bundled replays. For longitudinal design checks, use nue’s own local recordings with nue as the player. Keep private recordings out of the bundled replays. Screen labels describe proposed behavior.
 
 Saved clips and Library filters were deferred.
 

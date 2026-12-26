@@ -69,7 +69,8 @@ const sessionGames = () => session?.group.games.slice().reverse() ?? [];
 const pinKey = (e: Entry) =>
   "rmgr-viewer-pin-" +
   JSON.stringify([
-    !!e.game.isBundledSample,
+    // Was "is this a sample game"; kept so existing pins still match.
+    false,
     lib.identity().displayName,
     e.me.characterId,
   ]);
@@ -132,15 +133,23 @@ const platformArt = `<svg class="stage-art" viewBox="0 0 460 188" fill="none" ar
  <path stroke="currentColor" d="M56 55V41h14m320 0h14v14M56 154v14h14m320 0h14v-14" opacity=".45"/>
 </svg>`;
 let scanning = false;
-const imports = () =>
-  lib.standalone
-    ? btn("files", "Open replay", "primary")
-    : btn("folder", lib.desktop ? "Choose folder" : "Open folder", "primary") +
-      (lib.desktop
-        ? el("studyRoot").textContent
-          ? btn("rescan", "Rescan", "outline")
-          : btn("files", "Open replay", "outline")
-        : btn("files", "Select files", "outline"));
+// The library asks only for a folder. Single files are for when there is no
+// library to put them in (the public website, or storage that won't open).
+function imports() {
+  if (lib.standalone) return btn("files", "Open replay", "primary");
+  const folder = btn(
+    "folder",
+    lib.desktop ? "Choose folder" : "Open folder",
+    "primary",
+  );
+  if (lib.desktop)
+    return el("studyRoot").textContent
+      ? folder + btn("rescan", "Rescan", "outline")
+      : folder;
+  return sessions.length
+    ? folder + btn("files", "Select files", "outline")
+    : folder;
+}
 // The scene is decoration. Reuse the renderer's drawings and leave all
 // matchup and result text in the game list.
 function figures(left: number, right: number) {
@@ -161,7 +170,7 @@ function welcome() {
   return `<div class="welcome">${platformArt}
  <div class="eyebrow">Smash 64 · Replay library</div><h1>Watch your matches</h1>
  <p>${lib.standalone ? "Library storage is unavailable. Changes will last only for this session." : lib.desktop ? "Choose the folder where RMG-K saves your .rmgr files.<br>We’ll index games for playback. You decide when to analyze them." : "Open your .rmgr folder to browse sessions, replay games<br>and jump to the moments you want to study."}</p>
- <div class="rm-row">${imports()}</div>${lib.standalone ? "" : btn("sample", "Explore sample sessions →", "link")}</div>`;
+ <div class="rm-row">${imports()}</div></div>`;
 }
 function identity() {
   const frequency = new Map<string, number>();
@@ -199,10 +208,9 @@ function gameRow(g: GameSummary, i: number) {
     ports = e ? [e.me, e.opp] : g.ports;
   const notes = loadMatchNotes(g.id).length;
   const archived = lib.archived?.(g);
-  const manage =
-    lib.manage && !g.isBundledSample
-      ? `<button class="manageGame" data-rm="manage:${i}" aria-label="Manage replay for game ${i + 1}" title="Manage replay">•••</button>`
-      : "";
+  const manage = lib.manage
+    ? `<button class="manageGame" data-rm="manage:${i}" aria-label="Manage replay for game ${i + 1}" title="Manage replay">•••</button>`
+    : "";
   const playLabel =
     lastWatched === g.id ? '<span class="watched">Last viewed</span>' : "";
   const state =
@@ -422,21 +430,11 @@ function render() {
   host.classList.toggle("missing-session", missingSession);
   app.innerHTML = empty
     ? `${sessionLink ? allSessions : ""}${welcome()}`
-    : `<div class="rm-wrap">${progressPage() ? "" : `<div class="rm-row rm-top"><small>${lib.games()[0]?.isBundledSample ? "Sample library · " : ""}${count(sessions.length, "session")} · ${count(lib.games().length)}${lib.identity().displayName ? " · " + esc(lib.identity().displayName) : ""}</small><div class="rm-row push">${imports()}</div></div>`}${progressPage() ? progress() : library()}</div>`;
+    : `<div class="rm-wrap">${progressPage() ? "" : `<div class="rm-row rm-top"><small>${count(sessions.length, "session")} · ${count(lib.games().length)}${lib.identity().displayName ? " · " + esc(lib.identity().displayName) : ""}</small><div class="rm-row push">${imports()}</div></div>`}${progressPage() ? progress() : library()}</div>`;
   scanButtons();
 }
 function act(cmd: string, i: number) {
   switch (cmd) {
-    case "sample":
-      status.textContent = "Loading sample sessions…";
-      void lib.sample().then(() => {
-        status.textContent = lib.games().length
-          ? ""
-          : "Could not load samples.";
-        sync();
-        render();
-      });
-      return;
     case "folder":
       lib.folder();
       return;
