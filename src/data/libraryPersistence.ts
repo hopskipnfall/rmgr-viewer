@@ -346,16 +346,22 @@ export async function importIntoLibrary(
   };
 }
 
-export async function setManualPerspective(
+export async function setManualPerspectives(
   store: LibraryStore,
-  id: string,
-  port: Perspective | null,
+  changes: ReadonlyMap<string, Perspective | null>,
 ): Promise<void> {
+  if (changes.size === 0) return;
+  if (store.setPerspectives) return store.setPerspectives(changes);
   for (let attempt = 0; ; attempt++) {
-    const entry = (await store.getAll()).find((e) => e.id === id);
-    if (!entry) return;
+    const updates: StoredGame[] = [];
+    for (const entry of await store.getAll()) {
+      const port = changes.get(entry.id);
+      if (port !== undefined)
+        updates.push({ ...entry, manualPerspectivePort: port });
+    }
+    if (updates.length === 0) return;
     try {
-      await store.putMany([{ ...entry, manualPerspectivePort: port }]);
+      await store.putMany(updates);
       return;
     } catch (error) {
       // Native analysis may commit between the read and the write. Read again.

@@ -1,12 +1,8 @@
 import { expect, it } from "vitest";
 import type { GameSummary } from "../data/gameSummary";
 import { createDefaultIdentity } from "../data/identity";
-import {
-  addNames,
-  aliasForChoice,
-  nameOptions,
-  pendingSessions,
-} from "./identity";
+import { addNames, nameOptions } from "./identity";
+import { identityGroups } from "./identityGroups";
 import { sessionsFor } from "./model";
 
 function game(id: number, first: string, second: string): GameSummary {
@@ -38,8 +34,8 @@ it("keeps unresolved games between previous opponents at the end of the review l
     game(7, "Ned", "Sol"),
   ];
   const identity = createDefaultIdentity("me");
-  const pending = pendingSessions(sessionsFor(games, identity), identity);
-  expect(pending.map(({ game, count }) => [game.id, count])).toEqual([
+  const pending = identityGroups(sessionsFor(games, identity), identity);
+  expect(pending.map(({ games }) => [games[0]!.id, games.length])).toEqual([
     ["3", 2],
     ["7", 1],
     ["6", 1],
@@ -70,23 +66,4 @@ it("adds only selected aliases while keeping unrelated explicit negatives", () =
   expect([...identity.aliases]).toEqual(["Me", "Bruno", "Casey"]);
   expect([...identity.notMe!]).toEqual(["Ada"]);
   expect(addNames(createDefaultIdentity(), ["Bruno"]).notMe).toBeUndefined();
-});
-
-it("offers alias scope when adding a new name can identify the chosen player", () => {
-  const unknown = createDefaultIdentity();
-  const recorded = game(0, "Ada", " Nell ");
-  expect(aliasForChoice(recorded, unknown, 1)).toBe("Nell");
-  expect(aliasForChoice(recorded, createDefaultIdentity("Ada"), 1)).toBe("");
-  expect(
-    aliasForChoice({ ...recorded, manualPerspectivePort: 0 }, unknown, 1),
-  ).toBe("");
-  expect(
-    aliasForChoice(
-      { ...recorded, manualPerspectivePort: "neither" },
-      unknown,
-      1,
-    ),
-  ).toBe("");
-  expect(aliasForChoice(game(1, "Nell", "NELL"), unknown, 1)).toBe("");
-  expect(aliasForChoice(game(2, "Ada", "Player 2"), unknown, 1)).toBe("");
 });

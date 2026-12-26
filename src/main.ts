@@ -34,7 +34,7 @@ import {
 import {
   importIntoLibrary,
   loadPersistedLibrary,
-  setManualPerspective,
+  setManualPerspectives,
 } from "./data/libraryPersistence.js";
 import {
   buildProjectFile,
@@ -1602,10 +1602,7 @@ async function init(): Promise<void> {
   }
   async function correctPlayers(changes: Map<string, Perspective | null>) {
     if (mounted) await mounted.project.setPerspectives(changes);
-    else if (libraryStore) {
-      for (const [id, port] of changes)
-        await setManualPerspective(libraryStore, id, port);
-    }
+    else if (libraryStore) await setManualPerspectives(libraryStore, changes);
     for (const game of libraryController.getSummaries()) {
       const port = changes.get(game.id);
       if (port === null) delete game.manualPerspectivePort;

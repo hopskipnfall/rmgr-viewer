@@ -48,12 +48,8 @@ import {
   type Library,
 } from "./shared";
 import { createPlayer } from "./player";
-import {
-  addNames,
-  createIdentityDialogs,
-  nameOptions,
-  pendingSessions,
-} from "./identity";
+import { addNames, createIdentityDialogs, nameOptions } from "./identity";
+import { identityGroups } from "./identityGroups";
 import { migratePins, pinKey } from "./pins";
 import "./style.css";
 
@@ -69,7 +65,7 @@ let lib: Library,
   entry: Entry;
 let sessionLink: string | undefined;
 let missingSession = false;
-let pending = [] as ReturnType<typeof pendingSessions>;
+let pending = [] as ReturnType<typeof identityGroups>;
 let suggestions = [] as ReturnType<typeof extractAllPlayerNames>;
 const onboardingKey = "rmgr-viewer-identity-onboarding-complete";
 const selectedNames = new Set<string>();
@@ -106,7 +102,7 @@ function sync() {
   }
   if (!lib.standalone && !onboardingComplete && identity.aliases.size)
     finishOnboarding();
-  pending = lib.standalone ? [] : pendingSessions(sessions, identity);
+  pending = lib.standalone ? [] : identityGroups(sessions, identity);
   suggestions =
     !lib.standalone && !onboardingComplete && !identity.aliases.size
       ? extractAllPlayerNames(games)
@@ -357,7 +353,7 @@ function sessionBody() {
 const allSessions = '<a class="all-sessions" href="#/">← All sessions</a>';
 function identityReviewLink() {
   return pending.length
-    ? `<button type="button" class="link identity-review-link" data-rm="reviewIdentity" aria-haspopup="dialog">Review player identity <small>${count(pending.length, "session")}</small></button>`
+    ? `<button type="button" class="link identity-review-link" data-rm="reviewIdentity" aria-haspopup="dialog">Identify games <small>${count(pending.reduce((n, g) => n + g.games.length, 0))}</small></button>`
     : "";
 }
 function library() {
@@ -657,30 +653,34 @@ export const review = {
     }
     selectedNames.clear();
     nameSearch = "";
-    identityDialogs = createIdentityDialogs(lib, (game, choice) => {
-      const command = (document.activeElement as HTMLElement | null)?.dataset
-        .rm;
-      if (!host.hidden) refreshLibrary();
-      else sync();
-      if (
-        host.hidden &&
-        !el("watchBar").hidden &&
-        lib.player.activeGameId === game.id
-      ) {
-        const latest = lib.games().find(({ id }) => id === game.id) ?? game;
-        const resolved = resolveIdentity(latest, lib.identity());
-        if (resolved.kind === "me" && resolved.port === choice)
-          lib.player.selectPerspective(resolved.port);
-        player.refreshIdentity(latest);
-      }
-      if (command) {
-        const root = host.hidden ? el("watchBar") : app;
-        (
-          root.querySelector<HTMLElement>(`[data-rm="${command}"]`) ??
-          root.querySelector<HTMLElement>(".session.active")
-        )?.focus({ preventScroll: true });
-      }
-    });
+    identityDialogs = createIdentityDialogs(
+      lib,
+      refreshLibrary,
+      (game, choice) => {
+        const command = (document.activeElement as HTMLElement | null)?.dataset
+          .rm;
+        if (!host.hidden) refreshLibrary();
+        else sync();
+        if (
+          host.hidden &&
+          !el("watchBar").hidden &&
+          lib.player.activeGameId === game.id
+        ) {
+          const latest = lib.games().find(({ id }) => id === game.id) ?? game;
+          const resolved = resolveIdentity(latest, lib.identity());
+          if (resolved.kind === "me" && resolved.port === choice)
+            lib.player.selectPerspective(resolved.port);
+          player.refreshIdentity(latest);
+        }
+        if (command) {
+          const root = host.hidden ? el("watchBar") : app;
+          (
+            root.querySelector<HTMLElement>(`[data-rm="${command}"]`) ??
+            root.querySelector<HTMLElement>(".session.active")
+          )?.focus({ preventScroll: true });
+        }
+      },
+    );
     player = createPlayer(
       lib,
       () => entries,

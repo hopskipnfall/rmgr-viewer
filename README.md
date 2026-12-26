@@ -67,7 +67,9 @@ The installers have no Apple notarization or Windows publisher signature, so the
 
 **Your names.** Select the tags you play under or skip setup and watch immediately. Edit them in **Settings → Your names**. These choices apply across folders in the same edition. Leave shared names undecided. Games you sat out and games awaiting identification stay watchable and stay out of your personal stats.
 
-**Correct a game.** Open **•••** beside a game or **Which player are you?** during playback. Choose a player or **Neither**. A session correction follows the name across port changes, skips ambiguous games and preserves other manual corrections. **Decide automatically** clears the selected game's correction. Changes take effect without reanalysis. Switching the viewing perspective alone never changes your profile.
+**Identify games.** In Library or Progress, choose **Identify games** to review unidentified games by player pair across sessions. Filter by name to select yourself across opponents, or mark games you did not play as **Neither**. Review the selections and save them together. These choices only affect existing games. Use **Your names** for future imports.
+
+**Correct a game.** Open **•••** beside a game or **Which player are you?** during playback. Clicking a player or **Neither** saves immediately. Uncheck the session option to change just this game. Matching follows names across port changes and skips ambiguous or already identified games. **Clear saved choice** restores name matching for this game. Switching the viewing perspective alone never changes your profile.
 
 **Managing recordings.** Open **•••** beside a game and choose **Manage replay** for two-player games. **Remove from library** hides it across scans and leaves the file in place. **Archive replay** keeps its statistics and notes visible and moves the recording to the system Trash. Analyze a two-player game first to save its stats. **Move to Trash and remove** hides the game as well. Both Trash actions ask for confirmation and affect the shared RMG-K folder. Space is reclaimed when you empty Trash.
 

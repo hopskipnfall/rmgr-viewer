@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANALYSIS_VERSION } from "./analysisVersion.js";
+import type { Perspective } from "./identity.js";
 import { DEMO_REPLAY_FILENAMES } from "./demoReplayFiles.js";
 import { fromBrowserFile, type ReplayFileSource } from "./replayFileSource.js";
 import { migrateUserDataIds } from "./idMigration.js";
@@ -16,7 +17,7 @@ import { openLibraryStore, type LibraryStore } from "./libraryStore.js";
 import {
   importIntoLibrary,
   loadPersistedLibrary,
-  setManualPerspective,
+  setManualPerspectives,
 } from "./libraryPersistence.js";
 
 // `File` is only a global from Node 20 on, and CI still runs 18.
@@ -169,7 +170,7 @@ describe("importIntoLibrary + loadPersistedLibrary", () => {
   });
 });
 
-describe("setManualPerspective", () => {
+describe("setManualPerspectives", () => {
   it("reads again when another writer got in between", async () => {
     let version = -1;
     const putMany = vi.fn(async ([row]: { analysisVersion: number }[]) => {
@@ -182,7 +183,7 @@ describe("setManualPerspective", () => {
       getAll: async () => [{ id: "g", analysisVersion: version }],
       putMany,
     } as unknown as LibraryStore;
-    await setManualPerspective(fake, "g", 1);
+    await setManualPerspectives(fake, new Map([["g", 1]]));
     expect(putMany).toHaveBeenLastCalledWith([
       { id: "g", analysisVersion: 25, manualPerspectivePort: 1 },
     ]);
@@ -193,17 +194,43 @@ describe("setManualPerspective", () => {
     const { summaries } = await importIntoLibrary(store, demoFiles());
     const id = summaries[0]!.id;
 
-    await setManualPerspective(store, id, 1);
+    await setManualPerspectives(store, new Map([[id, 1]]));
     const loaded = await loadPersistedLibrary(store);
     expect(
       loaded.summaries.find((s) => s.id === id)!.manualPerspectivePort,
     ).toBe(1);
 
-    await setManualPerspective(store, id, null);
+    await setManualPerspectives(store, new Map([[id, null]]));
     const cleared = await loadPersistedLibrary(store);
     expect(
       cleared.summaries.find((s) => s.id === id)!.manualPerspectivePort,
     ).toBeUndefined();
+  });
+
+  it("updates multiple browser rows without loading the whole library", async () => {
+    const store = await freshStore();
+    await importIntoLibrary(store, demoFiles());
+    const [first, second, untouched] = await store.getAll();
+    const latest = { ...second!, manualPerspectivePort: 1 as const, size: 42 };
+    const getAll = vi.spyOn(store, "getAll");
+    await Promise.all([
+      store.putMany([latest]),
+      setManualPerspectives(
+        store,
+        new Map<string, Perspective | null>([
+          [first!.id, 0],
+          [second!.id, null],
+          ["missing", "neither"],
+        ]),
+      ),
+    ]);
+
+    expect(getAll).not.toHaveBeenCalled();
+    expect(await store.getAll()).toEqual([
+      { ...first, manualPerspectivePort: 0 },
+      { ...latest, manualPerspectivePort: null },
+      untouched,
+    ]);
   });
 });
 
@@ -279,7 +306,7 @@ describe("v7 files identified by fileId", () => {
     const store = await freshStore();
     const first = await importIntoLibrary(store, [await v7()]);
     const id = first.summaries[0]!.id;
-    await setManualPerspective(store, id, 1);
+    await setManualPerspectives(store, new Map([[id, 1]]));
     saveMatchNotes(id, [note]);
     saveVideoLink(id, link);
     const before = (await store.getAll())[0]!;
@@ -311,7 +338,7 @@ describe("v7 files identified by fileId", () => {
     ]);
     const oldId = first.summaries[0]!.id;
     expect(oldId.startsWith("g_")).toBe(true);
-    await setManualPerspective(store, oldId, 0);
+    await setManualPerspectives(store, new Map([[oldId, 0]]));
     saveMatchNotes(oldId, [note]);
     saveVideoLink(oldId, link);
 

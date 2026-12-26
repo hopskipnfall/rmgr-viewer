@@ -1025,7 +1025,7 @@ body .rm .rm-top button:disabled {
   margin-top: 10px;
   padding: 2px;
 }
-.rm :is(.identity-name, .identity-choice, .identity-scopes label) {
+.rm :is(.identity-name, .identity-choice) {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1037,14 +1037,11 @@ body .rm .rm-top button:disabled {
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.rm
-  :is(.identity-name, .identity-choice, .identity-scopes label):has(
-    input:checked
-  ) {
+.rm :is(.identity-name, .identity-choice):has(input:checked) {
   background: var(--accent-subtle);
   border-color: var(--accent);
 }
-.rm :is(.identity-name, .identity-choice, .identity-scopes label) input {
+.rm :is(.identity-name, .identity-choice) input {
   flex-shrink: 0;
   margin: 0;
   accent-color: var(--accent);
@@ -1083,42 +1080,72 @@ body .rm .rm-top button:disabled {
 .identity-game-date {
   margin-top: 4px;
 }
-.identity-form,
-.identity-review-list {
-  margin-top: 16px;
+
+.identity-dialog:has(.identity-bulk) {
+  width: min(620px, 95vw);
 }
-.identity-review-list {
-  display: grid;
-  gap: 6px;
-  max-height: 50vh;
-  overflow: auto;
+.identity-bulk {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
 }
-.rm .identity-review-session {
+.identity-tools {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border-color: var(--panel-border);
-  text-align: left;
+}
+.identity-tools select {
+  min-width: 0;
+  flex: 1 1 155px;
+}
+.rm .identity-tools button {
+  font-size: 14px;
+  color: var(--accent);
   overflow-wrap: anywhere;
 }
-.identity-review-session > small {
-  white-space: nowrap;
+.identity-review-list {
+  margin-top: 12px;
+  max-height: min(44vh, 410px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.identity-pair:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(80px, 0.7fr);
+  gap: 6px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--panel-border);
+}
+.identity-pair > small {
+  grid-column: 1/-1;
+}
+.rm .identity-pair button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-color: var(--panel-border);
+  padding: 8px;
+}
+
+.identity-dialog.rm button[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 .identity-options,
-.identity-players,
-.identity-scopes > div {
+.identity-players {
   display: grid;
-  gap: 6px;
+  gap: 8px;
 }
 .identity-options {
-  margin: 0;
-  min-inline-size: 0;
-  padding: 0;
-  border: 0;
+  margin-top: 16px;
 }
 .identity-players {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.identity-choice {
+  text-align: left;
 }
 .identity-choice > span {
   min-width: 0;
@@ -1126,16 +1153,20 @@ body .rm .rm-top button:disabled {
 .identity-choice .rm-icon {
   flex-shrink: 0;
 }
-.identity-scopes {
+.identity-neither {
+  justify-content: center;
+}
+.identity-apply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 14px;
+  font-size: 14px;
+  cursor: pointer;
 }
-.identity-scopes legend {
-  margin-bottom: 6px;
-  font-weight: 650;
-}
-.identity-scopes label:has(input:disabled) {
-  color: var(--text-dim);
-  cursor: default;
+.identity-apply input {
+  margin: 0;
+  accent-color: var(--accent);
 }
 .identity-error:not(:empty) {
   margin-top: 10px;

@@ -95,7 +95,7 @@ export function matchesAlias(name: string, identity: Identity): boolean {
 }
 
 /** Returns the two distinct, usable name keys for a 1v1. */
-function namedPair(summary: GameSummary): [string, string] | null {
+export function namedPair(summary: GameSummary): [string, string] | null {
   const [first, second] = summary.ports;
   if (
     summary.ports.length !== 2 ||

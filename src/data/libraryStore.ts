@@ -39,6 +39,10 @@ export interface LibraryStore {
   readSnapshot?(): Promise<readonly StoredGame[]>;
   /** Inserts or overwrites (by `id`) every entry in one transaction. */
   putMany(games: readonly StoredGame[]): Promise<void>;
+  /** Updates only the manual perspective on matching rows in one transaction. */
+  setPerspectives?(
+    changes: ReadonlyMap<string, Perspective | null>,
+  ): Promise<void>;
   /** Restores user-authored row fields alongside cached analysis, if stored separately. */
   restoreMany?(games: readonly StoredGame[]): Promise<void>;
   delete(id: string): Promise<void>;
@@ -89,6 +93,20 @@ export async function openLibraryStore(
       const store = tx.objectStore(GAMES);
       for (const game of games) store.put(game);
       await transactionDone(tx);
+    },
+    async setPerspectives(changes) {
+      if (changes.size === 0) return;
+      const tx = db.transaction(GAMES, "readwrite");
+      const done = transactionDone(tx);
+      const store = tx.objectStore(GAMES);
+      for (const [id, port] of changes) {
+        const request = store.get(id) as IDBRequest<StoredGame | undefined>;
+        request.onsuccess = () => {
+          const game = request.result;
+          if (game) store.put({ ...game, manualPerspectivePort: port });
+        };
+      }
+      await done;
     },
     async delete(id) {
       const tx = db.transaction(GAMES, "readwrite");
