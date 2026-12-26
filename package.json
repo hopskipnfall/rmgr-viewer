@@ -1,6 +1,6 @@
 {
   "name": "@rmg-k/rmgr-viewer",
-  "version": "0.1.0-dev.1",
+  "version": "0.1.0-dev.2",
   "private": true,
   "description": "Real-time visual playback of .rmgr replay files",
   "type": "module",
