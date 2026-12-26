@@ -8,6 +8,9 @@ export interface AnalysisWork {
   stopping?(): boolean;
 }
 
+/** What a worker outside this lane should be doing with a batch. */
+export type Wanted = "run" | "hold" | "finish" | "cancel";
+
 /** One bounded background job. A synchronous detector cannot service a pause
  * message, so entering playback terminates it and retries that file on return.
  * Do not cache a failure or mark the interrupted file as processed. */
@@ -31,8 +34,13 @@ export class AnalysisLane implements AnalysisWork {
     this.generation++;
     this.setPaused(false);
     this.dispose();
+    this.tell();
   }
-  batch(): AnalysisWork {
+  private followers = new Set<() => void>();
+  private tell() {
+    for (const follower of this.followers) follower();
+  }
+  batch() {
     const current = this.generation;
     const check = () => {
       if (this.generation !== current)
@@ -44,8 +52,29 @@ export class AnalysisLane implements AnalysisWork {
         await this.ready();
         check();
       },
-      analyze: (file, indexOnly) => this.analyze(file, indexOnly, check),
+      analyze: (file: ReplayFileSource, indexOnly?: boolean) =>
+        this.analyze(file, indexOnly, check),
       stopping: () => this.stopRequested,
+      /** Calls `listener` now and on every change. Returns the way to stop. */
+      follow: (listener: (wanted: Wanted) => void) => {
+        let last: Wanted | undefined;
+        const update = () => {
+          const wanted =
+            this.generation !== current
+              ? "cancel"
+              : this.stopRequested
+                ? "finish"
+                : this.blocked
+                  ? "hold"
+                  : "run";
+          if (wanted !== last) listener((last = wanted));
+        };
+        this.followers.add(update);
+        update();
+        return () => {
+          this.followers.delete(update);
+        };
+      },
     };
   }
   private playing = false;
@@ -63,9 +92,11 @@ export class AnalysisLane implements AnalysisWork {
   stop() {
     this.stopRequested = true;
     this.setPaused(false);
+    this.tell();
   }
   resume() {
     this.stopRequested = false;
+    this.tell();
   }
   private checkStop() {
     if (this.stopRequested) throw new DOMException("Stopped", "AbortError");
@@ -82,6 +113,7 @@ export class AnalysisLane implements AnalysisWork {
       this.release?.();
       this.release = undefined;
     }
+    this.tell();
   }
 
   async ready() {

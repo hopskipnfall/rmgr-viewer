@@ -2178,6 +2178,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "libm"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3171,6 +3177,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "rmgr"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c5b89d6c76e99d261e8aa7813ef8c2c47e6692752ba54784256bd06cc13a3f2"
+dependencies = [
+ "flate2",
+ "getrandom 0.3.4",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "rmgr-analysis"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35cca16badf05cc1a189e372d24cd624e715523d6609d5284a1bef6656c2339e"
+dependencies = [
+ "libm",
+ "rmgr",
+ "serde",
+]
+
+[[package]]
+name = "rmgr-batch"
+version = "0.1.0"
+dependencies = [
+ "rmgr",
+ "rmgr-analysis",
+ "rmgr-catalog",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "uuid",
+]
+
+[[package]]
 name = "rmgr-catalog"
 version = "0.1.0"
 dependencies = [
@@ -3196,6 +3238,7 @@ version = "0.1.0"
 dependencies = [
  "open",
  "reqwest",
+ "rmgr-batch",
  "rmgr-catalog",
  "rmgr-updater-core",
  "rustls",

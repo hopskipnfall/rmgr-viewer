@@ -1,13 +1,17 @@
 //! Storage for one desktop library. The caller supplies an app-owned parent
 //! directory. The caller cannot choose the database path.
 mod management;
-pub use management::trash_recording;
+pub use management::{checked_path, library_root, trash_recording};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::Path;
 use uuid::Uuid;
 
+/// `BeginAnalysis` refused: the recording changed, already has these stats or was removed.
+pub const ANALYSIS_NOT_NEEDED: &str = "Recording or analysis version changed";
+/// `FinishAnalysis` refused: the request was superseded, or the player removed the game.
+pub const ANALYSIS_NOT_WANTED: &str = "Analysis no longer requested";
 const VERSION: i64 = 1;
 const SCHEMA: &str = include_str!("schema.sql");
 
@@ -240,12 +244,13 @@ fn run(db: &Connection, request: Request) -> Result<Value> {
             let n = db
                 .execute(
                     "INSERT OR REPLACE INTO jobs(id,hash,version,ticket)
-                SELECT id, hash, ?1, ?2 FROM recordings WHERE id=?3 AND hash=?4 AND version < ?1",
+                SELECT id, hash, ?1, ?2 FROM recordings WHERE id=?3 AND hash=?4 AND version < ?1
+                AND id NOT IN (SELECT key FROM annotations WHERE kind IN ('removed','archived'))",
                     params![version, ticket, id, hash],
                 )
                 .map_err(message)?;
             if n == 0 {
-                return Err("Recording or analysis version changed".into());
+                return Err(ANALYSIS_NOT_NEEDED.into());
             }
             return Ok(Value::String(ticket));
         }
@@ -265,15 +270,15 @@ fn run(db: &Connection, request: Request) -> Result<Value> {
             let current: Option<String> = db
                 .query_row(
                     "SELECT game FROM catalog JOIN jobs USING(id)
-                 WHERE ticket=? AND id=? AND jobs.hash=? AND jobs.version=?",
+                 WHERE ticket=? AND id=? AND jobs.hash=? AND jobs.version=?
+                 AND id NOT IN (SELECT key FROM annotations WHERE kind IN ('removed','archived'))",
                     params![ticket.to_string(), id, hash, version],
                     |row| row.get(0),
                 )
                 .optional()
                 .map_err(message)?;
             let mut row: Value =
-                serde_json::from_str(&current.ok_or("Analysis no longer requested")?)
-                    .map_err(message)?;
+                serde_json::from_str(&current.ok_or(ANALYSIS_NOT_WANTED)?).map_err(message)?;
             // A move or user edit during analysis wins over the worker's copy.
             row["analysisVersion"] = json!(version);
             let name = row["summary"]["sourceName"].take();

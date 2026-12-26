@@ -6,7 +6,7 @@ edition = "2021"
 license = "GPL-3.0-only"
 
 [workspace]
-members = ["catalog", "updater-core"]
+members = ["analysis", "catalog", "updater-core"]
 resolver = "2"
 
 [build-dependencies]
@@ -14,6 +14,7 @@ serde_json = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+rmgr-batch = { path = "analysis" }
 rmgr-catalog = { path = "catalog" }
 rmgr-updater-core = { path = "updater-core" }
 serde_json = "1"

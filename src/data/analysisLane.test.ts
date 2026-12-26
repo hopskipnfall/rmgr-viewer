@@ -124,3 +124,31 @@ it("releases a paused job when stopping, without restarting it", async () => {
   await refused;
   expect(workers).toHaveLength(1);
 });
+
+it("tells a follower what to do, and a user pause outlasts playback", () => {
+  const { lane } = fixture();
+  const seen: string[] = [];
+  const unfollow = lane.batch().follow((wanted) => seen.push(wanted));
+  lane.setPlayback(true);
+  lane.setPaused(true);
+  lane.setPlayback(false);
+  lane.setPaused(false);
+  lane.setPaused(true);
+  lane.stop();
+  lane.resume();
+  lane.setPlayback(true);
+  lane.cancel();
+  expect(seen).toEqual([
+    "run",
+    "hold",
+    "run",
+    "hold",
+    "finish",
+    "run",
+    "hold",
+    "cancel",
+  ]);
+  unfollow();
+  lane.setPlayback(false);
+  expect(seen).toHaveLength(8);
+});

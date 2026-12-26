@@ -170,6 +170,24 @@ describe("importIntoLibrary + loadPersistedLibrary", () => {
 });
 
 describe("setManualPerspective", () => {
+  it("reads again when another writer got in between", async () => {
+    let version = -1;
+    const putMany = vi.fn(async ([row]: { analysisVersion: number }[]) => {
+      if (row!.analysisVersion !== 25) {
+        version = 25;
+        throw new Error("A newer analysis is already available");
+      }
+    });
+    const fake = {
+      getAll: async () => [{ id: "g", analysisVersion: version }],
+      putMany,
+    } as unknown as LibraryStore;
+    await setManualPerspective(fake, "g", 1);
+    expect(putMany).toHaveBeenLastCalledWith([
+      { id: "g", analysisVersion: 25, manualPerspectivePort: 1 },
+    ]);
+  });
+
   it("persists the override and restores it on load", async () => {
     const store = await freshStore();
     const { summaries } = await importIntoLibrary(store, demoFiles());

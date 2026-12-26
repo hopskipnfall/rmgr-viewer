@@ -11,6 +11,7 @@ use std::{
 
 use tauri::{Emitter, Manager};
 
+mod analysis;
 mod updates;
 
 const OPEN_REPLAY_FILES_EVENT: &str = "open-replay-files";
@@ -194,7 +195,10 @@ fn relative_path_in_root(root: &Path, file: &Path) -> Option<String> {
     {
         let root_str = root.to_str()?;
         let file_str = file.to_str()?;
-        let norm_root = root_str.replace('\\', "/").trim_end_matches('/').to_string();
+        let norm_root = root_str
+            .replace('\\', "/")
+            .trim_end_matches('/')
+            .to_string();
         let norm_file = file_str.replace('\\', "/");
         if norm_root.is_empty() {
             return None;
@@ -463,6 +467,7 @@ fn main() {
     builder
         .manage(OpenedFiles::default())
         .manage(updates::Writes::default())
+        .manage(rmgr_batch::Jobs::default())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
@@ -476,6 +481,9 @@ fn main() {
             take_opened_files,
             read_opened_file,
             classify_opened_file,
+            analysis::analysis_attach,
+            analysis::analysis_start,
+            analysis::analysis_control,
             updates::updater_state,
             updates::updater_check,
             updates::updater_download,
@@ -498,14 +506,16 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building the RMGR Viewer")
         .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                app.state::<rmgr_batch::Jobs>()
+                    .cancel_and_wait_up_to(std::time::Duration::from_secs(2));
+            }
             #[cfg(any(target_os = "macos", target_os = "ios", target_os = "android"))]
             if let tauri::RunEvent::Opened { urls } = event {
                 let paths = extract_rmgr_paths_from_urls(&urls);
                 handle_opened_paths(app, paths);
                 focus_main_window(app);
             }
-            #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "android")))]
-            let _ = (app, event);
         });
 }
 
@@ -515,10 +525,8 @@ mod tests {
     use std::fs;
 
     fn temp_dir(label: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "rmgr-viewer-test-{label}-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("rmgr-viewer-test-{label}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -745,10 +753,7 @@ mod tests {
         // External file returns None.
         assert_eq!(state.classify_in_root(&link_root, &o3.canonical), None);
         // Unallowlisted file returns None (no filesystem oracle).
-        assert_eq!(
-            state.classify_in_root(&real_root, &unallowed_file),
-            None
-        );
+        assert_eq!(state.classify_in_root(&real_root, &unallowed_file), None);
 
         let _ = fs::remove_dir_all(&dir);
     }
