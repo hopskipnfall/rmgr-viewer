@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlaylistClip } from "../playlist.js";
-import type { VideoLinkData } from "../video/youtubeSync.js";
+import type { VideoLinkData, VideoPauseSpan } from "../video/youtubeSync.js";
 import {
   buildFfmpegClipsCommand,
   buildYtDlpDownloadCommand,
@@ -65,6 +65,35 @@ describe("clipVideoRanges", () => {
     );
     expect(ranges).toHaveLength(1);
     expect(skipped).toBe(2);
+  });
+
+  it("shifts clips after an in-game pause later by the paused time", () => {
+    // g1 paused for 3s (180 frames) after frame 300 and 1s (60) after 900.
+    const pauses: Record<string, VideoPauseSpan[]> = {
+      g1: [
+        { frameIndex: 300, durationFrames: 180 },
+        { frameIndex: 900, durationFrames: 60 },
+      ],
+    };
+    const { ranges } = clipVideoRanges(
+      [
+        clip("g1", 0, 240), // before both pauses: unshifted
+        clip("g1", 600, 840), // after the first: +3s
+        clip("g1", 1200, 1500), // after both: +4s
+        clip("g1", 240, 600), // spans the first: only its end shifts
+        clip("g2", 600, 1200), // another game's pauses don't apply
+      ],
+      "vid",
+      linkFor,
+      (id) => pauses[id] ?? [],
+    );
+    expect(ranges.map((r) => [r.startSeconds, r.endSeconds])).toEqual([
+      [5.8, 9.8],
+      [18.8, 22.8],
+      [29.8, 34.8],
+      [9.8, 18.8],
+      [179.95, 189.95],
+    ]);
   });
 });
 
