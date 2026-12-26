@@ -50,7 +50,7 @@ jobs:
       - run: npm ci
       # tauri::generate_context! needs frontendDist (../dist) to exist.
       - run: npm run build
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p rmgr-catalog -p rmgr-updater-core
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -p rmgr-batch -p rmgr-catalog -p rmgr-updater-core
       - run: cargo check --manifest-path src-tauri/Cargo.toml
       - name: Check the dev edition
         run: RMGR_EDITION=dev TAURI_CONFIG="$(cat src-tauri/tauri.dev.conf.json)" cargo check --manifest-path src-tauri/Cargo.toml

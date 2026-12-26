@@ -47,7 +47,7 @@ export interface LoadedLibrary {
   staleEntries: StoredGame[];
 }
 
-function summaryFromEntry(
+export function summaryFromEntry(
   entry: StoredGame,
   source: ReplayFileSource | null,
 ): GameSummary {
@@ -351,7 +351,15 @@ export async function setManualPerspective(
   id: string,
   port: PortIndex | null,
 ): Promise<void> {
-  const entry = (await store.getAll()).find((e) => e.id === id);
-  if (!entry) return;
-  await store.putMany([{ ...entry, manualPerspectivePort: port }]);
+  for (let attempt = 0; ; attempt++) {
+    const entry = (await store.getAll()).find((e) => e.id === id);
+    if (!entry) return;
+    try {
+      await store.putMany([{ ...entry, manualPerspectivePort: port }]);
+      return;
+    } catch (error) {
+      // Native analysis may commit between the read and the write. Read again.
+      if (attempt) throw error;
+    }
+  }
 }

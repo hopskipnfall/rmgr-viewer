@@ -34,6 +34,8 @@ export function desktopRepository(library: string) {
   let snapshot: Map<string, StoredGame> | undefined;
   // Serialize cache fills with catalog mutations, including failed operations.
   let tail: Promise<unknown> = Promise.resolve();
+  // How many writers outside this module are at work, committing past the cache.
+  let outside = 0;
   function queued<T>(work: () => Promise<T>): Promise<T> {
     const result = tail.then(work);
     tail = result.catch(() => {});
@@ -74,7 +76,7 @@ export function desktopRepository(library: string) {
   }
   function readSnapshot() {
     return queued(async () => {
-      if (!snapshot) {
+      if (!snapshot || outside) {
         const loaded = new Map<string, StoredGame>();
         let after: string | undefined;
         for (;;) {
@@ -117,8 +119,27 @@ export function desktopRepository(library: string) {
   } satisfies LibraryStore;
 
   return {
+    library,
     store,
     page,
+    /** Rust is about to write. Serve nothing cached until the returned call. */
+    external() {
+      outside++;
+      return () =>
+        queued(async () => {
+          outside--;
+          snapshot = undefined;
+        });
+    },
+    /** The current rows, after writes this module did not make. */
+    reload: (ids: readonly string[]) =>
+      queued(async () => {
+        snapshot = undefined;
+        const rows = await Promise.all(
+          ids.map((id) => call<StoredGame[]>("get", { id })),
+        );
+        return rows.flat();
+      }),
     /** Resolves once every write made so far has finished, well or not. */
     settle,
     /** How many writes have failed. */

@@ -14,7 +14,24 @@ pub fn trash_recording(
     })
 }
 
-fn checked_path(root: &str, relative: &str) -> Result<std::path::PathBuf> {
+/// The folder a library was opened for.
+pub fn library_root(parent: &Path, library: Uuid) -> Result<String> {
+    let registry = Connection::open_with_flags(
+        parent.join("registry.sqlite3"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(message)?;
+    registry
+        .query_row(
+            "SELECT root FROM roots WHERE library=?",
+            [library.to_string()],
+            |row| row.get(0),
+        )
+        .map_err(message)
+}
+
+/// Resolves a recording inside `root`, refusing links and anything that escapes it.
+pub fn checked_path(root: &str, relative: &str) -> Result<std::path::PathBuf> {
     let mut path = Path::new(root).to_path_buf();
     if !path.is_absolute()
         || relative.contains(['\\', ':'])
@@ -28,7 +45,7 @@ fn checked_path(root: &str, relative: &str) -> Result<std::path::PathBuf> {
         }
         path.push(part);
         if fs::symlink_metadata(&path).map_err(message)?.is_symlink() {
-            return Err("Cannot trash linked recordings".into());
+            return Err("Linked recordings are not supported".into());
         }
     }
     if !path.is_file()
@@ -50,18 +67,7 @@ fn recycle(
     confirm: impl FnOnce(&str, &Path) -> Result<bool>,
     move_file: impl FnOnce(&Path) -> Result<()>,
 ) -> Result<bool> {
-    let registry = Connection::open_with_flags(
-        parent.join("registry.sqlite3"),
-        OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .map_err(message)?;
-    let root: String = registry
-        .query_row(
-            "SELECT root FROM roots WHERE library=?",
-            [library.to_string()],
-            |row| row.get(0),
-        )
-        .map_err(message)?;
+    let root = library_root(parent, library)?;
     let mut db = Connection::open_with_flags(
         parent.join(format!("{library}.sqlite3")),
         OpenFlags::SQLITE_OPEN_READ_WRITE,

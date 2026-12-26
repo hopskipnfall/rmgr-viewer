@@ -115,3 +115,28 @@ it("settles only after every write, and counts the ones that failed", async () =
   await settling;
   expect(repo.failures()).toBe(1);
 });
+
+it("serves nothing cached while Rust writes, then reloads", async () => {
+  let version = -1;
+  invoke.mockReset();
+  invoke.mockImplementation(async (_command, { request }) => {
+    const current = { ...row("a"), analysisVersion: version };
+    if (request.op === "page") return request.after ? [] : [current];
+    if (request.op === "get") return [current];
+  });
+  const repo = desktopRepository("library");
+  const seen = async () => (await repo.store.getAll())[0]!.analysisVersion;
+  expect(await seen()).toBe(-1);
+  const release = repo.external();
+  version = 1;
+  expect(await seen()).toBe(1);
+  version = 2;
+  expect(await seen()).toBe(2);
+  version = 3;
+  expect((await repo.reload(["a"]))[0]!.analysisVersion).toBe(3);
+  version = 4;
+  await release();
+  expect(await seen()).toBe(4);
+  version = 5;
+  expect(await seen()).toBe(4);
+});

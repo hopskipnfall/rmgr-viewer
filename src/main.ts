@@ -73,6 +73,7 @@ import { computeOverallBaseline, type DerivedRates } from "./data/aggregate.js";
 import { groupGamesIntoSessions, type SessionGroup } from "./data/session.js";
 import type { PlaylistClip } from "./playlist.js";
 import { SearchViewController } from "./search/searchView.js";
+import { searchCache } from "./search/searchCache.js";
 import {
   hasVideoLink,
   loadVideoLink,
@@ -1293,14 +1294,79 @@ async function startDesktopLibrary(
     }
   };
 
+  // Also ends a job left running by an earlier page, before anything here starts.
+  const native = mounted
+    ? await import("./desktop/nativeAnalysis.js")
+    : undefined;
+  const useNative = (await native?.attachNativeAnalysis()) ?? false;
+
+  const analyzeGames = async (games: GameSummary[]): Promise<void> => {
+    if (!useNative) {
+      await handleImport(
+        games.map((g) => g.source!),
+        false,
+        "analyze",
+      );
+      return;
+    }
+    const wrap = document.getElementById("libImportProgressWrap");
+    const show = (done: number, total: number) => {
+      review.importProgress(done, total, "Analyzing");
+      document
+        .getElementById("libImportProgressBar")
+        ?.style.setProperty(
+          "--progress-pct",
+          `${Math.round((done / total) * 100)}%`,
+        );
+      const text = document.getElementById("libImportProgressText");
+      if (text) text.textContent = t().importingProgress(done, total);
+    };
+    const status = document.getElementById("libLoadStatus");
+    if (status) status.textContent = "";
+    if (wrap) wrap.hidden = false;
+    show(0, games.length);
+    let message = "";
+    try {
+      const result = await native!.runNativeAnalysis(
+        analysis,
+        mounted!.repo,
+        games,
+        {
+          find: (id) => libraryController.getSummaryById(id),
+          progress: show,
+          fallback: async (left, batch) =>
+            (
+              await handleImport(
+                left.map((g) => g.source!),
+                false,
+                "analyze",
+                batch,
+              )
+            ).errors,
+          publish: (summaries) => {
+            searchCache.clear();
+            attachImportedSummaries(summaries);
+            review.updated();
+            refreshCurrentMatchSessionSummaries();
+          },
+        },
+      );
+      message = native!.nativeResultMessage(result);
+    } finally {
+      if (status) status.textContent = message;
+      review.imported(message);
+      if (wrap) wrap.hidden = true;
+    }
+  };
+
   const controls = libraryControls(
     analysis,
     () => libraryController.getSummaries(),
-    (files) => {
-      if (scanning || !files.length) return;
+    (games) => {
+      if (scanning || !games.length) return;
       void runGuardedScan(async () => {
         controls.begin("Analyzing selected recordings…");
-        await handleImport(files, false, "analyze");
+        await analyzeGames(games);
       });
     },
   );
@@ -1439,11 +1505,10 @@ async function startDesktopLibrary(
     rescan: scanAndWatch,
     refresh: controls.refresh,
     analyze(game) {
-      const file = game.source;
-      if (!file || scanning) return;
+      if (!game.source || scanning) return;
       void runGuardedScan(async () => {
         controls.begin("Analyzing recording…");
-        await handleImport([file], false, "analyze");
+        await analyzeGames([game]);
       });
     },
   };

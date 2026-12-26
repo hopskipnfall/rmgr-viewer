@@ -1,18 +1,16 @@
 import { ANALYSIS_VERSION, INDEX_ONLY } from "../data/analysisVersion";
 import type { GameSummary } from "../data/gameSummary";
 import type { AnalysisLane } from "../data/analysisLane";
-import type { ReplayFileSource } from "../data/replayFileSource";
 
 export function pendingGames(games: readonly GameSummary[], upgrade: boolean) {
-  return games.flatMap(({ source, analysisVersion, isBundledSample }) =>
-    !isBundledSample &&
-    source &&
-    analysisVersion !== undefined &&
-    (upgrade
-      ? analysisVersion >= 0 && analysisVersion < ANALYSIS_VERSION
-      : analysisVersion === INDEX_ONLY)
-      ? [source]
-      : [],
+  return games.filter(
+    ({ source, analysisVersion, isBundledSample }) =>
+      !isBundledSample &&
+      source &&
+      analysisVersion !== undefined &&
+      (upgrade
+        ? analysisVersion >= 0 && analysisVersion < ANALYSIS_VERSION
+        : analysisVersion === INDEX_ONLY),
   );
 }
 
@@ -20,7 +18,7 @@ export function pendingGames(games: readonly GameSummary[], upgrade: boolean) {
 export function libraryControls(
   lane: AnalysisLane,
   games: () => readonly GameSummary[],
-  start: (files: ReplayFileSource[]) => void,
+  start: (games: GameSummary[]) => void,
 ) {
   const panel = document.getElementById("libraryWork")!;
   const button = (id: string) =>
