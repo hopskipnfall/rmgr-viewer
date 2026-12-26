@@ -9,6 +9,7 @@ import {
 } from "./analysisVersion.js";
 import type { Identity, Perspective } from "./identity.js";
 import type { LibraryStore, StoredGame } from "./libraryStore.js";
+import { parsePlayerNames, type PlayerNames } from "./playerNames.js";
 
 /** Marker so an unrelated JSON file can't be imported by accident. */
 const KIND = "rmgr-viewer-project";
@@ -51,6 +52,7 @@ export interface ProjectFile {
    * and re-keyed by id as matching games are seen. Version 3 adds "neither" and rejected names.
    */
   readonly perspectiveOverrides: Readonly<Record<string, Perspective>>;
+  readonly playerNames?: PlayerNames;
   /** Optional extra fields carried by desktop SQLite exports. */
   readonly pins?: readonly string[];
   readonly practice?: Readonly<Record<string, Record<string, number>>>;
@@ -101,6 +103,7 @@ export function buildProjectFile(
   sessionComments: Readonly<Record<string, string>> = {},
   matchupComments: Readonly<Record<string, string>> = {},
   perspectiveOverrides: Readonly<Record<string, Perspective>> = {},
+  playerNames?: PlayerNames,
 ): ProjectFile {
   return {
     kind: KIND,
@@ -118,6 +121,7 @@ export function buildProjectFile(
     sessionComments,
     matchupComments,
     perspectiveOverrides,
+    ...(playerNames && { playerNames }),
   };
 }
 
@@ -183,6 +187,7 @@ export function serializeProjectFile(file: ProjectFile): Blob {
     `  },`,
     ...(file.pins ? [`  "pins": ${j(file.pins)},`] : []),
     ...(file.practice ? [`  "practice": ${j(file.practice)},`] : []),
+    ...(file.playerNames ? [`  "playerNames": ${j(file.playerNames)},`] : []),
     `  "perspectiveOverrides": {`,
     perspectiveOverrides,
     `  }`,
@@ -214,6 +219,14 @@ export function parseProjectFile(text: string): ProjectFile {
   }
   if (file.fileVersion > FILE_VERSION) {
     throw new ProjectFileTooNewError("project file is from a newer version");
+  }
+  let playerNames: PlayerNames | undefined;
+  if (file.playerNames !== undefined) {
+    try {
+      playerNames = parsePlayerNames(file.playerNames);
+    } catch {
+      throw new ProjectFileError("invalid player names");
+    }
   }
   return {
     kind: KIND,
@@ -253,6 +266,7 @@ export function parseProjectFile(text: string): ProjectFile {
     ...(file.practice && typeof file.practice === "object"
       ? { practice: file.practice }
       : {}),
+    ...(playerNames && { playerNames }),
   };
 }
 

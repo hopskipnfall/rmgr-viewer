@@ -1,12 +1,14 @@
-import { collectUserData } from "../data/userData";
+import { collectUserData, importPlayerNames } from "../data/userData";
 import type { ProjectFile } from "../data/projectFile";
 import type { StoredGame } from "../data/libraryStore";
 import type { Identity, Perspective } from "../data/identity";
-import type { LibraryStorage } from "../data/libraryStorage";
+import { PLAYER_NAMES_KEY, type LibraryStorage } from "../data/libraryStorage";
+import { parsePlayerNames } from "../data/playerNames";
 import type { Annotation, Change, Repository } from "./repository";
 
 export const prefixes = {
   identity: "rmgr-viewer-identity",
+  playerNames: PLAYER_NAMES_KEY,
   notes: "rmgr_notes_",
   sessionComments: "rmgr_session_comment_",
   matchupComments: "rmgr_matchup_comment_",
@@ -17,13 +19,21 @@ export const prefixes = {
 export function parseKey(name: string) {
   for (const kind of Object.keys(prefixes) as (keyof typeof prefixes)[]) {
     const prefix = prefixes[kind];
-    if (kind === "identity" ? name === prefix : name.startsWith(prefix))
+    const isSingleton = kind === "identity" || kind === "playerNames";
+    if (isSingleton ? name === prefix : name.startsWith(prefix))
       return { kind, key: name.slice(prefix.length) };
   }
 }
 export function decode(name: string, raw: string): Annotation {
   const info = parseKey(name);
   if (!info) throw new Error("Unknown library key");
+  if (info.kind === "playerNames") {
+    return {
+      kind: info.kind,
+      key: info.key,
+      value: parsePlayerNames(JSON.parse(raw)),
+    };
+  }
   const value =
     info.kind === "pins"
       ? true
@@ -114,18 +124,21 @@ export class SqliteProject implements LibraryStorage {
   }
   private flushAnnotations(): Promise<void> {
     if (!this.pending.length) return Promise.resolve();
-    if (!this.writing) {
-      this.writing = this.drain().finally(() => {
-        this.writing = undefined;
-      });
-    }
+    if (!this.writing)
+      this.writing = Promise.resolve().then(() => this.drain());
     return this.writing;
   }
   private async drain() {
-    while (this.pending.length) {
-      const batch = this.pending.slice();
-      await this.repo.editAnnotations(batch);
-      this.pending.splice(0, batch.length);
+    try {
+      while (this.pending.length) {
+        const batch = this.pending.slice();
+        await this.repo.editAnnotations(batch);
+        this.pending.splice(0, batch.length);
+      }
+    } finally {
+      // Release the writer in the same turn as the final queue check. A later
+      // promise callback could otherwise strand an edit queued in between.
+      this.writing = undefined;
     }
   }
   exportProject(games: StoredGame[], identity?: Identity): ProjectFile {
@@ -146,6 +159,7 @@ export class SqliteProject implements LibraryStorage {
     };
   }
   async importExtras(file: ProjectFile) {
+    importPlayerNames(file, this);
     for (const key of file.pins ?? []) this.setItem(prefixes.pins + key, "1");
     for (const [key, marks] of Object.entries(file.practice ?? {}))
       this.setItem(prefixes.practice + key, JSON.stringify(marks));

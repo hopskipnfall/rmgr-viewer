@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { SqliteProject } from "./sqliteProject";
 import type { Repository, Change } from "./repository";
+import { PLAYER_NAMES_KEY } from "../data/libraryStorage";
 
 it("keeps edits in order across concurrent saves and retries a failed write", async () => {
   const fail = vi.fn();
@@ -51,11 +52,18 @@ it("hydrates library keys without disturbing global preferences or other librari
   expect(() => project.setItem("rmgr-viewer-theme", "dark")).toThrow();
 });
 
-it("round trips pins, practice marks, notes and perspective overrides independently of the replay index", async () => {
+it("round trips library annotations independently of the replay index", async () => {
+  const editAnnotations = vi.fn<(batch: readonly Change[]) => Promise<void>>(
+    async () => {},
+  );
   const repo = {
-    editAnnotations: vi.fn(async () => {}),
+    editAnnotations,
     store: { readSnapshot: vi.fn(async () => []) },
   } as unknown as Repository;
+  const playerNames = {
+    aliases: { nue: "Nue" },
+    overrides: { g: { "0": "Nue" } },
+  };
   const project = new SqliteProject(
     repo,
     [
@@ -68,6 +76,7 @@ it("round trips pins, practice marks, notes and perspective overrides independen
       { kind: "practice", key: "g-0", value: { "34": 0 } },
       { kind: "sessionComments", key: "s", value: "keep" },
       { kind: "perspectiveOverrides", key: "g", value: 0 },
+      { kind: "playerNames", key: "", value: playerNames },
     ],
     vi.fn(),
   );
@@ -79,11 +88,34 @@ it("round trips pins, practice marks, notes and perspective overrides independen
   expect(parsed.sessionComments.s).toBe("keep");
   expect(parsed.identity.displayName).toBe("nue");
   const copy = new SqliteProject(repo, [], vi.fn());
+  expect(copy.getItem(PLAYER_NAMES_KEY)).toBeNull();
   await copy.importExtras(parsed);
+  expect(editAnnotations.mock.calls.flatMap(([batch]) => batch)).toContainEqual(
+    {
+      kind: "perspectiveOverrides",
+      key: "g",
+      value: 0,
+    },
+  );
   const exported = copy.exportProject([]);
   expect(exported.practice).toEqual({ "g-0": { "34": 0 } });
   expect(exported.perspectiveOverrides.g).toBe(0);
   expect(exported.pins).toEqual(["p"]);
+  expect(exported.playerNames).toEqual(playerNames);
+  expect(JSON.parse(copy.getItem(PLAYER_NAMES_KEY)!)).toEqual(playerNames);
+  expect(editAnnotations.mock.calls.flatMap(([batch]) => batch)).toContainEqual(
+    {
+      kind: "playerNames",
+      key: "",
+      value: playerNames,
+    },
+  );
+  expect(() => copy.setItem(PLAYER_NAMES_KEY + "-other", "{}")).toThrow();
+  copy.removeItem(PLAYER_NAMES_KEY);
+  await copy.flush();
+  expect(editAnnotations).toHaveBeenLastCalledWith([
+    { kind: "playerNames", key: "", value: null },
+  ]);
 });
 
 it("promotes old hash overrides and clears all keys when resetting a game to automatic", async () => {

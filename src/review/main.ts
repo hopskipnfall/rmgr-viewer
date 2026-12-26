@@ -365,7 +365,7 @@ function sessionBody() {
     g.totalDurationFrames < 1800
       ? "Under 1 min"
       : Math.round(g.totalDurationFrames / 3600) + " min";
-  return `<div class="rm-row sessionHero"><div><div class="eyebrow">${day(g.startTime)} · ${clock(g.startTime)}–${endsNextDay ? day(g.endTime) + " · " : ""}${clock(g.endTime)}</div><h1>${esc(g.opponentName || "Local games")}</h1><small>${count(games.length)} · ${duration} played ${session.entries.length ? " · " + record(session.entries) : ""}${g.twelveCharacterBattles?.length ? " · 12 Character Battle" : ""}</small></div><div class="push">${games.some((game) => !lib.archived?.(game)) ? btn("search", "Find clips", "outline") : ""}</div></div>
+  return `<div class="rm-row sessionHero"><div><div class="eyebrow">${day(g.startTime)} · ${clock(g.startTime)}–${endsNextDay ? day(g.endTime) + " · " : ""}${clock(g.endTime)}</div><h1>${esc(g.opponentName || "Local games")}</h1><small>${count(games.length)} · ${duration} played ${session.entries.length ? " · " + record(session.entries) : ""}${g.twelveCharacterBattles?.length ? " · 12 Character Battle" : ""}</small></div><div class="rm-row push">${lib.editNames ? btn("editNames", "Edit names", "link") : ""}${games.some((game) => !lib.archived?.(game)) ? btn("search", "Find clips", "outline") : ""}</div></div>
  <div class="rm-row heading"><h2>Games</h2>${playerLink || `<small>${games.every((game) => lib.archived?.(game)) ? "Archived recordings" : "Choose a game to watch"}</small>`}</div>
  <div class="gameTable" role="region" aria-label="Session games">${games.map(gameRow).join("")}</div>
  ${note("Session notes", loadSessionComment(g.id))}
@@ -520,6 +520,9 @@ function act(cmd: string, i: number) {
       return;
     case "rescan":
       el("rescanBtn").click();
+      return;
+    case "editNames":
+      lib.editNames?.(sessionGames());
       return;
     case "sessionIdentity": {
       const groups = sessionIdentityGroups();

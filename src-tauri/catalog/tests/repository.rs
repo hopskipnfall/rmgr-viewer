@@ -101,7 +101,11 @@ fn reindexing_and_clearing_cannot_remove_user_data() {
     row["summary"]["statsByPort"] = json!({});
     lib.put(row.clone());
     assert_eq!(lib.get(), row);
-    let changes = json!([{"kind":"notes","key":"a","value":[{"frame":123,"text":"メモ"}]},{"kind":"perspectiveOverrides","key":"a","value":0}]);
+    let changes = json!([
+        {"kind":"notes","key":"a","value":[{"frame":123,"text":"メモ"}]},
+        {"kind":"perspectiveOverrides","key":"a","value":0},
+        {"kind":"playerNames","key":"","value":{"aliases":{"nue":"Nue"},"overrides":{"a":{"0":"Nue"}}}}
+    ]);
     lib.run(json!({"op":"editAnnotations","changes":changes}));
     lib.run(json!({"op":"delete","id":"a"}));
     lib.put(game("a"));
@@ -111,7 +115,7 @@ fn reindexing_and_clearing_cannot_remove_user_data() {
     lib.run(json!({"op":"editAnnotations","changes":[{"kind":"notes","key":"a","value":null}]}));
     assert_eq!(
         lib.run(json!({"op":"readAnnotations"})),
-        json!([changes[1]])
+        json!([changes[1], changes[2]])
     );
 }
 

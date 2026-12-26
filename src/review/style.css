@@ -1194,3 +1194,60 @@ body .rm .rm-top button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+.rm.name-editor {
+  width: min(510px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  color: var(--text);
+}
+.name-fields,
+.alias-list {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.name-fields label {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.name-fields input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin-top: 5px;
+}
+.name-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 2fr) minmax(100px, 3fr) 54px;
+  align-items: center;
+  gap: 10px;
+}
+.name-row input {
+  margin: 0;
+}
+.rm .name-row .link {
+  padding: 6px 0;
+}
+.name-editor .link[data-aliases] {
+  font-size: 14px;
+  padding: 6px 0;
+}
+.name-editor .link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.alias-list:empty {
+  display: none;
+}
+.alias-list label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.alias-list input {
+  accent-color: var(--accent);
+}

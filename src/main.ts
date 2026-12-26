@@ -19,7 +19,19 @@ import type { PortIndex } from "@hopskipnfall/rmgr";
 import { loadReplayFromSource, type LoadedReplay } from "./replaySource.js";
 import type { GameSummary } from "./data/gameSummary.js";
 import { mergeNames, openPlayerProfile } from "./desktop/playerProfile";
-import { useTemporaryStorage } from "./data/libraryStorage";
+import {
+  useTemporaryStorage,
+  libraryStorage,
+  PLAYER_NAMES_KEY,
+} from "./data/libraryStorage";
+import { importPlayerNames, readProjectPlayerNames } from "./data/userData";
+import {
+  NameResolver,
+  parsePlayerNames,
+  type PlayerNames,
+} from "./data/playerNames";
+import { createNameEditor } from "./review/nameEditor";
+import { withPlaybackPlayerNames } from "./match/playbackPlayerNames";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   fromBrowserFile,
@@ -298,6 +310,8 @@ function rerenderMatchupIfActive(): void {
 
 /** IndexedDB-backed cache of every imported game's summary. Null when IndexedDB is unavailable. */
 let libraryStore: LibraryStore | null = null;
+let nameResolver: NameResolver;
+let profileIdentity: Identity;
 const analysis = new AnalysisLane();
 /** Cached games from an older ANALYSIS_VERSION - kept out of the library until re-imported. */
 let staleEntries: StoredGame[] = [];
@@ -358,6 +372,7 @@ function attachImportedSummaries(imported: GameSummary[]): void {
   );
   for (const summary of imported) {
     if (desktopProject?.removed.has(summary.id)) continue;
+    nameResolver.apply(summary);
     const existing = indexed.get(summary.id);
     if (existing) {
       // A correction made since indexing began wins over the scan snapshot.
@@ -373,7 +388,7 @@ function attachImportedSummaries(imported: GameSummary[]): void {
     libraryController.addSummaries(added);
     homeSidebarController.setData(
       libraryController.getSummaries(),
-      libraryController.getIdentity(),
+      profileIdentity,
     );
   } else {
     libraryController.render();
@@ -686,7 +701,10 @@ async function loadReplayForSummary(
 ): Promise<LoadedReplay> {
   if (summary.source) {
     try {
-      return await loadReplayFromSource(summary.source);
+      return withPlaybackPlayerNames(
+        await loadReplayFromSource(summary.source),
+        summary,
+      );
     } catch (err) {
       // On desktop a vanished file falls through to the "not in your library folder" prompt.
       if (!desktopLibrary) throw err;
@@ -727,7 +745,10 @@ async function loadReplayForSummary(
       analysis.setPlayback(true);
   });
   if (!loaded || !summary.source) throw new MissingFileCancelledError();
-  return loadReplayFromSource(summary.source);
+  return withPlaybackPlayerNames(
+    await loadReplayFromSource(summary.source),
+    summary,
+  );
 }
 
 /** A playlist queued by e.g. the search view's "play this clip" action, consumed once handleRouteChange() finishes loading its starting clip's game. */
@@ -1583,10 +1604,17 @@ async function init(): Promise<void> {
       window.alert("Could not open your shared player names. " + String(error));
     }
   }
+  let playerNames: PlayerNames = readProjectPlayerNames() ?? {
+    aliases: {},
+    overrides: {},
+  };
+  nameResolver = new NameResolver(playerNames);
+  profileIdentity = libraryController.getIdentity();
+  libraryController.setIdentity(nameResolver.identity(profileIdentity));
   function refreshPlayers() {
     const identity = libraryController.getIdentity();
     const games = libraryController.getSummaries();
-    homeSidebarController.setData(games, identity);
+    homeSidebarController.setData(games, profileIdentity);
     if (currentMatchSummary) {
       matchController.setIdentity(identity);
       refreshCurrentMatchSessionSummaries();
@@ -1599,7 +1627,8 @@ async function init(): Promise<void> {
       if (!profile) throw new Error("Shared player names are unavailable.");
       identity = profile.save(identity);
     } else saveIdentity(identity);
-    libraryController.setIdentity(identity);
+    profileIdentity = identity;
+    libraryController.setIdentity(nameResolver.identity(identity));
     refreshPlayers();
   }
   async function correctPlayers(changes: Map<string, Perspective | null>) {
@@ -1614,9 +1643,30 @@ async function init(): Promise<void> {
     refreshPlayers();
   }
 
+  const nameEditor = createNameEditor({
+    games: () => libraryController.getSummaries(),
+    names: () => playerNames,
+    profile: () => profileIdentity,
+    save: (next) => {
+      const names = parsePlayerNames(next);
+      const resolver = new NameResolver(names);
+      libraryStorage().setItem(PLAYER_NAMES_KEY, JSON.stringify(names));
+      playerNames = names;
+      nameResolver = resolver;
+      for (const game of libraryController.getSummaries()) resolver.apply(game);
+      searchCache.clear();
+      libraryController.setIdentity(resolver.identity(profileIdentity));
+      refreshPlayers();
+      review.updated();
+    },
+  });
+  const aliasesButton = document.getElementById("managePlayerAliases")!;
+  aliasesButton.closest("section")!.hidden = standalone;
+  aliasesButton.onclick = () => nameEditor.aliases();
+
   homeSidebarController = new HomeSidebarController(
     homeSidebarEl,
-    libraryController.getIdentity(),
+    profileIdentity,
     setIdentity,
     (sessionId) => navigateToSession(sessionId),
     () => navigateToLibrary(),
@@ -1650,7 +1700,7 @@ async function init(): Promise<void> {
       libraryController.removeSummary(id);
       homeSidebarController.setData(
         libraryController.getSummaries(),
-        libraryController.getIdentity(),
+        profileIdentity,
       );
       rerenderMatchupIfActive();
     },
@@ -1770,16 +1820,18 @@ async function init(): Promise<void> {
         const matchupComments = getAllMatchupComments();
         return buildProjectFile(
           rows,
-          libraryController.getIdentity(),
+          profileIdentity,
           videoLinks,
           notes,
           sessionComments,
           matchupComments,
+          {},
+          readProjectPlayerNames(),
         );
       };
       const blob = serializeProjectFile(
         mounted
-          ? mounted.project.exportProject(rows, libraryController.getIdentity())
+          ? mounted.project.exportProject(rows, profileIdentity)
           : webExport(),
       );
       const url = URL.createObjectURL(blob);
@@ -1808,9 +1860,7 @@ async function init(): Promise<void> {
       try {
         const parsed = parseProjectFile(await file.text());
         const result = await mergeProjectFile(parsed, libraryStore);
-        setIdentity(
-          mergeNames(libraryController.getIdentity(), identityOf(parsed)),
-        );
+        setIdentity(mergeNames(profileIdentity, identityOf(parsed)));
         for (const [id, link] of Object.entries(parsed.videoLinks)) {
           saveVideoLink(id, link);
         }
@@ -1833,7 +1883,8 @@ async function init(): Promise<void> {
         // the same way Clear local data does - delayed briefly so the status
         // message above is actually readable instead of vanishing instantly.
         await new Promise((resolve) => setTimeout(resolve, 1500));
-        await mounted?.project.importExtras(parsed);
+        if (mounted) await mounted.project.importExtras(parsed);
+        else importPlayerNames(parsed);
         window.location.reload();
       } catch (err) {
         if (projectFileStatus) {
@@ -1975,10 +2026,11 @@ async function init(): Promise<void> {
     staleEntries = persisted.staleEntries;
     staleMissingFromImport = false;
     if (persisted.summaries.length > 0 || persisted.staleEntries.length > 0) {
+      for (const game of persisted.summaries) nameResolver.apply(game);
       libraryController.addSummaries(persisted.summaries);
       homeSidebarController.setData(
         libraryController.getSummaries(),
-        libraryController.getIdentity(),
+        profileIdentity,
       );
     }
   } catch (err) {
@@ -1994,6 +2046,7 @@ async function init(): Promise<void> {
     games: () => libraryController.getSummaries(),
     identity: () => libraryController.getIdentity(),
     setIdentity,
+    editNames: standalone ? undefined : nameEditor.session,
     correctPlayers,
     read: async (summary) => (await loadReplayForSummary(summary)).replay,
     desktop: isTauri(),
@@ -2014,10 +2067,7 @@ async function init(): Promise<void> {
                 .getSummaries()
                 .filter((g) => g.id !== game.id);
               libraryController.setSummaries(games);
-              homeSidebarController.setData(
-                games,
-                libraryController.getIdentity(),
-              );
+              homeSidebarController.setData(games, profileIdentity);
               renderRemoved(project, document.getElementById("removedGames")!);
               navigateToLibrary();
             }

@@ -1,12 +1,21 @@
-import type { LibraryStorage } from "./libraryStorage";
-import type { Identity, Perspective } from "./identity.js";
+import {
+  libraryStorage,
+  PLAYER_NAMES_KEY,
+  type LibraryStorage,
+} from "./libraryStorage";
+import { normalizeName, type Identity, type Perspective } from "./identity.js";
 import type { MatchNote } from "../notes.js";
 import type { VideoLinkData } from "../video/youtubeSync.js";
 import { buildProjectFile, type ProjectFile } from "./projectFile.js";
+import {
+  mergeName,
+  parsePlayerNames,
+  type PlayerNames,
+} from "./playerNames.js";
 
 /**
  * Maps the user-authored data kept in the library (notes, session/matchup comments, identity,
- * YouTube links) to a ProjectFile. These key formats are owned by notes.ts,
+ * YouTube links, player names) to a ProjectFile. These key formats are owned by notes.ts,
  * sessionComments.ts, matchupComments.ts, identity.ts and youtubeSync.ts; they're mirrored here
  * so the whole set can be scanned without knowing which ids exist.
  */
@@ -31,6 +40,62 @@ function parseJson(raw: string | null): unknown {
     return JSON.parse(raw);
   } catch {
     return null;
+  }
+}
+
+export function readProjectPlayerNames(
+  storage: LibraryStorage = libraryStorage(),
+): PlayerNames | undefined {
+  try {
+    const raw = storage.getItem(PLAYER_NAMES_KEY);
+    return raw === null ? undefined : parsePlayerNames(JSON.parse(raw));
+  } catch {
+    return undefined;
+  }
+}
+
+/** Restore new name edits while keeping current edits to the same names or ports. */
+export function importPlayerNames(
+  file: ProjectFile,
+  storage: LibraryStorage = libraryStorage(),
+) {
+  const incoming = file.playerNames;
+  if (!incoming) return;
+  const current = readProjectPlayerNames(storage);
+  const currentNames = new Set(
+    Object.keys(current?.aliases ?? {}).map(normalizeName),
+  );
+  const newAliases = Object.entries(incoming.aliases).filter(
+    ([name]) => !currentNames.has(normalizeName(name)),
+  );
+  const overrides = { ...incoming.overrides, ...current?.overrides };
+  if (current) {
+    for (const [id, ports] of Object.entries(incoming.overrides)) {
+      if (Object.hasOwn(current.overrides, id)) {
+        overrides[id] = { ...ports, ...current.overrides[id] };
+      }
+    }
+  }
+  let merged: PlayerNames;
+  try {
+    merged = parsePlayerNames({
+      aliases: { ...Object.fromEntries(newAliases), ...current?.aliases },
+      overrides,
+    });
+  } catch {
+    // Two valid profiles can introduce a cycle when combined. Keep existing
+    // aliases and add the incoming aliases that can be applied safely.
+    merged = { aliases: current?.aliases ?? {}, overrides };
+    for (const [from, to] of newAliases) {
+      try {
+        merged = mergeName(merged, from, to);
+      } catch {
+        continue;
+      }
+    }
+  }
+  if (Object.keys(merged.aliases).length || Object.keys(overrides).length) {
+    storage.setItem(PLAYER_NAMES_KEY, JSON.stringify(merged));
   }
 }
 
@@ -88,5 +153,6 @@ export function collectUserData(
     sessionComments,
     matchupComments,
     perspectiveOverrides,
+    readProjectPlayerNames(storage),
   );
 }

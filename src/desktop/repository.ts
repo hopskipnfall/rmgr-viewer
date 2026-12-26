@@ -2,9 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import type { LibraryStore, StoredGame } from "../data/libraryStore";
 import type { Perspective } from "../data/identity";
 import type { ProjectFile } from "../data/projectFile";
+import type { PlayerNames } from "../data/playerNames";
 
 type Annotations = {
   identity: ProjectFile["identity"];
+  playerNames: PlayerNames;
   notes: ProjectFile["notes"][string];
   sessionComments: string;
   matchupComments: string;

@@ -71,6 +71,7 @@ pub struct Change {
 #[serde(rename_all = "camelCase")]
 enum Kind {
     Identity,
+    PlayerNames,
     Notes,
     SessionComments,
     MatchupComments,

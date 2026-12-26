@@ -11,6 +11,7 @@ export interface Library {
   games(): GameSummary[];
   identity(): Identity;
   setIdentity(identity: Identity): void;
+  editNames?(games: readonly GameSummary[]): void;
   correctPlayers(changes: Map<string, Perspective | null>): Promise<void>;
   read(game: GameSummary): Promise<Replay>;
   desktop: boolean;

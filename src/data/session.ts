@@ -1,4 +1,5 @@
 import type { PortIndex } from "@hopskipnfall/rmgr";
+import { recordedLobby } from "./playerNames";
 import type { GameSummary } from "./gameSummary.js";
 import {
   type Identity,
@@ -54,7 +55,7 @@ function lobbyNamesOf(summary: GameSummary): string[] {
 
 /** Same lobby = same set of player names, regardless of who played this particular game or on which port. */
 function lobbyKey(summary: GameSummary): string {
-  return [...new Set(lobbyNamesOf(summary).map((n) => n.toLowerCase()))]
+  return [...new Set(recordedLobby(summary).map((n) => n.toLowerCase()))]
     .sort()
     .join("|");
 }
