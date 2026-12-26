@@ -18,7 +18,20 @@ import {
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import { loadReplayFromSource, type LoadedReplay } from "./replaySource.js";
 import type { GameSummary } from "./data/gameSummary.js";
-import { useTemporaryStorage } from "./data/libraryStorage";
+import { mergeNames, openPlayerProfile } from "./desktop/playerProfile";
+import {
+  useTemporaryStorage,
+  libraryStorage,
+  PLAYER_NAMES_KEY,
+} from "./data/libraryStorage";
+import { importPlayerNames, readProjectPlayerNames } from "./data/userData";
+import {
+  NameResolver,
+  parsePlayerNames,
+  type PlayerNames,
+} from "./data/playerNames";
+import { createNameEditor } from "./review/nameEditor";
+import { withPlaybackPlayerNames } from "./match/playbackPlayerNames";
 import { isTauri } from "@tauri-apps/api/core";
 import {
   fromBrowserFile,
@@ -33,7 +46,7 @@ import {
 import {
   importIntoLibrary,
   loadPersistedLibrary,
-  setManualPerspective,
+  setManualPerspectives,
 } from "./data/libraryPersistence.js";
 import {
   buildProjectFile,
@@ -55,8 +68,8 @@ import { MatchupViewController } from "./matchup/matchupView.js";
 import { PreviewController } from "./preview/previewPage.js";
 import { EdgeGuardWorkshopViewController } from "./workshop/edgeGuardWorkshopView.js";
 import {
-  createDefaultIdentity,
-  matchesAlias,
+  type Identity,
+  type Perspective,
   resolvePerspectivePort,
   saveIdentity,
 } from "./data/identity.js";
@@ -267,6 +280,8 @@ function updateHeaderTranslations(): void {
   shortcutsClose.textContent = tr.shortcutsClose;
   shortcutsModalFooterCloseBtn.textContent = tr.close;
 
+  langSelect.title = tr.language;
+  langSelect.setAttribute("aria-label", tr.language);
   renderAppearance();
 }
 
@@ -295,6 +310,8 @@ function rerenderMatchupIfActive(): void {
 
 /** IndexedDB-backed cache of every imported game's summary. Null when IndexedDB is unavailable. */
 let libraryStore: LibraryStore | null = null;
+let nameResolver: NameResolver;
+let profileIdentity: Identity;
 const analysis = new AnalysisLane();
 /** Cached games from an older ANALYSIS_VERSION - kept out of the library until re-imported. */
 let staleEntries: StoredGame[] = [];
@@ -355,9 +372,14 @@ function attachImportedSummaries(imported: GameSummary[]): void {
   );
   for (const summary of imported) {
     if (desktopProject?.removed.has(summary.id)) continue;
+    nameResolver.apply(summary);
     const existing = indexed.get(summary.id);
     if (existing) {
+      // A correction made since indexing began wins over the scan snapshot.
+      const override = existing.manualPerspectivePort;
       Object.assign(existing, summary);
+      if (override == null) delete existing.manualPerspectivePort;
+      else existing.manualPerspectivePort = override;
     } else {
       added.push(summary);
     }
@@ -366,7 +388,7 @@ function attachImportedSummaries(imported: GameSummary[]): void {
     libraryController.addSummaries(added);
     homeSidebarController.setData(
       libraryController.getSummaries(),
-      libraryController.getIdentity(),
+      profileIdentity,
     );
   } else {
     libraryController.render();
@@ -662,20 +684,7 @@ function computeMatchupBaselineForPort(
 ): DerivedRates | null {
   if (summary.ports.length !== 2) return null;
   const currentIdentity = libraryController.getIdentity();
-  if (currentIdentity.aliases.size === 0) {
-    return null;
-  }
-
-  const targetPort = summary.ports.find((p) => p.port === port);
-  if (!targetPort) return null;
-
-  const resolvedYouPort = resolvePerspectivePort(summary, currentIdentity);
-  const name = targetPort.playerName?.trim() ?? "";
-  const isYou =
-    matchesAlias(name, currentIdentity) ||
-    (resolvedYouPort !== null && resolvedYouPort === port);
-
-  if (isYou) {
+  if (resolvePerspectivePort(summary, currentIdentity) === port) {
     return computeOverallBaseline(
       libraryController.getSummaries(),
       currentIdentity,
@@ -692,7 +701,10 @@ async function loadReplayForSummary(
 ): Promise<LoadedReplay> {
   if (summary.source) {
     try {
-      return await loadReplayFromSource(summary.source);
+      return withPlaybackPlayerNames(
+        await loadReplayFromSource(summary.source),
+        summary,
+      );
     } catch (err) {
       // On desktop a vanished file falls through to the "not in your library folder" prompt.
       if (!desktopLibrary) throw err;
@@ -733,7 +745,10 @@ async function loadReplayForSummary(
       analysis.setPlayback(true);
   });
   if (!loaded || !summary.source) throw new MissingFileCancelledError();
-  return loadReplayFromSource(summary.source);
+  return withPlaybackPlayerNames(
+    await loadReplayFromSource(summary.source),
+    summary,
+  );
 }
 
 /** A playlist queued by e.g. the search view's "play this clip" action, consumed once handleRouteChange() finishes loading its starting clip's game. */
@@ -764,9 +779,7 @@ function handleShowFailedEdgeGuards(session: SessionGroup): void {
   const firstGame = session.games[0];
   let playerName: string | null = null;
   if (firstGame) {
-    const yourPort =
-      firstGame.manualPerspectivePort ??
-      resolvePerspectivePort(firstGame, identity);
+    const yourPort = resolvePerspectivePort(firstGame, identity);
     playerName =
       firstGame.ports.find((p) => p.port === yourPort)?.playerName ?? null;
   }
@@ -970,9 +983,7 @@ async function handleRouteChange(route: Route): Promise<void> {
 
       analysis.setPlayback(true);
       const identity = libraryController.getIdentity();
-      const perspectivePort =
-        summary.manualPerspectivePort ??
-        resolvePerspectivePort(summary, identity);
+      const perspectivePort = resolvePerspectivePort(summary, identity);
 
       const initialPort: PortIndex =
         perspectivePort !== null
@@ -1583,28 +1594,85 @@ async function init(): Promise<void> {
     },
   );
 
+  // App-wide on desktop. Keep legacy folder identities as migration inputs.
+  let profile: ReturnType<typeof openPlayerProfile> | undefined;
+  if (isTauri() && !standalone) {
+    try {
+      profile = openPlayerProfile(libraryController.getIdentity());
+      libraryController.setIdentity(profile.initial);
+    } catch (error) {
+      window.alert("Could not open your shared player names. " + String(error));
+    }
+  }
+  let playerNames: PlayerNames = readProjectPlayerNames() ?? {
+    aliases: {},
+    overrides: {},
+  };
+  nameResolver = new NameResolver(playerNames);
+  profileIdentity = libraryController.getIdentity();
+  libraryController.setIdentity(nameResolver.identity(profileIdentity));
+  function refreshPlayers() {
+    const identity = libraryController.getIdentity();
+    const games = libraryController.getSummaries();
+    homeSidebarController.setData(games, profileIdentity);
+    if (currentMatchSummary) {
+      matchController.setIdentity(identity);
+      refreshCurrentMatchSessionSummaries();
+      matchController.refreshPerspectiveBaseline();
+    }
+    rerenderMatchupIfActive();
+  }
+  function setIdentity(identity: Identity) {
+    if (isTauri() && !standalone) {
+      if (!profile) throw new Error("Shared player names are unavailable.");
+      identity = profile.save(identity);
+    } else saveIdentity(identity);
+    profileIdentity = identity;
+    libraryController.setIdentity(nameResolver.identity(identity));
+    refreshPlayers();
+  }
+  async function correctPlayers(changes: Map<string, Perspective | null>) {
+    if (mounted) await mounted.project.setPerspectives(changes);
+    else if (libraryStore) await setManualPerspectives(libraryStore, changes);
+    for (const game of libraryController.getSummaries()) {
+      const port = changes.get(game.id);
+      if (port === null) delete game.manualPerspectivePort;
+      else if (port !== undefined) game.manualPerspectivePort = port;
+    }
+    libraryController.render();
+    refreshPlayers();
+  }
+
+  const nameEditor = createNameEditor({
+    games: () => libraryController.getSummaries(),
+    names: () => playerNames,
+    profile: () => profileIdentity,
+    save: (next) => {
+      const names = parsePlayerNames(next);
+      const resolver = new NameResolver(names);
+      libraryStorage().setItem(PLAYER_NAMES_KEY, JSON.stringify(names));
+      playerNames = names;
+      nameResolver = resolver;
+      for (const game of libraryController.getSummaries()) resolver.apply(game);
+      searchCache.clear();
+      libraryController.setIdentity(resolver.identity(profileIdentity));
+      refreshPlayers();
+      review.updated();
+    },
+  });
+  const aliasesButton = document.getElementById("managePlayerAliases")!;
+  aliasesButton.closest("section")!.hidden = standalone;
+  aliasesButton.onclick = () => nameEditor.aliases();
+
   homeSidebarController = new HomeSidebarController(
     homeSidebarEl,
-    modalContainerEl,
-    libraryController.getIdentity(),
-    (identity) => {
-      saveIdentity(identity);
-      libraryController.setIdentity(identity);
-      homeSidebarController.setData(libraryController.getSummaries(), identity);
-    },
+    profileIdentity,
+    setIdentity,
     (sessionId) => navigateToSession(sessionId),
     () => navigateToLibrary(),
   );
 
   libraryController.setPersistenceHooks({
-    identity: (identity) => saveIdentity(identity),
-    perspective: (id, port) => {
-      if (libraryStore) {
-        void setManualPerspective(libraryStore, id, port).then(() =>
-          desktopProject?.setPerspective(id, port),
-        );
-      }
-    },
     remove: (id) => {
       if (mounted) {
         void mounted.repo
@@ -1628,15 +1696,11 @@ async function init(): Promise<void> {
     (summary) => {
       navigateToMatch(summary.id);
     },
-    (summary, port) => {
-      libraryController.selectPlayerPerspective(summary, port);
-      rerenderMatchupIfActive();
-    },
     (id) => {
       libraryController.removeSummary(id);
       homeSidebarController.setData(
         libraryController.getSummaries(),
-        libraryController.getIdentity(),
+        profileIdentity,
       );
       rerenderMatchupIfActive();
     },
@@ -1705,41 +1769,12 @@ async function init(): Promise<void> {
       else folderPicker.click();
     });
 
-  // Import button controls (delegated on homeSidebarEl — elements live inside
-  // the persistent #librarySidebar shell, a sibling of libraryViewEl inside
-  // #homeShell, not a descendant of it)
-  homeSidebarEl.addEventListener("click", (e) => {
-    const target = e.target as HTMLElement;
-    const importDropdownMenu = document.getElementById(
-      "importDropdownMenu",
-    ) as HTMLDivElement | null;
-
-    if (target.id === "importBtn" || target.closest("#importBtn")) {
-      e.stopPropagation();
-      if (importDropdownMenu) {
-        importDropdownMenu.hidden = !importDropdownMenu.hidden;
-      }
-    } else if (target.id === "importFilesBtn") {
-      if (importDropdownMenu) importDropdownMenu.hidden = true;
-      filePicker.click();
-    } else if (target.id === "importFolderBtn") {
-      if (importDropdownMenu) importDropdownMenu.hidden = true;
-      folderPicker.click();
-    } else {
-      // Clicks outside the dropdown close it
-      if (importDropdownMenu && !importDropdownMenu.contains(target)) {
-        importDropdownMenu.hidden = true;
-      }
-    }
-  });
-
-  // Also close the import dropdown on any click outside the library view
-  document.addEventListener("click", () => {
-    const importDropdownMenu = document.getElementById(
-      "importDropdownMenu",
-    ) as HTMLDivElement | null;
-    if (importDropdownMenu) importDropdownMenu.hidden = true;
-  });
+  if (!isTauri() && !publicViewer) {
+    document.getElementById("importContainer")!.hidden = false;
+    document
+      .getElementById("browserChangeFolderBtn")
+      ?.addEventListener("click", () => folderPicker.click());
+  }
 
   filePicker.addEventListener("change", () => {
     if (filePicker.files) {
@@ -1785,15 +1820,19 @@ async function init(): Promise<void> {
         const matchupComments = getAllMatchupComments();
         return buildProjectFile(
           rows,
-          libraryController.getIdentity(),
+          profileIdentity,
           videoLinks,
           notes,
           sessionComments,
           matchupComments,
+          {},
+          readProjectPlayerNames(),
         );
       };
       const blob = serializeProjectFile(
-        mounted ? mounted.project.exportProject(rows) : webExport(),
+        mounted
+          ? mounted.project.exportProject(rows, profileIdentity)
+          : webExport(),
       );
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1821,7 +1860,7 @@ async function init(): Promise<void> {
       try {
         const parsed = parseProjectFile(await file.text());
         const result = await mergeProjectFile(parsed, libraryStore);
-        saveIdentity(identityOf(parsed));
+        setIdentity(mergeNames(profileIdentity, identityOf(parsed)));
         for (const [id, link] of Object.entries(parsed.videoLinks)) {
           saveVideoLink(id, link);
         }
@@ -1844,7 +1883,8 @@ async function init(): Promise<void> {
         // the same way Clear local data does - delayed briefly so the status
         // message above is actually readable instead of vanishing instantly.
         await new Promise((resolve) => setTimeout(resolve, 1500));
-        await mounted?.project.importExtras(parsed);
+        if (mounted) await mounted.project.importExtras(parsed);
+        else importPlayerNames(parsed);
         window.location.reload();
       } catch (err) {
         if (projectFileStatus) {
@@ -1972,6 +2012,7 @@ async function init(): Promise<void> {
       : isTauri()
         ? (mounted?.repo.store ?? null)
         : await openLibraryStore();
+    await mounted?.project.applyPerspectives();
     const persisted = libraryStore
       ? await loadPersistedLibrary(
           libraryStore,
@@ -1985,10 +2026,11 @@ async function init(): Promise<void> {
     staleEntries = persisted.staleEntries;
     staleMissingFromImport = false;
     if (persisted.summaries.length > 0 || persisted.staleEntries.length > 0) {
+      for (const game of persisted.summaries) nameResolver.apply(game);
       libraryController.addSummaries(persisted.summaries);
       homeSidebarController.setData(
         libraryController.getSummaries(),
-        libraryController.getIdentity(),
+        profileIdentity,
       );
     }
   } catch (err) {
@@ -2003,17 +2045,12 @@ async function init(): Promise<void> {
   review.connect({
     games: () => libraryController.getSummaries(),
     identity: () => libraryController.getIdentity(),
-    setPlayer(name) {
-      const current = libraryController.getIdentity();
-      const identity = matchesAlias(name, current)
-        ? current
-        : createDefaultIdentity(name);
-      saveIdentity(identity);
-      libraryController.setIdentity(identity);
-      homeSidebarController.setData(libraryController.getSummaries(), identity);
-    },
+    setIdentity,
+    editNames: standalone ? undefined : nameEditor.session,
+    correctPlayers,
     read: async (summary) => (await loadReplayForSummary(summary)).replay,
     desktop: isTauri(),
+    folderConfigured: !!mounted?.root,
     archived: (g) => !g.source && !!mounted?.project.archived.has(g.id),
     manage: mounted
       ? async (game) => {
@@ -2030,10 +2067,7 @@ async function init(): Promise<void> {
                 .getSummaries()
                 .filter((g) => g.id !== game.id);
               libraryController.setSummaries(games);
-              homeSidebarController.setData(
-                games,
-                libraryController.getIdentity(),
-              );
+              homeSidebarController.setData(games, profileIdentity);
               renderRemoved(project, document.getElementById("removedGames")!);
               navigateToLibrary();
             }

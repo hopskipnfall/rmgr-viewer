@@ -46,6 +46,7 @@ describe("clearLocalData", () => {
     const storage = memoryStorage({
       "rmgr-viewer-identity": "{}",
       "rmgr-viewer-lang": "ja",
+      "rmgr-player-names": "{}",
       rmgr_yt_link_g_abc: "{}",
       "someone-elses-key": "keep",
     });

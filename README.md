@@ -63,9 +63,19 @@ The installers have no Apple notarization or Windows publisher signature, so the
 
 **Editions.** **RMGR Viewer** is the stable build. **RMGR Viewer Dev** is a prerelease build that installs alongside it with its own library and settings, and does not register `.rmgr` files. Both can read the same replay folder.
 
-**Library folder.** On first launch, choose the folder where RMG-K saves recordings or open a single replay. Returning users keep their chosen folder. It watches the folder, skips empty recordings and never edits replay files. **Rescan** checks for changes.
+**Library folder.** On first launch, choose the folder where RMG-K saves recordings. To switch folders later, go to **Settings → Library folder → Change…**. The app watches the folder, skips empty recordings and never edits replay files. **Rescan** checks for changes.
 
-**Managing recordings.** Open **•••** beside a game. **Remove from library** hides it across scans and leaves the file in place. **Archive replay** keeps its statistics and notes visible and moves the recording to the system Trash. Analyze a two-player game first to save its stats. **Move to Trash and remove** hides the game as well. Both Trash actions ask for confirmation and affect the shared RMG-K folder. Space is reclaimed when you empty Trash.
+**Your names.** Select the tags you play under or skip setup and watch immediately. Edit them in **Settings → Your names**. These choices apply across folders in the same edition. Leave shared names undecided. Games you sat out and games awaiting identification stay watchable and stay out of your personal stats.
+
+**Edit names.** Open a session and choose **Edit names**. Start typing to pick an existing name or enter a new one. Save to update only the listed games. **Reset** removes a session correction. **Settings → Player aliases** combines tags under one name throughout the library, including future imports. Uncheck an alias and save to undo the merge. Session corrections are applied before aliases. These edits travel with library backups and leave replay files, session boundaries and notes intact.
+
+**Which player are you?** Choose this in the Sessions list or Progress to review games across your library. Choose it beside **Games** in a session to update only that session. Only games where your player is unknown are included. Filter by name to select yourself across opponents, or mark games you did not play as **Neither**. Review the selections and save them together. These choices only affect existing games. Use **Your names** for future imports.
+
+**Correct a game.** Open **•••** beside a game or **Edit names.** Open a session and choose **Edit names**. Start typing to pick an existing name or enter a new one. Save to update only the listed games. **Reset** removes a session correction. **Settings → Player aliases** combines tags under one name throughout the library, including future imports. Uncheck an alias and save to undo the merge. Session corrections are applied before aliases. These edits travel with library backups and leave replay files, session boundaries and notes intact.
+
+**Which player are you?** during playback. Clicking a player or **Neither** saves immediately. Uncheck the session option to change just this game. Matching follows names across port changes and skips ambiguous or already identified games. **Clear saved choice** restores name matching for this game. Switching the viewing perspective alone never changes your profile.
+
+**Managing recordings.** Open **•••** beside a game and choose **Manage replay** for two-player games. **Remove from library** hides it across scans and leaves the file in place. **Archive replay** keeps its statistics and notes visible and moves the recording to the system Trash. Analyze a two-player game first to save its stats. **Move to Trash and remove** hides the game as well. Both Trash actions ask for confirmation and affect the shared RMG-K folder. Space is reclaimed when you empty Trash.
 
 Use **Settings → Removed replays** to show hidden games again. For playback or fresh analysis, restore the original recording to the folder and rescan. Rebuilding the index preserves archived and hidden records. These choices are local to the selected library.
 

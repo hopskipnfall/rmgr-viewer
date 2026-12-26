@@ -52,11 +52,11 @@ body > header {
   background: var(--panel);
   border-color: var(--panel-border);
 }
-body .lang-select {
+body .header-select {
   background-color: transparent;
   border-color: var(--panel-border);
 }
-body .lang-select:hover {
+body .header-select:hover {
   background-color: var(--accent-subtle);
 }
 body > header :focus-visible,
@@ -336,11 +336,28 @@ body.rm-settings .library-import-btn:hover {
 .rm .session .rm-row {
   gap: 4px;
 }
+.session-time small {
+  margin-right: auto;
+}
+.rm .participation {
+  display: inline-block;
+  font: 650 11px/1.55 var(--rm-font);
+  padding: 0 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+  color: var(--text-dim);
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.rm .participation.unresolved {
+  color: var(--rm-warm);
+}
+.rm .gameMeta .participation {
+  margin-left: 4px;
+}
 .rm .heading {
   margin: 19px 0 9px;
   justify-content: space-between;
 }
-.rm .gameTable,
 .rm .historyList {
   overflow: auto;
   max-height: clamp(186px, 40vh, 440px);
@@ -355,7 +372,6 @@ body.rm-settings .library-import-btn:hover {
   padding: 7px 8px;
   border-radius: 0;
 }
-.rm .gameTable,
 #rmSessions,
 .rm .historyList {
   scrollbar-width: thin;
@@ -968,7 +984,7 @@ body .rm .rm-top button:disabled {
 #study #libraryWork button {
   margin: 0;
 }
-.rm .gameRow:has(.manageGame) {
+.rm .gameRow:has(.matchupToggle):has(.manageGame) {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 .rm .manageGame {
@@ -996,4 +1012,242 @@ body .rm .rm-top button:disabled {
   gap: 12px;
   margin-top: 10px;
   overflow-wrap: anywhere;
+}
+.identity-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.rm .identity-onboarding {
+  margin-bottom: 18px;
+  border-inline-start: 3px solid var(--accent);
+}
+.rm .identity-onboarding p {
+  margin: 6px 0 14px;
+}
+.identity-search input {
+  width: min(100%, 330px);
+}
+.identity-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 6px;
+  max-height: 185px;
+  overflow: auto;
+  margin-top: 10px;
+  padding: 2px;
+}
+.rm :is(.identity-name, .identity-choice) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.rm :is(.identity-name, .identity-choice):has(input:checked) {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+}
+.rm :is(.identity-name, .identity-choice) input {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.identity-name small {
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+.identity-actions {
+  margin-top: 14px;
+}
+.rm .identity-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.rm .identity-review-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  text-align: left;
+  font-size: 13px;
+}
+.rm .identity-review-link small {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.identity-dialog {
+  box-sizing: border-box;
+  max-height: min(90vh, 720px);
+  overflow: auto;
+  color: var(--text);
+}
+.identity-dialog h2 {
+  outline: none;
+}
+.identity-game-date {
+  margin-top: 4px;
+}
+
+.identity-dialog:has(.identity-bulk) {
+  width: min(620px, 95vw);
+}
+.identity-bulk {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.identity-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.identity-tools select {
+  min-width: 0;
+  flex: 1 1 155px;
+}
+.rm .identity-tools button {
+  font-size: 14px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.identity-review-list {
+  margin-top: 12px;
+  max-height: min(44vh, 410px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.identity-pair:not([hidden]) {
+  display: grid;
+  grid-template-columns: 1fr 1fr minmax(80px, 0.7fr);
+  gap: 6px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--panel-border);
+}
+.identity-pair > small {
+  grid-column: 1/-1;
+}
+.rm .identity-pair button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-color: var(--panel-border);
+  padding: 8px;
+}
+
+.identity-dialog.rm button[aria-pressed="true"] {
+  background: var(--accent-subtle);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.identity-options,
+.identity-players {
+  display: grid;
+  gap: 8px;
+}
+.identity-options {
+  margin-top: 16px;
+}
+.identity-players {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.identity-choice {
+  text-align: left;
+}
+.identity-choice > span {
+  min-width: 0;
+}
+.identity-choice .rm-icon {
+  flex-shrink: 0;
+}
+.identity-neither {
+  justify-content: center;
+}
+.identity-apply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.identity-apply input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.identity-error:not(:empty) {
+  margin-top: 10px;
+  color: var(--rm-warm);
+}
+@media (max-width: 440px) {
+  .identity-players {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rm.name-editor {
+  width: min(510px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  color: var(--text);
+}
+.name-fields,
+.alias-list {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}
+.name-fields label {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.name-fields input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin-top: 5px;
+}
+.name-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 2fr) minmax(100px, 3fr) 54px;
+  align-items: center;
+  gap: 10px;
+}
+.name-row input {
+  margin: 0;
+}
+.rm .name-row .link {
+  padding: 6px 0;
+}
+.name-editor .link[data-aliases] {
+  font-size: 14px;
+  padding: 6px 0;
+}
+.name-editor .link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.alias-list:empty {
+  display: none;
+}
+.alias-list label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.alias-list input {
+  accent-color: var(--accent);
 }

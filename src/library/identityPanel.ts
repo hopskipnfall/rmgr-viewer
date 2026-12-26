@@ -1,23 +1,24 @@
 import { t } from "../i18n.js";
 import type { GameSummary } from "../data/gameSummary.js";
-import { type Identity, extractAllPlayerNames } from "../data/identity.js";
+import {
+  type Identity,
+  extractAllPlayerNames,
+  normalizeName,
+} from "../data/identity.js";
 
 export class IdentityPanel {
   private container: HTMLElement;
   private identity: Identity;
   private onIdentityChanged: (identity: Identity) => void;
-  private modalContainer: HTMLElement;
   private getSummaries: () => GameSummary[];
 
   constructor(
     container: HTMLElement,
-    modalContainer: HTMLElement,
     identity: Identity,
     getSummaries: () => GameSummary[],
     onIdentityChanged: (identity: Identity) => void,
   ) {
     this.container = container;
-    this.modalContainer = modalContainer;
     this.identity = identity;
     this.getSummaries = getSummaries;
     this.onIdentityChanged = onIdentityChanged;
@@ -30,168 +31,112 @@ export class IdentityPanel {
 
   public render(): void {
     const tr = t();
-    const hasAliases = this.identity.aliases.size > 0;
-    const nameDisplay = hasAliases
-      ? escapeHtml(
-          this.identity.displayName ||
-            Array.from(this.identity.aliases)[0] ||
-            "",
-        )
-      : escapeHtml(tr.noNamesSelected);
-    const subDisplay = hasAliases
-      ? tr.aliasesCount(this.identity.aliases.size)
-      : escapeHtml(tr.selectYourNames);
-
     this.container.innerHTML = `
       <div class="identity-card-header">
-        <span class="section-title">${tr.you}</span>
+        <span class="section-title">Your names</span>
         <button class="edit-identity-btn" id="editIdentityBtn">${tr.edit}</button>
       </div>
-      <div class="identity-name ${!hasAliases ? "not-selected" : ""}">${nameDisplay}</div>
-      <div class="identity-aliases-count">${subDisplay}</div>
-      <small class="settings-only">Your tag and aliases determine which player you review.</small>
+      <div class="identity-name"></div>
+      <div class="identity-aliases-count"></div>
+      <small class="settings-only">Names apply across folders. Corrections to individual games take priority.</small>
     `;
-
-    const editBtn = this.container.querySelector(
-      "#editIdentityBtn",
-    ) as HTMLButtonElement;
-    editBtn?.addEventListener("click", () => {
-      this.openModal(this.getSummaries());
-    });
+    this.container.querySelector(".identity-name")!.textContent =
+      [...this.identity.aliases].join(", ") || tr.noNamesSelected;
+    const others = [...(this.identity.notMe ?? [])];
+    if (others.length)
+      this.container.querySelector(".identity-aliases-count")!.textContent =
+        "Not me · " + others.join(", ");
+    this.container
+      .querySelector("#editIdentityBtn")!
+      .addEventListener("click", () => this.openModal());
   }
 
-  public openModal(summaries?: GameSummary[]): void {
-    const tr = t();
-    const targetSummaries = summaries ?? this.getSummaries();
-    const observedNames = extractAllPlayerNames(targetSummaries);
-
-    // Collect all candidates: observed names + existing aliases
-    const candidatesMap = new Map<string, number>();
-    for (const item of observedNames) {
-      candidatesMap.set(item.name, item.count);
-    }
-    for (const alias of this.identity.aliases) {
-      if (!candidatesMap.has(alias)) {
-        candidatesMap.set(alias, 0);
+  private openModal(): void {
+    const dialog = document.createElement("dialog");
+    dialog.className = "rm recording-dialog names-dialog";
+    dialog.setAttribute("aria-labelledby", "namesHeading");
+    dialog.innerHTML = `
+      <h2 id="namesHeading">Your names</h2>
+      <p>Choose how each name is used across your library. Leave shared names undecided and identify those games in Sessions.</p>
+      <form class="rm-row">
+        <input type="search" placeholder="Find or add a name" aria-label="Find or add a name" autofocus />
+        <button class="outline" type="submit">Add mine</button>
+      </form>
+      <div class="names-list"></div>
+      <small role="alert"></small>
+      <div class="rm-row"><button class="push" type="button">${t().cancel}</button><button class="primary" type="button">${t().save}</button></div>`;
+    const list = dialog.querySelector<HTMLElement>(".names-list")!;
+    const find = dialog.querySelector("input")!;
+    const items = new Map<
+      string,
+      { name: string; select: HTMLSelectElement }
+    >();
+    const observed = extractAllPlayerNames(this.getSummaries());
+    const counts = new Map(
+      observed.map((o) => [normalizeName(o.name), o.count]),
+    );
+    function add(name: string, value: string) {
+      const key = normalizeName(name);
+      if (!key || items.has(key)) return;
+      const label = document.createElement("label");
+      label.className = "rm-row";
+      const text = document.createElement("span");
+      text.textContent = name;
+      const count = counts.get(key);
+      if (count) {
+        const info = document.createElement("small");
+        info.textContent = count === 1 ? "1 game" : count + " games";
+        text.append(info);
       }
+      const select = document.createElement("select");
+      select.className = "push";
+      select.add(new Option("Undecided", ""));
+      select.add(new Option("Me", "me"));
+      select.add(new Option("Not me", "other"));
+      select.value = value;
+      label.append(text, select);
+      list.append(label);
+      items.set(key, { name, select });
     }
-
-    const candidateList = Array.from(candidatesMap.entries()).map(
-      ([name, count]) => ({
-        name,
-        count,
-        checked: this.identity.aliases.has(name),
-      }),
-    );
-
-    this.modalContainer.hidden = false;
-    this.modalContainer.innerHTML = `
-      <div class="modal-backdrop" id="modalBackdrop"></div>
-      <div class="modal-dialog">
-        <div class="modal-header">
-          <h3>${escapeHtml(tr.identityModalTitle)}</h3>
-          <button class="modal-close" id="modalCloseBtn">✕</button>
-        </div>
-        <p class="modal-subtitle">${escapeHtml(tr.identityModalSubtitle)}</p>
-
-        <div class="modal-body">
-          <div class="modal-selection-toolbar">
-            <button type="button" id="selectAllModalBtn" class="btn-link">${escapeHtml(tr.selectAll)}</button>
-            <span class="meta-dot">·</span>
-            <button type="button" id="deselectAllModalBtn" class="btn-link">${escapeHtml(tr.deselectAll)}</button>
-          </div>
-
-          <div class="alias-checkbox-list">
-            ${
-              candidateList.length === 0
-                ? `<p class="empty-hint">No player names found in loaded replays.</p>`
-                : candidateList
-                    .map(
-                      (item) => `
-                <label class="alias-checkbox-row">
-                  <input type="checkbox" data-name="${escapeHtml(item.name)}" ${item.checked ? "checked" : ""} />
-                  <span class="alias-label-name">${escapeHtml(item.name)}</span>
-                  ${item.count > 0 ? `<span class="alias-label-count">(${item.count} games)</span>` : ""}
-                </label>
-              `,
-                    )
-                    .join("")
-            }
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button id="cancelModalBtn" class="btn-secondary">${escapeHtml(tr.cancel)}</button>
-          <button id="saveModalBtn" class="btn-primary">${escapeHtml(tr.save)}</button>
-        </div>
-      </div>
-    `;
-
-    const close = () => {
-      this.modalContainer.hidden = true;
-      this.modalContainer.innerHTML = "";
+    for (const name of this.identity.aliases) add(name, "me");
+    for (const name of this.identity.notMe ?? []) add(name, "other");
+    for (const row of observed) add(row.name, "");
+    find.oninput = () => {
+      const query = normalizeName(find.value);
+      for (const [key, item] of items)
+        item.select.parentElement!.hidden = !key.includes(query);
     };
-
-    const backdrop = this.modalContainer.querySelector("#modalBackdrop");
-    const closeBtn = this.modalContainer.querySelector("#modalCloseBtn");
-    const cancelBtn = this.modalContainer.querySelector("#cancelModalBtn");
-    const saveBtn = this.modalContainer.querySelector("#saveModalBtn");
-    const selectAllBtn =
-      this.modalContainer.querySelector("#selectAllModalBtn");
-    const deselectAllBtn = this.modalContainer.querySelector(
-      "#deselectAllModalBtn",
-    );
-
-    backdrop?.addEventListener("click", close);
-    closeBtn?.addEventListener("click", close);
-    cancelBtn?.addEventListener("click", close);
-
-    selectAllBtn?.addEventListener("click", () => {
-      const cbs = this.modalContainer.querySelectorAll<HTMLInputElement>(
-        ".alias-checkbox-list input[type='checkbox']",
-      );
-      cbs.forEach((cb) => {
-        cb.checked = true;
-      });
-    });
-
-    deselectAllBtn?.addEventListener("click", () => {
-      const cbs = this.modalContainer.querySelectorAll<HTMLInputElement>(
-        ".alias-checkbox-list input[type='checkbox']",
-      );
-      cbs.forEach((cb) => {
-        cb.checked = false;
-      });
-    });
-
-    saveBtn?.addEventListener("click", () => {
-      const checkedBoxes =
-        this.modalContainer.querySelectorAll<HTMLInputElement>(
-          ".alias-checkbox-list input[type='checkbox']",
-        );
-      const newAliases = new Set<string>();
-      let firstChecked: string | null = null;
-
-      checkedBoxes.forEach((cb) => {
-        const name = cb.dataset.name;
-        if (name && cb.checked) {
-          newAliases.add(name);
-          if (!firstChecked) firstChecked = name;
-        }
-      });
-
-      this.identity.aliases = newAliases;
-      this.identity.displayName = firstChecked ?? "";
-
-      this.render();
-      this.onIdentityChanged(this.identity);
-      close();
-    });
+    dialog.querySelector("form")!.onsubmit = (event) => {
+      event.preventDefault();
+      const name = find.value.trim();
+      if (!name) return;
+      add(name, "me");
+      const item = items.get(normalizeName(name))!;
+      item.select.value = "me";
+      item.select.focus();
+    };
+    dialog.querySelector<HTMLButtonElement>("button.push")!.onclick = () =>
+      dialog.close();
+    dialog.querySelector<HTMLButtonElement>("button.primary")!.onclick = () => {
+      const aliases = new Set<string>(),
+        notMe = new Set<string>();
+      for (const { name, select } of items.values()) {
+        if (select.value === "me") aliases.add(name);
+        if (select.value === "other") notMe.add(name);
+      }
+      const displayName = aliases.has(this.identity.displayName)
+        ? this.identity.displayName
+        : ([...aliases][0] ?? "");
+      try {
+        this.onIdentityChanged({ aliases, notMe, displayName });
+        dialog.close();
+      } catch {
+        dialog.querySelector("small[role=alert]")!.textContent =
+          "Could not save your names. Check available storage and retry.";
+      }
+    };
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
   }
-}
-
-function escapeHtml(s: string): string {
-  const div = document.createElement("div");
-  div.textContent = s;
-  return div.innerHTML;
 }

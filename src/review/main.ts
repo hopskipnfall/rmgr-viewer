@@ -1,6 +1,11 @@
 import { libraryStorage } from "../data/libraryStorage";
 import { INDEX_ONLY, ANALYSIS_VERSION } from "../data/analysisVersion";
 import type { GameSummary } from "../data/gameSummary";
+import {
+  extractAllPlayerNames,
+  normalizeName,
+  resolveIdentity,
+} from "../data/identity";
 
 import { stageName } from "../lookups";
 import { t } from "../i18n";
@@ -43,6 +48,15 @@ import {
   type Library,
 } from "./shared";
 import { createPlayer } from "./player";
+import {
+  addNames,
+  createIdentityDialogs,
+  nameOptions,
+  participationLabels,
+  suggestedNameLimit,
+} from "./identity";
+import { identityGroups } from "./identityGroups";
+import { migratePins, pinKey } from "./pins";
 import "./style.css";
 
 const host = el("study"),
@@ -50,12 +64,20 @@ const host = el("study"),
   status = el("studyStatus");
 let lib: Library,
   player: ReturnType<typeof createPlayer>,
+  identityDialogs: ReturnType<typeof createIdentityDialogs>,
   sessions: Session[] = [],
   session: Session,
   entries: Entry[] = [],
   entry: Entry;
 let sessionLink: string | undefined;
 let missingSession = false;
+let pending = [] as ReturnType<typeof identityGroups>;
+let suggestions = [] as ReturnType<typeof extractAllPlayerNames>;
+const onboardingKey = "rmgr-viewer-identity-onboarding-complete";
+const selectedNames = new Set<string>();
+let nameSearch = "";
+let namesExpanded = false;
+let onboardingComplete = false;
 const expanded = new Set<string>();
 let lastWatched = "";
 let opponent = "",
@@ -66,15 +88,8 @@ let opponent = "",
   reasons: string[] = [];
 const progressPage = () => location.hash === "#/progress";
 const sessionGames = () => session?.group.games.slice().reverse() ?? [];
-const pinKey = (e: Entry) =>
-  "rmgr-viewer-pin-" +
-  JSON.stringify([
-    // Was "is this a sample game"; kept so existing pins still match.
-    false,
-    lib.identity().displayName,
-    e.me.characterId,
-  ]);
-const isPinned = (e: Entry) => !!libraryStorage().getItem(pinKey(e));
+const isPinned = (e: Entry) =>
+  !!libraryStorage().getItem(pinKey(e.me.characterId));
 function pairs(rows: Entry[]) {
   const first = new Map<string, Entry>();
   for (const e of rows) if (!first.has(e.pair)) first.set(e.pair, e);
@@ -82,9 +97,23 @@ function pairs(rows: Entry[]) {
     (a, b) => Number(isPinned(b)) - Number(isPinned(a)),
   );
 }
+let pinsMigrated = false;
 function sync() {
-  sessions = sessionsFor(lib.games(), lib.identity());
+  const games = lib.games(),
+    identity = lib.identity();
+  sessions = sessionsFor(games, identity);
   entries = sessions.flatMap((s) => s.entries);
+  if (entries.length && !pinsMigrated) {
+    migratePins();
+    pinsMigrated = true;
+  }
+  if (!lib.standalone && !onboardingComplete && identity.aliases.size)
+    finishOnboarding();
+  pending = lib.standalone ? [] : identityGroups(sessions, identity);
+  suggestions =
+    !lib.standalone && !onboardingComplete && !identity.aliases.size
+      ? extractAllPlayerNames(games)
+      : [];
   // A session is keyed by its earliest game. An earlier recording can
   // arrive during a scan, so existing links also match that game by ID.
   const target = sessionLink ?? preferred;
@@ -97,7 +126,6 @@ function sync() {
   missingSession = !!sessionLink && !selected;
   session = selected ?? sessions[0]!;
   if (selected) preferred = selected.group.id;
-  if (!session) return;
   entry = entries.find((e) => e.pair === progressID) ?? pairs(entries)[0]!;
   if (entry && !opponents().includes(opponent)) opponent = "";
 }
@@ -137,18 +165,14 @@ let scanning = false;
 // library to put them in (the public website, or storage that won't open).
 function imports() {
   if (lib.standalone) return btn("files", "Open replay", "primary");
-  const folder = btn(
+  if (lib.desktop && lib.folderConfigured)
+    return btn("rescan", "Rescan", "outline");
+  if (sessions.length) return "";
+  return btn(
     "folder",
     lib.desktop ? "Choose folder" : "Open folder",
     "primary",
   );
-  if (lib.desktop)
-    return el("studyRoot").textContent
-      ? folder + btn("rescan", "Rescan", "outline")
-      : folder;
-  return sessions.length
-    ? folder + btn("files", "Select files", "outline")
-    : folder;
 }
 // The scene is decoration. Reuse the renderer's drawings and leave all
 // matchup and result text in the game list.
@@ -167,30 +191,72 @@ function welcome() {
   <div class="rm-row">${imports()}</div>
   <p>For sessions, saved notes and progress over time,<br><a class="link" href="https://github.com/hopskipnfall/rmgr-viewer/releases">get the desktop app →</a></p></div>`;
 
+  if (lib.folderConfigured)
+    return `<div class="welcome">${platformArt}
+      <h1>No games yet</h1>
+      <p>New recordings will appear here. To change your replay folder, open <a class="link" href="#/settings">Settings</a>.</p>
+      <div class="rm-row">${imports()}</div></div>`;
   return `<div class="welcome">${platformArt}
  <div class="eyebrow">Smash 64 · Replay library</div><h1>Watch your matches</h1>
  <p>${lib.standalone ? "Library storage is unavailable. Changes will last only for this session." : lib.desktop ? "Choose the folder where RMG-K saves your .rmgr files.<br>We’ll index games for playback. You decide when to analyze them." : "Open your .rmgr folder to browse sessions, replay games<br>and jump to the moments you want to study."}</p>
  <div class="rm-row">${imports()}</div></div>`;
 }
-function identity() {
-  const frequency = new Map<string, number>();
-  for (const g of lib.games())
-    for (const p of g.ports)
-      if (p.playerName)
-        frequency.set(p.playerName, (frequency.get(p.playerName) ?? 0) + 1);
-  return select(
-    "rmIdentity",
-    "Your player tag",
-    [
-      "Choose your tag",
-      ...[...frequency.keys()].sort(
-        (a, b) => frequency.get(b)! - frequency.get(a)!,
-      ),
-    ],
-    0,
+const onboardingSelection = () =>
+  suggestions
+    .map(({ name }) => name)
+    .filter((name) => selectedNames.has(normalizeName(name)));
+const selectedLabel = () => `${onboardingSelection().length} selected`;
+
+function nameToggleLabel() {
+  return namesExpanded
+    ? "Show fewer"
+    : `Show all ${count(suggestions.length, "name")}`;
+}
+function refreshNames() {
+  const names = el("identityNames");
+  names.scrollTop = 0;
+  names.innerHTML = nameOptions(
+    suggestions,
+    selectedNames,
+    nameSearch,
+    namesExpanded,
   );
+  const toggle = el("identityToggle");
+  if (toggle) {
+    toggle.hidden = !!nameSearch.trim();
+    toggle.textContent = nameToggleLabel();
+    toggle.setAttribute("aria-expanded", String(namesExpanded));
+  }
+}
+function onboarding() {
+  return `<section class="sheet identity-onboarding" aria-labelledby="onboarding-title">
+    <h2 id="onboarding-title">Which names are yours?</h2>
+    <p>Select all the in-game names you play under to see your results in Progress.</p>
+    <div class="rm-row"><label class="identity-search"><span class="identity-sr">Search player names</span><input type="search" id="identitySearch" placeholder="Search player names" value="${esc(nameSearch)}" aria-controls="identityNames"></label>
+    ${suggestions.length > suggestedNameLimit ? `<button type="button" class="link" id="identityToggle" data-rm="toggleNames" aria-expanded="${namesExpanded}" aria-controls="identityNames" ${nameSearch.trim() ? "hidden" : ""}>${nameToggleLabel()}</button>` : ""}</div>
+    <div id="identityNames" class="identity-names">${nameOptions(suggestions, selectedNames, nameSearch, namesExpanded)}</div>
+    <div class="rm-row identity-actions"><small id="identitySelected" role="status">${selectedLabel()}</small><button class="push" type="button" data-rm="skipIdentity">Skip for now</button><button class="primary" type="button" data-rm="saveIdentity" ${onboardingSelection().length ? "" : "disabled"}>Save names</button></div>
+  </section>`;
+}
+function finishOnboarding() {
+  onboardingComplete = true;
+  try {
+    localStorage.setItem(onboardingKey, "1");
+  } catch {
+    // Keep the card dismissed for this run if storage is unavailable.
+  }
+  selectedNames.clear();
+  nameSearch = "";
+  namesExpanded = false;
+}
+function correctGame(game: GameSummary, manage?: () => void) {
+  const group = sessions.find(({ group }) =>
+    group.games.some(({ id }) => id === game.id),
+  );
+  if (group) identityDialogs.correction(game, group.group.games, manage);
 }
 function sessionList() {
+  const identity = lib.identity();
   return sessions
     .map((s, i) => {
       const g = s.group;
@@ -199,7 +265,7 @@ function sessionList() {
       ].slice(0, 4);
       const current = !missingSession && s === session;
       return `<a href="${sessionHash(g.id)}" class="session${current ? " active" : ""}" data-rm="session:${i}" ${current && sessionLink ? 'aria-current="page"' : ""}>
-        <small>${day(g.startTime)} · ${clock(g.startTime)}</small><b>${esc(g.opponentName || "Local games")}</b><div class="rm-row">${pics.map(icon).join("")}<small class="push">${count(g.games.length)}</small></div></a>`;
+        <div class="rm-row session-time"><small>${day(g.startTime)} · ${clock(g.startTime)}</small>${participationLabels(g.games, identity)}</div><b>${esc(g.opponentName || "Local games")}</b><div class="rm-row">${pics.map(icon).join("")}<small class="push">${count(g.games.length)}</small></div></a>`;
     })
     .join("");
 }
@@ -208,9 +274,10 @@ function gameRow(g: GameSummary, i: number) {
     ports = e ? [e.me, e.opp] : g.ports;
   const notes = loadMatchNotes(g.id).length;
   const archived = lib.archived?.(g);
-  const manage = lib.manage
-    ? `<button class="manageGame" data-rm="manage:${i}" aria-label="Manage replay for game ${i + 1}" title="Manage replay">•••</button>`
-    : "";
+  const manage =
+    lib.manage || g.ports.length === 2
+      ? `<button type="button" class="manageGame" data-rm="gameOptions:${i}" aria-label="Options for game ${i + 1}" title="Game options" aria-haspopup="dialog">•••</button>`
+      : "";
   const playLabel =
     lastWatched === g.id ? '<span class="watched">Last viewed</span>' : "";
   const state =
@@ -220,7 +287,8 @@ function gameRow(g: GameSummary, i: number) {
           g.analysisVersion !== ANALYSIS_VERSION
         ? " · Stats v" + g.analysisVersion
         : "";
-  const metadata = `<small class="gameMeta">${clock(g.recordedAt)}${state}${archived ? " · Archived · stats only" : ""}${notes ? " · " + count(notes, "note") : ""} ${playLabel}</small>`;
+  const identityStatus = e ? "" : participationLabels([g], lib.identity());
+  const metadata = `<small class="gameMeta">${clock(g.recordedAt)}${state} ${identityStatus}${archived ? " · Archived · stats only" : ""}${notes ? " · " + count(notes, "note") : ""} ${playLabel}</small>`;
   const banner =
     ports.length === 2
       ? figures(ports[0]!.characterId, ports[1]!.characterId)
@@ -282,31 +350,44 @@ function shortcuts(rows: Entry[]) {
 function note(label: string, value: string) {
   return `<label class="rm-note">${label}<textarea id="rmNote" placeholder="${progressPage() ? "What will you try next session?" : "What do you want to remember?"}" rows="2">${esc(value)}</textarea></label><small id="noteStatus"></small>`;
 }
+function sessionIdentityGroups() {
+  return lib.standalone ? [] : identityGroups([session], lib.identity());
+}
 function sessionBody() {
   const g = session.group,
     rows = session.entries.filter(playable),
     games = sessionGames();
+  const playerLink = identityReviewLink(true);
+  const names = new Set(rows.map((row) => row.me.playerName.trim()));
+  const playedAs = names.size === 1 && rows[0]?.me.playerName.trim();
   const endsNextDay = day(g.startTime) !== day(g.endTime);
   const duration =
     g.totalDurationFrames < 1800
       ? "Under 1 min"
       : Math.round(g.totalDurationFrames / 3600) + " min";
-  return `<div class="rm-row sessionHero"><div><div class="eyebrow">${day(g.startTime)} · ${clock(g.startTime)}–${endsNextDay ? day(g.endTime) + " · " : ""}${clock(g.endTime)}</div><h1>${esc(g.opponentName || "Local games")}</h1><small>${count(games.length)} · ${duration} played ${session.entries.length ? " · " + record(session.entries) : ""}${g.twelveCharacterBattles?.length ? " · 12 Character Battle" : ""}</small></div><div class="push">${games.some((game) => !lib.archived?.(game)) ? btn("search", "Find clips", "outline") : ""}</div></div>
- <div class="rm-row heading"><h2>Games</h2><small>${games.every((game) => lib.archived?.(game)) ? "Archived recordings" : "Choose a game to watch"}</small></div>
- <div class="gameTable" tabindex="0" role="region" aria-label="Session games">${games.map(gameRow).join("")}</div>
+  return `<div class="rm-row sessionHero"><div><div class="eyebrow">${day(g.startTime)} · ${clock(g.startTime)}–${endsNextDay ? day(g.endTime) + " · " : ""}${clock(g.endTime)}</div><h1>${esc(g.opponentName || "Local games")}</h1><small>${count(games.length)} · ${duration} played ${session.entries.length ? " · " + record(session.entries) : ""}${g.twelveCharacterBattles?.length ? " · 12 Character Battle" : ""}</small></div><div class="rm-row push">${lib.editNames ? btn("editNames", "Edit names", "link") : ""}${games.some((game) => !lib.archived?.(game)) ? btn("search", "Find clips", "outline") : ""}</div></div>
+ <div class="rm-row heading"><h2>Games</h2>${playerLink || `<small>${games.every((game) => lib.archived?.(game)) ? "Archived recordings" : "Choose a game to watch"}</small>`}</div>
+ <div class="gameTable" role="region" aria-label="Session games">${games.map(gameRow).join("")}</div>
+ ${note("Session notes", loadSessionComment(g.id))}
  ${
    rows.length
-     ? `<div class="rm-row heading"><h2>Review session</h2><small>${count(rows.length)} as ${esc(lib.identity().displayName || "selected player")}</small></div>${shortcuts(rows)}`
+     ? `<div class="rm-row heading"><h2>Review session</h2><small>${count(rows.length)}${playedAs ? " as " + esc(playedAs) : ""}</small></div>${shortcuts(rows)}`
      : session.entries.length
        ? "<p>Restore the recordings to review moments from this session.</p>"
-       : `<div class="rm-row heading">${identity()}<small>Choose your tag for personal review, or watch any game above.</small></div>`
- }
- ${note("Session notes", loadSessionComment(g.id))}`;
+       : ""
+ }`;
 }
 const allSessions = '<a class="all-sessions" href="#/">← All sessions</a>';
+function identityReviewLink(inSession = false) {
+  const groups = inSession ? sessionIdentityGroups() : pending;
+  const total = groups.reduce((n, g) => n + g.games.length, 0);
+  if (!total) return "";
+  return `<button type="button" class="link identity-review-link" data-rm="${inSession ? "sessionIdentity" : "reviewIdentity"}" aria-haspopup="dialog">Which player are you? <small>${count(total)} ${inSession ? "in this session" : "in your library"}</small></button>`;
+}
 function library() {
-  return `<div class="library-layout"><aside class="sessions"><h2>Sessions</h2><div id="rmSessions">${sessionList()}</div></aside>
- <section class="sheet" id="rmSession">${sessionLink ? allSessions : ""}${missingSession ? "<h1>Session unavailable</h1><p>Open the replay folder containing this session or choose another session.</p>" : sessionBody()}</section></div>`;
+  const reviewLink = suggestions.length ? "" : identityReviewLink();
+  return `${!sessionLink && suggestions.length ? onboarding() : ""}<div class="library-layout"><aside class="sessions"><h2>Sessions</h2>${reviewLink}<div id="rmSessions">${sessionList()}</div></aside>
+ <section class="sheet" id="rmSession">${sessionLink ? allSessions : ""}${missingSession ? '<h1>Session unavailable</h1><p>Choose another session or check your replay folder in <a class="link" href="#/settings">Settings</a>.</p>' : sessionBody()}</section></div>`;
 }
 const opponents = () => [
   ...new Set(
@@ -331,11 +412,7 @@ const rate = (rows: Entry[], i: number) => {
 };
 function progress() {
   if (!entry)
-    return (
-      '<div class="sheet"><h1>Progress</h1><p>Choose your player tag to see your matchups.</p>' +
-      identity() +
-      "</div>"
-    );
+    return `<div class="sheet"><h1>Progress</h1><p>${pending.length ? "Choose which player you are to see your progress here." : "Your progress will appear when your games are in the library."}</p>${identityReviewLink()}</div>`;
   const list = groups(),
     [recent, previous] = periods(list, mode);
   const stats = aggregateFilteredGames(
@@ -368,7 +445,7 @@ function progress() {
     pairs(entries).map(pairing),
     pairs(entries).findIndex((e) => e.pair === entry.pair),
   )}${btn("pin", isPinned(entry) ? "★ Pinned" : "☆ Pin " + char(entry.me.characterId), "link")}
- <div class="rm-row push">${select("rmOpponent", "Opponent", ["All opponents", ...opponents()], opponents().indexOf(opponent) + 1)}${select("rmMode", "Comparison", ["Latest vs. previous five", "Last five vs. five before", "Latest vs. all earlier"], mode)}</div></div>
+ <div class="rm-row push">${select("rmOpponent", "Opponent", ["All opponents", ...opponents()], opponents().indexOf(opponent) + 1)}${select("rmMode", "Comparison", ["Latest vs. previous five", "Last five vs. five before", "Latest vs. all earlier"], mode)}</div></div>${identityReviewLink()}
 `;
   if (entry.game.analysisVersion === INDEX_ONLY)
     return (
@@ -417,7 +494,7 @@ function progress() {
 function scanButtons() {
   if (!lib.desktop) return;
   for (const b of app.querySelectorAll<HTMLButtonElement>(
-    '[data-rm="folder"],[data-rm="rescan"],[data-rm^="manage:"]',
+    '[data-rm="folder"],[data-rm="rescan"]',
   )) {
     b.disabled = scanning;
     if (b.dataset.rm === "rescan")
@@ -430,7 +507,7 @@ function render() {
   host.classList.toggle("missing-session", missingSession);
   app.innerHTML = empty
     ? `${sessionLink ? allSessions : ""}${welcome()}`
-    : `<div class="rm-wrap">${progressPage() ? "" : `<div class="rm-row rm-top"><small>${count(sessions.length, "session")} · ${count(lib.games().length)}${lib.identity().displayName ? " · " + esc(lib.identity().displayName) : ""}</small><div class="rm-row push">${imports()}</div></div>`}${progressPage() ? progress() : library()}</div>`;
+    : `<div class="rm-wrap">${progressPage() ? "" : `<div class="rm-row rm-top"><small>${count(sessions.length, "session")} · ${count(lib.games().length)}</small><div class="rm-row push">${imports()}</div></div>`}${progressPage() ? progress() : library()}</div>`;
   scanButtons();
 }
 function act(cmd: string, i: number) {
@@ -444,10 +521,63 @@ function act(cmd: string, i: number) {
     case "rescan":
       el("rescanBtn").click();
       return;
-    case "manage":
+    case "editNames":
+      lib.editNames?.(sessionGames());
+      return;
+    case "sessionIdentity": {
+      const groups = sessionIdentityGroups();
+      if (groups.length === 1)
+        identityDialogs.correction(
+          groups[0]!.games[0]!,
+          session.group.games,
+          undefined,
+          "session",
+        );
+      else if (groups.length) identityDialogs.review(groups, "session");
+      return;
+    }
+    case "reviewIdentity":
+      if (pending.length) identityDialogs.review(pending);
+      return;
+    case "toggleNames":
+      namesExpanded = !namesExpanded;
+      refreshNames();
+      return;
+    case "skipIdentity":
+    case "saveIdentity": {
+      if (cmd === "saveIdentity") {
+        const names = onboardingSelection();
+        if (!names.length) return;
+        try {
+          lib.setIdentity(addNames(lib.identity(), names));
+        } catch {
+          status.textContent = "Could not save your names. Try again.";
+          return;
+        }
+      }
+      status.textContent = "";
+      finishOnboarding();
+      refreshLibrary();
+      app
+        .querySelector<HTMLElement>(".identity-review-link, .session.active")
+        ?.focus();
+      return;
+    }
+    case "gameOptions": {
+      const game = sessionGames()[i]!;
+      const manage = lib.manage
+        ? () => {
+            if (!scanning) lib.manage?.(game);
+          }
+        : undefined;
+      if (game.ports.length === 2)
+        correctGame(game, !scanning ? manage : undefined);
+      else manage?.();
+      return;
+    }
     case "game": {
       const game = sessionGames()[i]!;
-      if (cmd === "manage" || lib.archived?.(game)) {
+      if (lib.archived?.(game)) {
         if (!scanning) lib.manage?.(game);
       } else navigateToMatch(game.id);
       return;
@@ -460,7 +590,7 @@ function act(cmd: string, i: number) {
       return;
     case "details": {
       const panel = el("matchup-" + i);
-      const toggle = panel.previousElementSibling!;
+      const toggle = app.querySelector(`[data-rm="details:${i}"]`)!;
       panel.hidden = !panel.hidden;
       toggle.setAttribute("aria-expanded", String(!panel.hidden));
       const e = session.entries.find((x) => x.number === i + 1)!;
@@ -489,7 +619,7 @@ function act(cmd: string, i: number) {
       return;
     }
     case "pin": {
-      const k = pinKey(entry);
+      const k = pinKey(entry.me.characterId);
       if (isPinned(entry)) libraryStorage().removeItem(k);
       else libraryStorage().setItem(k, "1");
       break;
@@ -526,12 +656,14 @@ function act(cmd: string, i: number) {
 function refreshLibrary() {
   if (host.hidden) return;
   const side = el("rmSessions")?.scrollTop ?? 0;
-  const table = app.querySelector(".gameTable")?.scrollTop ?? 0;
   const scroll = host.scrollTop;
   const note = app.querySelector<HTMLTextAreaElement>("#rmNote");
   const editing = note && note === document.activeElement;
+  const search = app.querySelector<HTMLInputElement>("#identitySearch");
+  const searching = search && search === document.activeElement;
+  const namesScroll = app.querySelector("#identityNames")?.scrollTop;
   const prev = progressPage() ? entry?.pair : session?.group.id;
-  if (session && (editing || table || expanded.size))
+  if (session && (editing || scroll || expanded.size))
     preferred = session.group.id;
   if (progressPage() && entry) progressID = entry.pair;
   sync();
@@ -546,24 +678,72 @@ function refreshLibrary() {
     note.scrollTop = scrollTop;
     el("noteStatus").textContent = "Saved locally";
   }
+  const nextSearch = app.querySelector<HTMLInputElement>("#identitySearch");
+  if (searching && nextSearch) {
+    nextSearch.replaceWith(search);
+    search.focus({ preventScroll: true });
+  }
+  const names = app.querySelector("#identityNames");
+  if (names && namesScroll) names.scrollTop = namesScroll;
   const list = el("rmSessions");
   if (list) list.scrollTop = side;
-  const games = app.querySelector(".gameTable");
-  if (games) games.scrollTop = table;
   host.scrollTop = scroll;
 }
 export const review = {
   connect(library: Library) {
     lib = library;
+    pinsMigrated = false;
+    try {
+      onboardingComplete = localStorage.getItem(onboardingKey) === "1";
+    } catch {
+      // Keep working if local storage is unavailable.
+    }
+    selectedNames.clear();
+    nameSearch = "";
+    namesExpanded = false;
+    identityDialogs = createIdentityDialogs(
+      lib,
+      refreshLibrary,
+      (game, choice) => {
+        const command = (document.activeElement as HTMLElement | null)?.dataset
+          .rm;
+        if (!host.hidden) refreshLibrary();
+        else sync();
+        if (
+          host.hidden &&
+          !el("watchBar").hidden &&
+          lib.player.activeGameId === game.id
+        ) {
+          const latest = lib.games().find(({ id }) => id === game.id) ?? game;
+          const resolved = resolveIdentity(latest, lib.identity());
+          if (resolved.kind === "me" && resolved.port === choice)
+            lib.player.selectPerspective(resolved.port);
+          player.refreshIdentity(latest);
+        }
+        if (command) {
+          const root = host.hidden ? el("watchBar") : app;
+          (
+            root.querySelector<HTMLElement>(`[data-rm="${command}"]`) ??
+            root.querySelector<HTMLElement>(".session.active")
+          )?.focus({ preventScroll: true });
+        }
+      },
+    );
     player = createPlayer(
       lib,
       () => entries,
       () => sessionGames().filter((g) => !lib.archived?.(g)),
       selectSession,
+      correctGame,
     );
     wire(app, act);
     app.oninput = (e) => {
       const t = e.target as HTMLInputElement;
+      if (t.id === "identitySearch") {
+        nameSearch = t.value;
+        refreshNames();
+        return;
+      }
       if (t.id === "rmNote") {
         if (progressPage())
           saveMatchupComment(
@@ -576,16 +756,22 @@ export const review = {
       }
     };
     app.onchange = (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.dataset.player !== undefined) {
+        const name = normalizeName(input.dataset.player);
+        if (input.checked) selectedNames.add(name);
+        else selectedNames.delete(name);
+        el("identitySelected").textContent = selectedLabel();
+        const save = app.querySelector<HTMLButtonElement>(
+          '[data-rm="saveIdentity"]',
+        )!;
+        save.disabled = !onboardingSelection().length;
+        return;
+      }
       const t = e.target as HTMLSelectElement,
         i = +t.value;
       status.textContent = "";
       switch (t.id) {
-        case "rmIdentity":
-          if (i) {
-            lib.setPlayer(t.selectedOptions[0]!.text);
-            sync();
-          }
-          break;
         case "rmMatchup":
           entry = pairs(entries)[i]!;
           progressID = entry.pair;
@@ -620,16 +806,16 @@ export const review = {
       const last = app
         .querySelector<HTMLElement>(".watched")
         ?.closest<HTMLElement>(".gameRow");
-      const games = app.querySelector<HTMLElement>(".gameTable");
-      if (last && games)
-        games.scrollTop =
-          last.getBoundingClientRect().top -
-          games.getBoundingClientRect().top -
-          games.clientHeight / 2;
       host.scrollTop = 0;
       app
         .querySelector(".session.active")
         ?.scrollIntoView({ block: "nearest" });
+      if (
+        last &&
+        last.getBoundingClientRect().bottom >
+          host.getBoundingClientRect().bottom
+      )
+        last.scrollIntoView({ block: "center" });
     }
   },
   sessionId: () => (missingSession ? undefined : session?.group.id),

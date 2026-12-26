@@ -1,5 +1,5 @@
 import type { AnalysisWork } from "./analysisLane";
-import type { PortIndex } from "@hopskipnfall/rmgr";
+import type { Perspective } from "./identity.js";
 import {
   ANALYSIS_VERSION,
   isStale,
@@ -54,7 +54,7 @@ export function summaryFromEntry(
   const summary = deserializeGameSummary(entry.summary);
   summary.source = source;
   summary.analysisVersion = entry.analysisVersion;
-  if (entry.manualPerspectivePort !== null) {
+  if (entry.manualPerspectivePort != null) {
     summary.manualPerspectivePort = entry.manualPerspectivePort;
   }
   return summary;
@@ -107,7 +107,7 @@ function legacyIdFor(game: ImportedGame): string {
 
 function entryFromImport(
   game: ImportedGame,
-  manualPerspectivePort: PortIndex | null,
+  manualPerspectivePort: Perspective | null,
 ): StoredGame {
   return {
     id: game.summary.id,
@@ -346,16 +346,22 @@ export async function importIntoLibrary(
   };
 }
 
-export async function setManualPerspective(
+export async function setManualPerspectives(
   store: LibraryStore,
-  id: string,
-  port: PortIndex | null,
+  changes: ReadonlyMap<string, Perspective | null>,
 ): Promise<void> {
+  if (changes.size === 0) return;
+  if (store.setPerspectives) return store.setPerspectives(changes);
   for (let attempt = 0; ; attempt++) {
-    const entry = (await store.getAll()).find((e) => e.id === id);
-    if (!entry) return;
+    const updates: StoredGame[] = [];
+    for (const entry of await store.getAll()) {
+      const port = changes.get(entry.id);
+      if (port !== undefined)
+        updates.push({ ...entry, manualPerspectivePort: port });
+    }
+    if (updates.length === 0) return;
     try {
-      await store.putMany([{ ...entry, manualPerspectivePort: port }]);
+      await store.putMany(updates);
       return;
     } catch (error) {
       // Native analysis may commit between the read and the write. Read again.

@@ -12,8 +12,11 @@ export interface Translations {
   complete: string;
   incomplete: string;
   failedToLoad: (name: string, error: string) => string;
-  themeToggleDark: string;
-  themeToggleLight: string;
+  appearance: string;
+  language: string;
+  themeSystem: string;
+  themeLight: string;
+  themeDark: string;
   navLibrary: string;
   navSearch: string;
   sessionGameCounter: (index: number, total: number) => string;
@@ -209,6 +212,7 @@ export interface Translations {
   rescan: string;
   libraryFolderLabel: string;
   changeFolder: string;
+  changeReplayFolder: string;
   libraryFolderNotFound: string;
   desktopHint: string;
   dismiss: string;
@@ -743,8 +747,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     complete: "complete",
     incomplete: "incomplete recording",
     failedToLoad: (name, err) => `Failed to load ${name}: ${err}`,
-    themeToggleDark: "Switch to dark mode",
-    themeToggleLight: "Switch to light mode",
+    appearance: "Appearance",
+    language: "Language",
+    themeSystem: "System",
+    themeLight: "Light",
+    themeDark: "Dark",
     navLibrary: "Library",
     navSearch: "Search",
     sessionGameCounter: (index, total) => `Game ${index} of ${total}`,
@@ -957,6 +964,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     rescan: "Rescan",
     libraryFolderLabel: "Library folder",
     changeFolder: "Change…",
+    changeReplayFolder: "Change replay folder",
     libraryFolderNotFound: "Library folder not found",
     desktopHint:
       "Notes, comments and settings from the web version can be brought over with Save backup and Restore backup.",
@@ -1521,8 +1529,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     complete: "完全録画",
     incomplete: "不完全な録画",
     failedToLoad: (name, err) => `${name} の読み込みに失敗しました: ${err}`,
-    themeToggleDark: "ダークモードに切り替え",
-    themeToggleLight: "ライトモードに切り替え",
+    appearance: "外観",
+    language: "言語",
+    themeSystem: "システム設定",
+    themeLight: "ライト",
+    themeDark: "ダーク",
     navLibrary: "ライブラリ",
     navSearch: "検索",
     sessionGameCounter: (index, total) => `${total} 試合中 ${index} 試合目`,
@@ -1726,6 +1737,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     rescan: "再スキャン",
     libraryFolderLabel: "ライブラリフォルダ",
     changeFolder: "変更…",
+    changeReplayFolder: "リプレイフォルダを変更",
     libraryFolderNotFound: "ライブラリフォルダが見つかりません",
     desktopHint:
       "ウェブ版のメモ・コメント・設定は、バックアップの保存と復元で引き継げます。",

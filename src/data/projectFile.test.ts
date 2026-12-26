@@ -13,6 +13,12 @@ import { ANALYSIS_VERSION } from "./analysisVersion.js";
 import { createDefaultIdentity } from "./identity.js";
 import type { LibraryStore, StoredGame } from "./libraryStore.js";
 import type { VideoLinkData } from "../video/youtubeSync.js";
+import {
+  PLAYER_NAMES_KEY,
+  libraryStorage,
+  useTemporaryStorage,
+} from "./libraryStorage.js";
+import { importPlayerNames, readProjectPlayerNames } from "./userData.js";
 
 function storedGame(
   id: string,
@@ -146,6 +152,28 @@ describe("serializeProjectFile layout", () => {
 });
 
 describe("mergeProjectFile", () => {
+  it("restores id and legacy hash overrides with or without imported rows", async () => {
+    const store = fakeStore([storedGame("a")]);
+    const file = buildProjectFile(
+      [storedGame("b")],
+      createDefaultIdentity(),
+      {},
+      {},
+      {},
+      {},
+      { "hash-a": 0, "hash-b": 1, b: "neither" },
+    );
+    const result = await mergeProjectFile(file, store);
+
+    expect(result.imported).toBe(1);
+    expect(
+      store.rows.map((row) => [row.id, row.manualPerspectivePort]),
+    ).toEqual([
+      ["a", 0],
+      ["b", "neither"],
+    ]);
+  });
+
   it("adds games and reports the count", async () => {
     const store = fakeStore();
     const file = buildProjectFile(
@@ -372,15 +400,17 @@ describe("perspectiveOverrides and schema version", () => {
   it("round-trips perspective overrides and defaults them for older files", async () => {
     const file = buildProjectFile(
       [],
-      { displayName: "", aliases: new Set() },
+      { displayName: "", aliases: new Set(), notMe: new Set(["friend"]) },
       {},
       {},
       {},
       {},
-      { abc: 1 },
+      { abc: 1, def: "neither" },
     );
     const text = await serializeProjectFile(file).text();
-    expect(parseProjectFile(text).perspectiveOverrides).toEqual({ abc: 1 });
+    const parsed = parseProjectFile(text);
+    expect(parsed.perspectiveOverrides).toEqual({ abc: 1, def: "neither" });
+    expect(identityOf(parsed).notMe).toEqual(new Set(["friend"]));
 
     const legacy = JSON.parse(text);
     delete legacy.perspectiveOverrides;
@@ -412,5 +442,88 @@ describe("perspectiveOverrides and schema version", () => {
       fileVersion: 99,
     });
     expect(() => parseProjectFile(text)).toThrow(ProjectFileTooNewError);
+  });
+});
+
+describe("player names in project backups", () => {
+  it("round-trips library names and merges by alias and game port", async () => {
+    useTemporaryStorage();
+    const source = libraryStorage();
+    const playerNames = {
+      aliases: { Upper: "Upper", lower: "Lower" },
+      overrides: { f_game: { "0": "Upper", "lobby:1": "Lower" } },
+    };
+    source.setItem(PLAYER_NAMES_KEY, JSON.stringify(playerNames));
+    const saved = buildProjectFile(
+      [],
+      createDefaultIdentity(),
+      {},
+      {},
+      {},
+      {},
+      {},
+      readProjectPlayerNames(source),
+    );
+    const restored = parseProjectFile(await serializeProjectFile(saved).text());
+    expect(restored.playerNames).toEqual(playerNames);
+
+    useTemporaryStorage();
+    const target = libraryStorage();
+    target.setItem(
+      PLAYER_NAMES_KEY,
+      JSON.stringify({
+        aliases: { upper: "UPPER", sides: "Sides" },
+        overrides: { f_game: { "0": "UPPER" }, f_other: { "2": "Sides" } },
+      }),
+    );
+    importPlayerNames(restored, target);
+    expect(readProjectPlayerNames(target)).toEqual({
+      aliases: { upper: "UPPER", lower: "Lower", sides: "Sides" },
+      overrides: {
+        f_game: { "0": "UPPER", "lobby:1": "Lower" },
+        f_other: { "2": "Sides" },
+      },
+    });
+
+    const legacy = buildProjectFile([], createDefaultIdentity(), {});
+    expect(
+      parseProjectFile(JSON.stringify(legacy)).playerNames,
+    ).toBeUndefined();
+    const merged = target.getItem(PLAYER_NAMES_KEY);
+    importPlayerNames(legacy, target);
+    expect(target.getItem(PLAYER_NAMES_KEY)).toBe(merged);
+  });
+
+  it("keeps usable aliases when a restore would introduce a cycle", () => {
+    useTemporaryStorage();
+    const storage = libraryStorage();
+    storage.setItem(
+      PLAYER_NAMES_KEY,
+      JSON.stringify({ aliases: { first: "Second" }, overrides: {} }),
+    );
+    const incoming = {
+      ...buildProjectFile([], createDefaultIdentity(), {}),
+      playerNames: {
+        aliases: { second: "First", third: "Fourth" },
+        overrides: {},
+      },
+    };
+    importPlayerNames(incoming, storage);
+    expect(readProjectPlayerNames(storage)?.aliases).toEqual({
+      first: "Second",
+      third: "Fourth",
+    });
+  });
+
+  it("rejects malformed player names during project validation", () => {
+    const file = buildProjectFile([], createDefaultIdentity(), {});
+    expect(() =>
+      parseProjectFile(
+        JSON.stringify({
+          ...file,
+          playerNames: { aliases: { player: true }, overrides: {} },
+        }),
+      ),
+    ).toThrow(ProjectFileError);
   });
 });

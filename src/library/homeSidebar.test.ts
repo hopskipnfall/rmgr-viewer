@@ -65,12 +65,10 @@ function makeFakeContainer() {
 describe("HomeSidebarController statistics nav item", () => {
   it("calls onSelectStatistics when the statistics link is clicked", () => {
     const container = makeFakeContainer();
-    const modalContainer = makeFakeContainer();
     let selectStatisticsCalls = 0;
 
     new HomeSidebarController(
       container,
-      modalContainer,
       createDefaultIdentity(),
       () => {},
       () => {},
@@ -86,11 +84,9 @@ describe("HomeSidebarController statistics nav item", () => {
 
   it("marks the statistics link current when the selected session id is null", () => {
     const container = makeFakeContainer();
-    const modalContainer = makeFakeContainer();
 
     const controller = new HomeSidebarController(
       container,
-      modalContainer,
       createDefaultIdentity(),
       () => {},
       () => {},
@@ -110,11 +106,9 @@ describe("HomeSidebarController statistics nav item", () => {
 
   it("sets the statistics link label via updateTranslations", () => {
     const container = makeFakeContainer();
-    const modalContainer = makeFakeContainer();
 
     const controller = new HomeSidebarController(
       container,
-      modalContainer,
       createDefaultIdentity(),
       () => {},
       () => {},

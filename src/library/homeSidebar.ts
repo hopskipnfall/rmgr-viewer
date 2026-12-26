@@ -7,7 +7,7 @@ import { SessionSidebarList } from "./sessionSidebarList.js";
 
 /**
  * Owns the persistent desktop sidebar shell (index.html's #librarySidebar,
- * now static markup, mounted inside #homeShell): Import replays, the YOU
+ * now static markup, mounted inside #homeShell): folder controls, the YOU
  * (identity) panel, and the session list. Stays mounted across the library
  * <-> session routes - see docs/superpowers/specs/2026-09-19-desktop-session-sidebar-design.md.
  *
@@ -26,7 +26,6 @@ export class HomeSidebarController {
 
   constructor(
     private readonly container: HTMLElement,
-    modalContainer: HTMLElement,
     identity: Identity,
     onIdentityChanged: (identity: Identity) => void,
     onSelectSession: (id: string) => void,
@@ -41,7 +40,6 @@ export class HomeSidebarController {
 
     this.identityPanel = new IdentityPanel(
       identityCard ?? document.createElement("div"),
-      modalContainer,
       identity,
       () => this.summaries,
       onIdentityChanged,
@@ -137,18 +135,13 @@ export class HomeSidebarController {
 
   public updateTranslations(): void {
     const tr = t();
-    const importBtn =
-      this.container.querySelector<HTMLButtonElement>("#importBtn");
-    const importFilesBtn =
-      this.container.querySelector<HTMLButtonElement>("#importFilesBtn");
-    const importFolderBtn =
-      this.container.querySelector<HTMLButtonElement>("#importFolderBtn");
+    const changeFolder = this.container.querySelector<HTMLButtonElement>(
+      "#browserChangeFolderBtn",
+    );
     const statisticsLink = this.container.querySelector<HTMLButtonElement>(
       "#sidebarStatisticsLink",
     );
-    if (importBtn) importBtn.textContent = `+ ${tr.importReplays}`;
-    if (importFilesBtn) importFilesBtn.textContent = tr.importFiles;
-    if (importFolderBtn) importFolderBtn.textContent = tr.importFolder;
+    if (changeFolder) changeFolder.textContent = tr.changeReplayFolder;
     if (statisticsLink) statisticsLink.textContent = tr.sidebarStatistics;
   }
 }

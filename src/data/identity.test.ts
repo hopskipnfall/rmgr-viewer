@@ -2,10 +2,13 @@ import { describe, it, expect } from "vitest";
 import {
   createDefaultIdentity,
   matchesAlias,
+  resolveIdentity,
   resolvePerspectivePort,
   resolveOpponentPort,
+  sessionCorrections,
   extractAllPlayerNames,
   type Identity,
+  type Perspective,
 } from "./identity.js";
 import type { GameSummary } from "./gameSummary.js";
 import type { RawCounters } from "@hopskipnfall/rmgr-analysis";
@@ -31,7 +34,7 @@ function createDummySummary(
   id: string,
   ports: { port: 0 | 1 | 2 | 3; playerName: string; characterId: number }[],
   stageId = 6,
-  manualPerspectivePort: 0 | 1 | 2 | 3 | null = null,
+  manualPerspectivePort: Perspective | null = null,
 ): GameSummary {
   return {
     id,
@@ -46,13 +49,19 @@ function createDummySummary(
       characterId: p.characterId,
       finalStocks: 4,
     })),
-    statsByPort: {
-      [ports[0]!.port]: dummyCounters(),
-      [ports[1]!.port]: dummyCounters(),
-    },
+    statsByPort: Object.fromEntries(
+      ports.map(({ port }) => [port, dummyCounters()]),
+    ),
     manualPerspectivePort,
     source: null,
   };
+}
+
+function duel(id: string, first: string, second: string): GameSummary {
+  return createDummySummary(id, [
+    { port: 0, playerName: first, characterId: 2 },
+    { port: 1, playerName: second, characterId: 7 },
+  ]);
 }
 
 describe("identity module", () => {
@@ -124,6 +133,118 @@ describe("identity module", () => {
     expect(resolvePerspectivePort(summary, id)).toBe(null);
   });
 
+  it("honors a manual Neither even when an alias is seated", () => {
+    const game = {
+      ...duel("g1", "Marcela", "Penelope"),
+      manualPerspectivePort: "neither" as const,
+    };
+    const identity = createDefaultIdentity("Marcela");
+    expect(resolveIdentity(game, identity)).toEqual({ kind: "neither" });
+    expect(resolvePerspectivePort(game, identity)).toBeNull();
+  });
+
+  it("requires explicit negative evidence for both names, with positive evidence taking precedence", () => {
+    const game = duel("g1", "Marcela", "Penelope");
+    const identity: Identity = {
+      ...createDefaultIdentity(),
+      notMe: new Set([" marcela "]),
+    };
+    expect(resolveIdentity(game, identity)).toEqual({ kind: "unknown" });
+    identity.notMe!.add("PENELOPE");
+    expect(resolveIdentity(game, identity)).toEqual({ kind: "neither" });
+    identity.aliases.add("Penelope");
+    expect(resolveIdentity(game, identity)).toEqual({ kind: "me", port: 1 });
+    identity.aliases.add("Marcela");
+    expect(resolveIdentity(game, identity)).toEqual({ kind: "unknown" });
+  });
+
+  it("requires an unambiguous lobby alias and two usable seated names to infer sitting out", () => {
+    const game = {
+      ...duel("g1", "Penelope", "FoxMaster"),
+      lobbyNames: ["Penelope", "FoxMaster", "marcela "],
+    };
+    const identity = createDefaultIdentity("Marcela");
+    expect(resolveIdentity(game, identity)).toEqual({ kind: "satOut" });
+    expect(
+      resolveIdentity(
+        { ...game, lobbyNames: ["Marcela", "Penelope", "Someone else"] },
+        identity,
+      ),
+    ).toEqual({ kind: "unknown" });
+    identity.aliases.add("Second Tag");
+    expect(
+      resolveIdentity(
+        { ...game, lobbyNames: [...game.lobbyNames, "Second Tag"] },
+        identity,
+      ),
+    ).toEqual({ kind: "unknown" });
+    expect(
+      resolveIdentity(
+        { ...duel("g2", "Penelope", " "), lobbyNames: game.lobbyNames },
+        identity,
+      ),
+    ).toEqual({ kind: "unknown" });
+    expect(
+      resolveIdentity(
+        { ...duel("g3", "Penelope", "Player 2"), lobbyNames: game.lobbyNames },
+        identity,
+      ),
+    ).toEqual({ kind: "unknown" });
+    expect(
+      resolveIdentity(
+        {
+          ...duel("g4", "Penelope", " penelope "),
+          lobbyNames: game.lobbyNames,
+        },
+        identity,
+      ),
+    ).toEqual({ kind: "unknown" });
+  });
+
+  it("propagates a session correction by exact name across ports, preserving other overrides", () => {
+    const anchor = duel("anchor", "Marcela", "Penelope");
+    const switched = duel("switch", "Penelope", " MARCELA ");
+    const otherOpponent = duel("other", "Marcela", "FoxMaster");
+    const overridden = {
+      ...duel("manual", "Marcela", "Penelope"),
+      manualPerspectivePort: 1 as const,
+    };
+    const neither = {
+      ...duel("neither", "Marcela", "FoxMaster"),
+      manualPerspectivePort: "neither" as const,
+    };
+    const sameName = duel("same", "Marcela", "marcela");
+    const unnamed = duel("unnamed", "Marcela", "");
+    const unrelated = duel("unrelated", "Shorty", "Penelope");
+    const games = [
+      anchor,
+      switched,
+      otherOpponent,
+      overridden,
+      neither,
+      sameName,
+      unnamed,
+      unrelated,
+    ];
+    expect(sessionCorrections(games, anchor, 0)).toEqual(
+      new Map([
+        ["anchor", 0],
+        ["switch", 1],
+        ["other", 0],
+      ]),
+    );
+    expect(sessionCorrections(games, anchor, "neither")).toEqual(
+      new Map([
+        ["anchor", "neither"],
+        ["switch", "neither"],
+      ]),
+    );
+    expect(sessionCorrections(games, sameName, 1)).toEqual(
+      new Map([["same", 1]]),
+    );
+    expect(sessionCorrections(games, overridden, 0).get("manual")).toBe(0);
+  });
+
   it("extracts and tallies unique player names ordered by count", () => {
     const s1 = createDummySummary("g1", [
       { port: 0, playerName: "Marcela", characterId: 2 },
@@ -154,5 +275,21 @@ describe("identity module", () => {
     const clearedIdentity = createDefaultIdentity("");
     expect(clearedIdentity.displayName).toBe("");
     expect(clearedIdentity.aliases.size).toBe(0);
+  });
+
+  it("counts each usable name once per 1v1, ignoring capitals and whitespace", () => {
+    const solo = createDummySummary("solo", [
+      { port: 2, playerName: "Solo", characterId: 2 },
+    ]);
+    const names = extractAllPlayerNames([
+      duel("g1", "Marcela", " MARCELA "),
+      duel("g2", "marcela", "Player 2"),
+      duel("g3", "Penelope", " "),
+      solo,
+    ]);
+    expect(names).toEqual([
+      { name: "Marcela", count: 2 },
+      { name: "Penelope", count: 1 },
+    ]);
   });
 });

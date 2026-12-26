@@ -1,8 +1,9 @@
 import { searchCache } from "../search/searchCache.js";
+import { PLAYER_NAMES_KEY } from "./libraryStorage.js";
 import type { LibraryStore } from "./libraryStore.js";
 
 /**
- * Every localStorage key this app writes starts with one of these:
+ * Device preferences and other localStorage keys using these prefixes:
  * "rmgr-viewer-" (identity, language, match-view preferences) and
  * "rmgr_yt_link_" (per-game YouTube links, youtubeSync.ts).
  */
@@ -23,7 +24,11 @@ export async function clearLocalData(
   const keys: string[] = [];
   for (let i = 0; i < storage.length; i++) {
     const key = storage.key(i);
-    if (key && APP_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+    if (
+      key &&
+      (key === PLAYER_NAMES_KEY ||
+        APP_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)))
+    ) {
       keys.push(key);
     }
   }

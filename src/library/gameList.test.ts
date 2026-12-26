@@ -18,7 +18,6 @@ describe("GameList rendering", () => {
       () => {},
       () => {},
       () => {},
-      () => {},
     );
 
     const identity = {
@@ -126,7 +125,6 @@ describe("GameList rendering", () => {
       () => {},
       () => {},
       () => {},
-      () => {},
     );
 
     const identity = createDefaultIdentity();
@@ -172,7 +170,6 @@ describe("GameList rendering", () => {
       () => {},
       () => {},
       () => {},
-      () => {},
     );
 
     const identity = createDefaultIdentity();
@@ -207,7 +204,6 @@ describe("GameList rendering", () => {
 
     const gameList = new GameList(
       mockContainer,
-      () => {},
       () => {},
       () => {},
       () => {},
@@ -264,7 +260,6 @@ describe("GameList rendering", () => {
 
     const gameList = new GameList(
       mockContainer,
-      () => {},
       () => {},
       () => {},
       () => {},
@@ -371,7 +366,6 @@ describe("GameList rendering", () => {
         () => {},
         () => {},
         () => {},
-        () => {},
       ).render(games, identity, games.length);
       return container.innerHTML;
     };
@@ -429,6 +423,25 @@ describe("GameList rendering", () => {
       expect(html).toContain("Watched");
       expect(html).toContain("shidozzzz");
       expect(html).not.toContain("inline-perspective-btn");
+    });
+
+    it("shows both players without a chooser when the owner is unknown", () => {
+      const game = makeGame(
+        "unknown",
+        "2026-08-23T18:38:00",
+        "zabuton",
+        9,
+        2,
+        1,
+        0,
+      );
+      game.ports[0]!.playerName = "shidozzzz";
+      const html = renderHtml([game]);
+
+      expect(html).toContain("shidozzzz");
+      expect(html).toContain("zabuton");
+      expect(html).not.toContain("inline-perspective-btn");
+      expect(html).not.toContain("watched-badge");
     });
   });
 });

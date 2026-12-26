@@ -4,7 +4,7 @@ import { characterIconHtml } from "../characterIcons.js";
 import type { GameSummary } from "../data/gameSummary.js";
 import {
   type Identity,
-  matchesAlias,
+  resolveIdentity,
   resolvePerspectivePort,
   resolveOpponentPort,
 } from "../data/identity.js";
@@ -89,15 +89,6 @@ function computeSessionContext(
   };
 }
 
-/** A game from a lobby you were in, but that you sat out (e.g. two others played while you watched). */
-function isWatchedGame(summary: GameSummary, identity: Identity): boolean {
-  if (identity.aliases.size === 0) return false;
-  if (summary.ports.some((p) => matchesAlias(p.playerName, identity))) {
-    return false;
-  }
-  return (summary.lobbyNames ?? []).some((n) => matchesAlias(n, identity));
-}
-
 /**
  * Games inside a session always read in play order, earliest first, whatever
  * the list's sort order is - the sort orders the *sessions*. Matches how
@@ -124,10 +115,6 @@ export class GameList {
 
   private onSortChanged: (sort: "newest" | "oldest") => void;
   private onSelectGame: (summary: GameSummary) => void;
-  private onManualPerspectiveSet: (
-    summary: GameSummary,
-    port: 0 | 1 | 2 | 3,
-  ) => void;
   private onRemoveGame: (id: string) => void;
   private onShowFailedEdgeGuards: (session: SessionGroup) => void;
 
@@ -135,14 +122,12 @@ export class GameList {
     container: HTMLElement,
     onSortChanged: (sort: "newest" | "oldest") => void,
     onSelectGame: (summary: GameSummary) => void,
-    onManualPerspectiveSet: (summary: GameSummary, port: 0 | 1 | 2 | 3) => void,
     onRemoveGame: (id: string) => void,
     onShowFailedEdgeGuards: (session: SessionGroup) => void,
   ) {
     this.container = container;
     this.onSortChanged = onSortChanged;
     this.onSelectGame = onSelectGame;
-    this.onManualPerspectiveSet = onManualPerspectiveSet;
     this.onRemoveGame = onRemoveGame;
     this.onShowFailedEdgeGuards = onShowFailedEdgeGuards;
   }
@@ -291,7 +276,7 @@ export class GameList {
         link.addEventListener("click", (e) => e.stopPropagation());
       });
 
-    // Attach row click, inline button, and remove button event listeners
+    // Attach row click and remove button event listeners
     const rows = this.container.querySelectorAll<HTMLElement>(".game-row");
     rows.forEach((row) => {
       const id = row.dataset.id;
@@ -308,18 +293,6 @@ export class GameList {
       removeBtn?.addEventListener("click", (e) => {
         e.stopPropagation();
         this.onRemoveGame(summary.id);
-      });
-
-      // Inline manual perspective buttons
-      const inlineBtns = row.querySelectorAll<HTMLButtonElement>(
-        ".inline-perspective-btn",
-      );
-      inlineBtns.forEach((btn) => {
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          const port = Number(btn.dataset.port) as 0 | 1 | 2 | 3;
-          this.onManualPerspectiveSet(summary, port);
-        });
       });
     });
   }
@@ -567,13 +540,9 @@ export class GameList {
       `;
     }
 
-    const yourPort = resolvePerspectivePort(summary, identity);
-    const isAmbiguous = yourPort === null;
-
-    if (isAmbiguous && isWatchedGame(summary, identity)) {
-      // You sat this one out: show who played, dimmed, with no "which
-      // player are you?" chooser. Not counted in your stats (aggregate.ts
-      // already skips games you didn't play).
+    const resolved = resolveIdentity(summary, identity);
+    if (resolved.kind !== "me") {
+      const watched = resolved.kind === "satOut";
       const [p0, p1] = summary.ports as [
         (typeof summary.ports)[number],
         (typeof summary.ports)[number],
@@ -581,7 +550,7 @@ export class GameList {
       const entry = (p: typeof p0) =>
         `<span class="player-entry"><strong class="player-name">${escapeHtml(p.playerName || `P${p.port + 1}`)}</strong> <span class="char-label">${characterIconHtml(p.characterId)}</span></span>`;
       return `
-        <div class="game-row watched ${context ? "compact" : ""} ${pulseClass}" data-id="${summary.id}">
+        <div class="game-row ${watched ? "watched" : ""} ${context ? "compact" : ""} ${pulseClass}" data-id="${summary.id}">
           <div class="game-row-header">
             <div class="game-row-meta">
               <span class="game-date">${escapeHtml(context ? formatTime(summary.recordedAt) : dateStr)}</span>
@@ -597,7 +566,7 @@ export class GameList {
                 <span class="vs-label">vs</span>
                 ${entry(p1)}
               </div>
-              <span class="watched-badge" title="${escapeHtml(tr.gameWatchedTooltip)}">${escapeHtml(tr.gameWatched)}</span>
+              ${watched ? `<span class="watched-badge" title="${escapeHtml(tr.gameWatchedTooltip)}">${escapeHtml(tr.gameWatched)}</span>` : ""}
             </div>
             <div class="game-row-actions">
               <button class="remove-game-btn" title="${escapeHtml(tr.removeGame)}">✕</button>
@@ -608,43 +577,7 @@ export class GameList {
       `;
     }
 
-    if (isAmbiguous) {
-      const port0 = summary.ports[0]!;
-      const port1 = summary.ports[1]!;
-
-      const label0 = port0.playerName || `P${port0.port + 1}`;
-      const label1 = port1.playerName || `P${port1.port + 1}`;
-
-      return `
-        <div class="game-row ambiguous ${pulseClass}" data-id="${summary.id}">
-          <div class="game-row-header">
-            <div class="game-row-meta">
-              ${videoBadge}
-              <span class="ambiguous-badge">⚠</span>
-              <span class="game-date">${escapeHtml(dateStr)}</span>
-              <span class="meta-dot">·</span>
-              <span class="game-stage">${escapeHtml(stage)}</span>
-              <span class="meta-dot">·</span>
-              <span class="game-duration">${duration}</span>
-            </div>
-            <div class="game-row-players">
-              <button class="inline-perspective-btn choose-btn" data-port="${port0.port}">
-                ${escapeHtml(tr.imPlayer(label0))} <span class="char-label">${characterIconHtml(port0.characterId)}</span>
-              </button>
-              <span class="vs-label">vs</span>
-              <button class="inline-perspective-btn choose-btn" data-port="${port1.port}">
-                ${escapeHtml(tr.imPlayer(label1))} <span class="char-label">${characterIconHtml(port1.characterId)}</span>
-              </button>
-            </div>
-            <div class="game-row-actions">
-              <button class="remove-game-btn" title="${escapeHtml(tr.removeGame)}">✕</button>
-              <span class="drill-in-arrow">›</span>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
+    const yourPort = resolved.port;
     const oppPort = resolveOpponentPort(summary, yourPort)!;
     const yourP = summary.ports.find((p) => p.port === yourPort)!;
     const oppP = summary.ports.find((p) => p.port === oppPort)!;

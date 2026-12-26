@@ -1,5 +1,7 @@
 // Only library-owned keys use this adapter. Appearance and playback preferences
 // always remain device-wide. The development web library uses localStorage.
+export const PLAYER_NAMES_KEY = "rmgr-player-names";
+
 export type LibraryStorage = Pick<
   Storage,
   "length" | "key" | "getItem" | "setItem" | "removeItem"

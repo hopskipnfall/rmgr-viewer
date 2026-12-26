@@ -33,8 +33,10 @@ export function initDesktopUi(handlers: DesktopUiHandlers): void {
   }
   const folderBannerBtn = el<HTMLButtonElement>("libFolderBannerBtn");
   if (folderBannerBtn) {
-    folderBannerBtn.textContent = tr.changeFolder;
-    folderBannerBtn.addEventListener("click", handlers.onChangeFolder);
+    folderBannerBtn.textContent = tr.changeReplayFolder;
+    folderBannerBtn.addEventListener("click", () => {
+      window.location.hash = "#/settings";
+    });
   }
 
   let dismissed = false;

@@ -80,10 +80,8 @@ function matchesFilters(
   return true;
 }
 
-/** Callbacks the library view uses to persist user choices (identity, perspective overrides, removals). */
+/** Callbacks the library view uses to persist user choices (removals). */
 export interface LibraryPersistenceHooks {
-  identity(identity: Identity): void;
-  perspective(gameId: string, port: 0 | 1 | 2 | 3 | null): void;
   remove(gameId: string): void;
 }
 
@@ -173,9 +171,6 @@ export class LibraryViewController {
       (selected) => {
         this.onSelectGameCallback(selected);
       },
-      (summary, port) => {
-        this.selectPlayerPerspective(summary, port);
-      },
       (idToRemove) => {
         this.removeSummary(idToRemove);
       },
@@ -225,58 +220,6 @@ export class LibraryViewController {
 
   public getSummaryById(id: string): GameSummary | undefined {
     return this.summaries.find((s) => s.id === id);
-  }
-
-  public selectPlayerPerspective(
-    summary: GameSummary,
-    port: 0 | 1 | 2 | 3,
-  ): void {
-    const selectedPort = summary.ports.find((p) => p.port === port);
-    const otherPort = summary.ports.find((p) => p.port !== port);
-    const selectedName = selectedPort?.playerName?.trim() ?? "";
-    const otherName = otherPort?.playerName?.trim() ?? "";
-
-    if (selectedName.length > 0) {
-      // Check if clicking on an already active perspective to toggle/deselect
-      if (this.identity.aliases.has(selectedName)) {
-        this.identity.aliases.delete(selectedName);
-        if (this.identity.displayName === selectedName) {
-          this.identity.displayName =
-            Array.from(this.identity.aliases)[0] || "";
-        }
-      } else {
-        // Add selected name as an alias
-        this.identity.aliases.add(selectedName);
-        this.identity.displayName = selectedName;
-        // If the opponent's name was in aliases, remove it to resolve ambiguity in this match
-        if (otherName.length > 0 && this.identity.aliases.has(otherName)) {
-          this.identity.aliases.delete(otherName);
-        }
-      }
-      // Reset any manual overrides that match this name so exact alias match takes over
-      for (const s of this.summaries) {
-        if (
-          s.manualPerspectivePort != null &&
-          s.ports.some((p) => p.playerName.trim() === selectedName)
-        ) {
-          delete s.manualPerspectivePort;
-          this.persistence?.perspective(s.id, null);
-        }
-      }
-      this.persistence?.identity(this.identity);
-    } else {
-      // Fallback for unnamed ports: toggle manual override
-      if (summary.manualPerspectivePort === port) {
-        delete summary.manualPerspectivePort;
-      } else {
-        summary.manualPerspectivePort = port;
-      }
-      this.persistence?.perspective(
-        summary.id,
-        summary.manualPerspectivePort ?? null,
-      );
-    }
-    this.render();
   }
 
   public updateTranslations(): void {
@@ -335,10 +278,7 @@ export class LibraryViewController {
           }
         } else {
           for (const p of summary.ports) {
-            if (
-              p.playerName.trim() &&
-              !this.identity.aliases.has(p.playerName.trim())
-            ) {
+            if (p.playerName.trim()) {
               opponentNamesSet.add(p.playerName.trim());
             }
             oppCharsSet.add(p.characterId);

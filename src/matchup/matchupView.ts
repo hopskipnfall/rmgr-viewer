@@ -36,10 +36,6 @@ function fmtHits(
 export class MatchupViewController {
   private container: HTMLElement;
   private onSelectGame: (summary: GameSummary) => void;
-  private onManualPerspectiveSet: (
-    summary: GameSummary,
-    port: 0 | 1 | 2 | 3,
-  ) => void;
   private onRemoveGame: (id: string) => void;
   private onShowFailedEdgeGuards: (session: SessionGroup) => void;
   private sortOrder: "newest" | "oldest" = "newest";
@@ -47,13 +43,11 @@ export class MatchupViewController {
   constructor(
     container: HTMLElement,
     onSelectGame: (summary: GameSummary) => void,
-    onManualPerspectiveSet: (summary: GameSummary, port: 0 | 1 | 2 | 3) => void,
     onRemoveGame: (id: string) => void,
     onShowFailedEdgeGuards: (session: SessionGroup) => void,
   ) {
     this.container = container;
     this.onSelectGame = onSelectGame;
-    this.onManualPerspectiveSet = onManualPerspectiveSet;
     this.onRemoveGame = onRemoveGame;
     this.onShowFailedEdgeGuards = onShowFailedEdgeGuards;
   }
@@ -153,7 +147,6 @@ export class MatchupViewController {
         this.render(myChar, oppChar, summaries, identity);
       },
       this.onSelectGame,
-      this.onManualPerspectiveSet,
       this.onRemoveGame,
       this.onShowFailedEdgeGuards,
     );

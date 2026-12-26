@@ -45,6 +45,7 @@ import {
 import { drawStageMatureSakuraTree } from "./renderer/stage/decorations.js";
 import { Camera } from "./camera.js";
 import { TRANSLATIONS } from "./i18n.js";
+import { withPlaybackPlayerNames } from "./match/playbackPlayerNames.js";
 import {
   extractPauseMarkers,
   findPauseNearFrame,
@@ -203,6 +204,42 @@ function makeReplay(opts: {
 }
 
 describe("playbackTimeline", () => {
+  it("uses corrected port labels in playback without changing the recording", () => {
+    const replay = makeReplay({
+      ongoingCount: 1,
+      playerNames: ["Alice", "Bob", "Spectator", ""],
+    });
+    const loaded = {
+      replay,
+      sourceName: "match.rmgr",
+      recordedAt: new Date(replay.header.recordedAtEpochMillis),
+    };
+    const summary = {
+      ports: [
+        {
+          port: 1 as const,
+          playerName: "Robert",
+          characterId: 1,
+          finalStocks: 2,
+        },
+        { port: 0 as const, playerName: "", characterId: 5, finalStocks: 0 },
+      ],
+    };
+    const playback = withPlaybackPlayerNames(loaded, summary);
+
+    expect(formatPausingPlayer(playback.replay, 1)).toBe("Robert (P2)");
+    expect(formatPausingPlayer(playback.replay, 0)).toBe("P1");
+    expect(playback.replay.matchStart.playerNames[2]).toBe("Spectator");
+    expect(playback.replay.frames).toBe(replay.frames);
+    expect(replay.matchStart.playerNames).toEqual([
+      "Alice",
+      "Bob",
+      "Spectator",
+      "",
+    ]);
+    expect(withPlaybackPlayerNames(playback, summary)).toBe(playback);
+  });
+
   it("computes unchanged bounds for v3 replays without countdown", () => {
     const replay = makeReplay({ ongoingCount: 600 });
     expect(getPlaybackTimelineBounds(replay)).toEqual({

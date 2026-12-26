@@ -14,31 +14,60 @@ body {
   --accent-hover: var(--rm-cta-hover);
 }
 
-/* Dark/light button */
-#appearance {
+.header-icon-select {
   display: grid;
+  flex: none;
   place-items: center;
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  background: none;
-  color: var(--text);
-  border: 1px solid var(--panel-border);
   border-radius: 6px;
+  color: var(--text);
+}
+.header-icon-select > * {
+  grid-area: 1 / 1;
+}
+.header-icon-select > .header-select {
+  appearance: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: inherit;
+  background-color: var(--btn-secondary-bg);
+  color: transparent;
+  font: inherit;
   cursor: pointer;
 }
-#appearance:hover {
-  background: var(--rm-tint);
+.header-icon-select > .header-select option {
+  background-color: var(--panel);
+  color: var(--text);
 }
-#appearance svg {
-  width: 17px;
-  height: 17px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.header-icon-select > svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+.header-icon-select [data-appearance-icon] {
+  display: none;
+}
+.header-icon-select:has(option[value="system"]:checked)
+  [data-appearance-icon="system"],
+.header-icon-select:has(option[value="light"]:checked)
+  [data-appearance-icon="light"],
+.header-icon-select:has(option[value="dark"]:checked)
+  [data-appearance-icon="dark"] {
+  display: inline;
+}
+@media (forced-colors: active) {
+  .header-icon-select {
+    outline: 1px solid ButtonText;
+  }
+  .header-icon-select > .header-select {
+    opacity: 0;
+  }
+  .header-icon-select:has(> .header-select:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
 }
 
 @media (max-width: 850px) {

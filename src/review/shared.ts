@@ -1,7 +1,7 @@
 import { libraryStorage } from "../data/libraryStorage";
 import { format, type Entry } from "./model";
 import type { GameSummary } from "../data/gameSummary";
-import type { Identity } from "../data/identity";
+import type { Identity, Perspective } from "../data/identity";
 import type { Replay } from "@hopskipnfall/rmgr";
 import { characterIconUrl } from "../characterIcons";
 import { characterName } from "../lookups";
@@ -10,9 +10,12 @@ import type { MatchViewController } from "../match/matchView";
 export interface Library {
   games(): GameSummary[];
   identity(): Identity;
-  setPlayer(name: string): void;
+  setIdentity(identity: Identity): void;
+  editNames?(games: readonly GameSummary[]): void;
+  correctPlayers(changes: Map<string, Perspective | null>): Promise<void>;
   read(game: GameSummary): Promise<Replay>;
   desktop: boolean;
+  folderConfigured?: boolean;
   manage?(game: GameSummary): void;
   archived?(game: GameSummary): boolean;
   standalone?: boolean;
