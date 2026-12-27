@@ -1,10 +1,40 @@
-/* Keep the game title and controls stable as a review changes game or moment. */
+#stageWrap {
+  container-type: inline-size;
+}
 #watchBar.rm {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  padding: 10px 18px 0;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 35;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--bg) 93%, transparent);
+  border-bottom: 1px solid var(--panel-border);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
   gap: 14px;
+}
+#watchBar.rm:is(.revealed, :hover, :has(:focus-visible)) {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  #watchBar.rm {
+    transition: none;
+  }
+}
+.moment-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+}
+#reviewList .rm-controls .moment-heading button {
+  padding: 2px 8px;
+  line-height: 1;
+  font-size: 20px;
 }
 .watch-context,
 .watch-games,
@@ -310,9 +340,6 @@
   }
 }
 @media (max-width: 860px) {
-  #watchBar.rm {
-    flex-wrap: wrap;
-  }
   #matchView #reviewList {
     width: auto;
     min-height: 0;
@@ -323,5 +350,33 @@
   }
   .watch-tools {
     flex-wrap: wrap;
+  }
+}
+
+@container (max-width: 670px) {
+  #watchBar.rm {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  #watchBar .watch-tools button {
+    padding: 6px;
+  }
+  #watchBar .watch-title small {
+    display: none;
+  }
+  .watch-title b {
+    font-size: 13px;
+  }
+  .watch-context {
+    gap: 6px;
+  }
+}
+@container (max-width: 510px) {
+  #watchBar.rm,
+  .watch-tools {
+    flex-wrap: wrap;
+  }
+  .watch-tools {
+    margin-left: auto;
   }
 }

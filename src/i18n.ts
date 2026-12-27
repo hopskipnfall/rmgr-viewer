@@ -54,7 +54,6 @@ export interface Translations {
   notOnScreen: string;
 
   // Match stats
-  perspectiveTitle: string;
   matchStats: string;
   statsCollapseTitle: string;
   neutralHeatmapTitle: string;
@@ -791,7 +790,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     hitstunUnit: (f) => ` (${f}f hitstun)`,
     notOnScreen: "not on screen",
 
-    perspectiveTitle: "Perspective",
     matchStats: "Match Stats",
     statsCollapseTitle: "Collapse / expand Match Stats",
     neutralHeatmapTitle: "Neutral Heatmap",
@@ -1258,7 +1256,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     vodYouTubeLabel: "YouTube",
     vodAnnotatorLabel: "VOD Annotator",
     vodAnnotatorNeedsPerspectiveTitle:
-      "Select a perspective to open this game in Vod Annotator",
+      "No player data available for Vod Annotator",
     openInVodAnnotatorTitle:
       "Open this game's neutral wins/losses and comments, synced to the attached YouTube video, in Vod Annotator",
     neutralOpeningsGroupTitle: (count) => `Neutral Openings (${count})`,
@@ -1574,7 +1572,6 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     hitstunUnit: (f) => ` (${f}F 硬直)`,
     notOnScreen: "画面外",
 
-    perspectiveTitle: "視点",
     matchStats: "対戦データ",
     statsCollapseTitle: "対戦データの折りたたみ / 展開",
     neutralHeatmapTitle: "ニュートラルヒートマップ",
@@ -2021,7 +2018,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     vodYouTubeLabel: "YouTube",
     vodAnnotatorLabel: "VOD Annotator",
     vodAnnotatorNeedsPerspectiveTitle:
-      "Vod Annotatorで開くには視点を選択してください",
+      "Vod Annotatorで使用できるプレイヤーデータがありません",
     openInVodAnnotatorTitle:
       "このゲームの立ち回りの勝ち/負けとコメントを、リンク済みのYouTube動画と共にVod Annotatorで開く",
     neutralOpeningsGroupTitle: (count) => `差し込み成功 (${count})`,
