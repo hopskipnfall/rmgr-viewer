@@ -101,8 +101,7 @@ body {
       #446bff18
     );
 }
-.gameRow:has(> :is(.game, .manageGame):is(:hover, :focus-visible))
-  > .gameArt {
+.gameRow:has(> :is(.game, .manageGame):is(:hover, :focus-visible)) > .gameArt {
   display: grid;
   place-items: center;
 }
