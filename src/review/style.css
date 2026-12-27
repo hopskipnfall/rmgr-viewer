@@ -1262,3 +1262,69 @@ body .rm .rm-top button:disabled {
   display: inline;
   font-size: inherit;
 }
+.rm .rm-progress-title {
+  gap: 24px;
+}
+.rm .matchup-pickers {
+  gap: 12px;
+  align-items: flex-end;
+}
+.rm .fighter-picker {
+  width: clamp(175px, 20vw, 230px);
+}
+.rm .matchup-pickers small {
+  margin-bottom: 5px;
+}
+.rm .versus,
+.rm .progress-format > span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--text-dim);
+}
+.rm .fighter-picker .custom-dropdown-trigger {
+  background: var(--panel);
+  border-color: var(--panel-border);
+  min-height: 44px;
+  padding: 5px 10px;
+}
+.rm .fighter-picker .custom-dropdown-menu {
+  min-width: 225px;
+  background: var(--panel);
+}
+.rm .fighter-picker .custom-dropdown-icon {
+  width: 30px;
+  height: 30px;
+}
+.rm .fighter-picker .pin-order {
+  width: 100%;
+  border-radius: 0;
+  border-top: 1px solid var(--panel-border);
+  font-size: 13px;
+  text-align: left;
+}
+.rm .progress-format select {
+  min-height: 44px;
+}
+.rm .progress-filters {
+  margin-top: 14px;
+}
+@media (max-width: 620px) {
+  .rm .matchup-pickers {
+    gap: 5px;
+  }
+  .rm .fighter-picker {
+    width: calc(50% - 17px);
+  }
+  .rm #rmOpp .custom-dropdown-menu {
+    left: auto;
+  }
+  .rm .progress-format {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rm .progress-format small {
+    margin: 0;
+  }
+}

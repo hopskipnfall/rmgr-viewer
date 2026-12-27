@@ -1,3 +1,4 @@
+import { matchupControls, mountPickers } from "./progressPickers";
 import { libraryStorage } from "../data/libraryStorage";
 import { INDEX_ONLY, ANALYSIS_VERSION } from "../data/analysisVersion";
 import type { GameSummary } from "../data/gameSummary";
@@ -23,7 +24,6 @@ import {
   format,
   categories,
   history,
-  pairing,
   periods,
   record,
   result,
@@ -94,9 +94,15 @@ const isPinned = (e: Entry) =>
   !!libraryStorage().getItem(pinKey(e.me.characterId));
 function pairs(rows: Entry[]) {
   const first = new Map<string, Entry>();
-  for (const e of rows) if (!first.has(e.pair)) first.set(e.pair, e);
+  for (const e of rows) {
+    const previous = first.get(e.pair);
+    if (!previous || previous.game.recordedAt < e.game.recordedAt)
+      first.set(e.pair, e);
+  }
   return [...first.values()].sort(
-    (a, b) => Number(isPinned(b)) - Number(isPinned(a)),
+    (a, b) =>
+      Number(isPinned(b)) - Number(isPinned(a)) ||
+      b.game.recordedAt.getTime() - a.game.recordedAt.getTime(),
   );
 }
 let pinsMigrated = false;
@@ -432,13 +438,8 @@ function progress() {
   const comparison = previous.length
     ? count(new Set(previous.map((e) => e.session)).size, "session")
     : "No earlier games";
-  const heading = `<div class="rm-row rm-progress-title"><h1>Progress</h1>${select(
-    "rmMatchup",
-    "Matchup",
-    pairs(entries).map(pairing),
-    pairs(entries).findIndex((e) => e.pair === entry.pair),
-  )}${btn("pin", isPinned(entry) ? "★ Pinned" : "☆ Pin " + char(entry.me.characterId), "link")}
- <div class="rm-row push">${select("rmOpponent", "Opponent", ["All opponents", ...opponents()], opponents().indexOf(opponent) + 1)}${select("rmMode", "Comparison", ["Latest vs. previous five", "Last five vs. five before", "Latest vs. all earlier"], mode)}</div></div>${identityReviewLink()}
+  const heading = `<div class="rm-row rm-progress-title"><h1>Progress</h1>${matchupControls(pairs(entries), entry)}</div>
+ <div class="rm-row progress-filters">${identityReviewLink()}<div class="rm-row push">${select("rmOpponent", "Opponent", ["All opponents", ...opponents()], opponents().indexOf(opponent) + 1)}${select("rmMode", "Comparison", ["Latest vs. previous five", "Last five vs. five before", "Latest vs. all earlier"], mode)}</div></div>
 `;
   if (entry.game.analysisVersion === INDEX_ONLY)
     return (
@@ -494,7 +495,10 @@ function scanButtons() {
       b.textContent = scanning ? "Scanning…" : "Rescan";
   }
 }
+let clearPickers: (() => void) | undefined;
 function render() {
+  clearPickers?.();
+  clearPickers = undefined;
   closeGameMenu();
   if (host.hidden) return;
   const empty = !sessions.length;
@@ -502,6 +506,20 @@ function render() {
   app.innerHTML = empty
     ? `${sessionLink ? allSessions : ""}${welcome()}`
     : `<div class="rm-wrap">${progressPage() ? "" : `<div class="rm-row rm-top"><small>${count(sessions.length, "session")} · ${count(lib.games().length)}</small><div class="rm-row push">${imports()}</div></div>`}${progressPage() ? progress() : library()}</div>`;
+  if (app.querySelector("#rmMe")) {
+    clearPickers = mountPickers(
+      app,
+      pairs(entries),
+      entry,
+      isPinned,
+      (next) => {
+        entry = next;
+        progressID = next.pair;
+        opponent = "";
+        render();
+      },
+    );
+  }
   scanButtons();
 }
 function openGameMenu(trigger: HTMLButtonElement, pointer?: MouseEvent) {
@@ -623,7 +641,11 @@ function act(cmd: string, i: number) {
       const k = pinKey(entry.me.characterId);
       if (isPinned(entry)) libraryStorage().removeItem(k);
       else libraryStorage().setItem(k, "1");
-      break;
+      render();
+      app
+        .querySelector<HTMLButtonElement>("#rmMe button")
+        ?.focus({ preventScroll: true });
+      return;
     }
     case "trend":
       trend = i;
@@ -782,11 +804,6 @@ export const review = {
         i = +t.value;
       status.textContent = "";
       switch (t.id) {
-        case "rmMatchup":
-          entry = pairs(entries)[i]!;
-          progressID = entry.pair;
-          opponent = "";
-          break;
         case "rmMode":
           mode = i;
           break;
@@ -806,6 +823,10 @@ export const review = {
   },
   visible(show: boolean, id?: string) {
     closeGameMenu();
+    if (!show) {
+      clearPickers?.();
+      clearPickers = undefined;
+    }
     sessionLink = id;
     host.classList.toggle("session-detail", !!id);
     player.hide(show);
