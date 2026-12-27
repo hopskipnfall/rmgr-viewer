@@ -54,6 +54,7 @@ export interface Translations {
   notOnScreen: string;
 
   // Match stats
+  perspectiveTitle: string;
   matchStats: string;
   statsCollapseTitle: string;
   neutralHeatmapTitle: string;
@@ -791,6 +792,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     hitstunUnit: (f) => ` (${f}f hitstun)`,
     notOnScreen: "not on screen",
 
+    perspectiveTitle: "Perspective",
     matchStats: "Match Stats",
     statsCollapseTitle: "Collapse / expand Match Stats",
     neutralHeatmapTitle: "Neutral Heatmap",
@@ -1574,6 +1576,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     hitstunUnit: (f) => ` (${f}F 硬直)`,
     notOnScreen: "画面外",
 
+    perspectiveTitle: "視点",
     matchStats: "対戦データ",
     statsCollapseTitle: "対戦データの折りたたみ / 展開",
     neutralHeatmapTitle: "ニュートラルヒートマップ",

@@ -21,6 +21,7 @@ import {
   clock,
   char,
   fighterLabel,
+  icon,
   formatBadge,
   wire,
   type Library,
@@ -158,14 +159,40 @@ export function createPlayer(
     GameSummary,
     { source: GameSummary["source"]; port: number; moments: Moment[] }
   >();
+  function spectatorControls(spectating: boolean) {
+    const widget = el("perspectiveWidget");
+    widget.hidden = !spectating || game.ports.length !== 2;
+    if (widget.hidden) return;
+    const toggle = el("perspectiveToggle");
+    toggle.innerHTML = game.ports
+      .map(
+        (p) =>
+          `<button type="button" aria-pressed="${player.viewingPort === p.port}">${icon(p.characterId)}<span>${esc(p.playerName || "P" + (p.port + 1))}</span></button>`,
+      )
+      .join("");
+    const buttons = toggle.querySelectorAll("button");
+    buttons.forEach((button, i) => {
+      button.onclick = () => {
+        player.selectPerspective(game.ports[i]!.port);
+        buttons.forEach((b, j) =>
+          b.setAttribute(
+            "aria-pressed",
+            String(player.viewingPort === game.ports[j]!.port),
+          ),
+        );
+      };
+    });
+  }
   function toolbar() {
     const i = sessionIndex();
     const e = identityEntry();
     const group = games();
+    const { kind } = resolveIdentity(game, lib.identity());
+    spectatorControls(kind === "neither" || kind === "satOut");
     const askIdentity =
       !e &&
       game.ports.length === 2 &&
-      resolveIdentity(game, lib.identity()).kind === "unknown" &&
+      kind === "unknown" &&
       lib.games().some(({ id }) => id === game.id);
     const opponent =
       e?.opp.playerName ||

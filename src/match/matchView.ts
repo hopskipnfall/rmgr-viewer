@@ -2071,6 +2071,8 @@ export class MatchViewController {
     if (this.twelveCbNextMatchBtn) {
       this.twelveCbNextMatchBtn.title = tr.twelveCbNextMatchTitle;
     }
+    document.getElementById("perspectiveHeaderTitle")!.textContent =
+      tr.perspectiveTitle;
     if (this.matchStatsHeaderTitle)
       this.matchStatsHeaderTitle.textContent = tr.matchStats;
     if (this.statsEmpty) this.statsEmpty.textContent = tr.statsEmpty;
@@ -6022,6 +6024,9 @@ export class MatchViewController {
   }
   public get activeReplay() {
     return this.currentReplay;
+  }
+  public get viewingPort() {
+    return this.perspectivePort;
   }
   public get activeGameId() {
     return this.currentReplayId;

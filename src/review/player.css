@@ -380,3 +380,40 @@
     margin-left: auto;
   }
 }
+#perspectiveWidget {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  padding: 9px 10px;
+  border-radius: 8px;
+}
+#perspectiveWidget h2 {
+  font: 600 12px var(--rm-font);
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin: 0 0 7px;
+}
+#perspectiveToggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#perspectiveToggle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 13px;
+  padding: 4px 7px;
+  border-color: var(--panel-border);
+}
+#perspectiveToggle button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: var(--accent-subtle);
+}
+#perspectiveToggle span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
