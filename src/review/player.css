@@ -56,6 +56,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.watch-title .rm-icon {
+  width: 1.35em;
+  height: 1.35em;
+  vertical-align: middle;
+  margin-right: 4px;
+}
 .watch-title b {
   font-size: 16px;
   font-weight: 650;

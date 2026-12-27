@@ -61,11 +61,12 @@ export const icon = (id: number) =>
     ? `<img class="rm-icon" alt="" src="${characterIconUrl(id)}">`
     : "";
 export const char = (id: number) => characterName(id).replace(" 🇯🇵", "");
-export function fighterLabel(g: GameSummary, e?: Entry) {
+export function fighterLabel(g: GameSummary, e?: Entry, withIcons = false) {
   const ports = e ? [e.me, e.opp] : g.ports;
   return ports
     .map(
       (p, i) =>
+        (withIcons ? icon(p.characterId) : "") +
         esc(char(p.characterId)) +
         (e && i === 0 ? ' <span class="rm-you">You</span>' : ""),
     )

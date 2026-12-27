@@ -206,7 +206,7 @@ export function createPlayer(
        </div>`
         : "";
     bar.innerHTML = `<div class="watch-context">${gameNav}
-       <div class="watch-title"><b>${fighterLabel(game, e)}</b>
+       <div class="watch-title"><b>${fighterLabel(game, e, true)}</b>
         <small>${esc(opponent)} · ${day(game.recordedAt)} · ${clock(game.recordedAt)}${format(game) === "Other" ? "" : " · " + formatBadge(game)}</small>
        </div></div>
       <div class="watch-tools">
