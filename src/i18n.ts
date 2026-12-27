@@ -680,6 +680,7 @@ export interface Translations {
   searchSessionLabel: string;
   searchAnySession: string;
   searchPlayerLabel: string;
+  searchMe: string;
   searchAnyPlayer: string;
   searchPlayerCharacterLabel: string;
   searchOpponentCharacterLabel: string;
@@ -1258,7 +1259,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     vodYouTubeLabel: "YouTube",
     vodAnnotatorLabel: "VOD Annotator",
     vodAnnotatorNeedsPerspectiveTitle:
-      "Select a perspective to open this game in Vod Annotator",
+      "No player data available for Vod Annotator",
     openInVodAnnotatorTitle:
       "Open this game's neutral wins/losses and comments, synced to the attached YouTube video, in Vod Annotator",
     neutralOpeningsGroupTitle: (count) => `Neutral Openings (${count})`,
@@ -1460,6 +1461,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     searchSessionLabel: "Session",
     searchAnySession: "Any session",
     searchPlayerLabel: "Edge guard by",
+    searchMe: "Me",
     searchAnyPlayer: "Any player",
     searchPlayerCharacterLabel: "Player character",
     searchOpponentCharacterLabel: "Opponent character",
@@ -2021,7 +2023,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     vodYouTubeLabel: "YouTube",
     vodAnnotatorLabel: "VOD Annotator",
     vodAnnotatorNeedsPerspectiveTitle:
-      "Vod Annotatorで開くには視点を選択してください",
+      "Vod Annotatorで使用できるプレイヤーデータがありません",
     openInVodAnnotatorTitle:
       "このゲームの立ち回りの勝ち/負けとコメントを、リンク済みのYouTube動画と共にVod Annotatorで開く",
     neutralOpeningsGroupTitle: (count) => `差し込み成功 (${count})`,
@@ -2220,6 +2222,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     searchSessionLabel: "セッション",
     searchAnySession: "すべてのセッション",
     searchPlayerLabel: "プレイヤー",
+    searchMe: "自分",
     searchAnyPlayer: "すべてのプレイヤー",
     searchPlayerCharacterLabel: "自分のキャラ",
     searchOpponentCharacterLabel: "相手のキャラ",

@@ -2,6 +2,15 @@ import type { StartingAreaBox } from "./playlist.js";
 
 export type SearchType = "edgeGuards" | "combos";
 
+export const comboDefaults = {
+  type: "combos",
+  me: true,
+  playerName: null,
+  minAttacks: 4,
+  killed: true,
+  allowGaps: true,
+} as const;
+
 export type PreviewSectionName = "character" | "items" | "stage";
 
 export interface SearchRouteCriteria {
@@ -9,6 +18,8 @@ export interface SearchRouteCriteria {
   /** Edge guards only. */
   readonly result: "success" | "failure" | null;
   readonly sessionId: string | null;
+  /** Resolve the attacker separately in each game, independent of the recorded tag. */
+  readonly me?: boolean;
   readonly playerName: string | null;
   readonly playerCharacterId: number | null;
   readonly opponentCharacterId: number | null;
@@ -16,7 +27,7 @@ export interface SearchRouteCriteria {
   readonly startingAreaBox: StartingAreaBox | null;
   /** Combos only: who the combo was done on (playerName is who did it). */
   readonly victimName: string | null;
-  /** Combos only: minimum hits (null = the default, 3). */
+  /** Combos only: minimum attacks (null = the default, 4). */
   readonly minAttacks: number | null;
   /** Combos only: true = KO'd, false = didn't, null = either. */
   readonly killed: boolean | null;
@@ -174,21 +185,35 @@ export function parseRoute(hash: string): Route {
       : "";
     const params = new URLSearchParams(queryStr);
     const result = params.get("result");
+    const combos = params.get("type") === "combos";
     const ko = params.get("ko");
+    const playerName = params.get("player");
     return {
       view: "search",
-      type: params.get("type") === "combos" ? "combos" : "edgeGuards",
+      type: combos ? "combos" : "edgeGuards",
       result: result === "success" || result === "failure" ? result : null,
       sessionId: params.get("sessionId"),
-      playerName: params.get("player"),
+      playerName,
+      ...(combos && !playerName && params.get("me") !== "0"
+        ? { me: true }
+        : {}),
       playerCharacterId: parseIntParam(params, "playerChar"),
       opponentCharacterId: parseIntParam(params, "oppChar"),
       jumpCount: parseIntParam(params, "jumps"),
       startingAreaBox: parseAreaBox(params),
       victimName: params.get("victim"),
       minAttacks: parseIntParam(params, "minAttacks"),
-      killed: ko === "1" ? true : ko === "0" ? false : null,
-      allowGaps: params.get("gaps") === "1",
+      killed:
+        ko === null && combos
+          ? comboDefaults.killed
+          : ko === "1"
+            ? true
+            : ko === "0"
+              ? false
+              : null,
+      allowGaps: params.has("gaps")
+        ? params.get("gaps") === "1"
+        : combos && comboDefaults.allowGaps,
     };
   }
   return { view: "library" };
@@ -277,7 +302,12 @@ export function navigateToSearch(criteria: SearchRouteCriteria): void {
 /** The #/search URL for `criteria` - parseRoute() reads it back unchanged. */
 export function searchHash(criteria: SearchRouteCriteria): string {
   const params = new URLSearchParams();
-  if (criteria.type === "combos") params.set("type", "combos");
+  if (criteria.type === "combos") {
+    params.set("type", "combos");
+    if (!criteria.me && !criteria.playerName) params.set("me", "0");
+    if (criteria.killed === null) params.set("ko", "any");
+    if (!criteria.allowGaps) params.set("gaps", "0");
+  }
   if (criteria.result) params.set("result", criteria.result);
   if (criteria.sessionId) params.set("sessionId", criteria.sessionId);
   if (criteria.playerName) params.set("player", criteria.playerName);

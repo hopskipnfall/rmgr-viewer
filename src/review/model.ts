@@ -14,7 +14,7 @@ import { type Replay, type PortIndex } from "@hopskipnfall/rmgr";
 import type { GameSummary, GamePortSummary } from "../data/gameSummary";
 import { groupGamesIntoSessions, type SessionGroup } from "../data/session";
 import { resolvePerspectivePort, type Identity } from "../data/identity";
-import { getCharacterGroup, characterName } from "../lookups";
+import { getCharacterGroup } from "../lookups";
 
 export const categories = [
   "Neutral",
@@ -33,7 +33,6 @@ export type Moment = {
 };
 export const version = (id: number) =>
   ({ jp: "NTSC-J", na: "NTSC-U", remix: "Remix" })[getCharacterGroup(id)];
-export const fighter = (id: number) => characterName(id).replace(" 🇯🇵", "");
 export function analyze(r: Replay, port: PortIndex): Moment[] {
   const openings = computeNeutralHitEvents(r),
     edges = computeEdgeGuardEvents(r),
@@ -99,6 +98,12 @@ export type Entry = {
   pair: string;
 };
 export type Session = { group: SessionGroup; entries: Entry[] };
+const rulesFor = (game: GameSummary) => game.rules ?? "Unknown";
+const statsVersionFor = (game: GameSummary) =>
+  game.analysisVersion ?? ANALYSIS_VERSION;
+const hasDistinctJRom = (game: GameSummary, characterId: number) =>
+  game.romRegion === "J" && getCharacterGroup(characterId) === "na";
+
 export function sessionsFor(
   games: GameSummary[],
   identity: Identity,
@@ -124,13 +129,9 @@ export function sessionsFor(
               "/" +
               opp.characterId +
               "/" +
-              (game.rules ?? "Unknown") +
-              (game.romRegion === "J" &&
-              getCharacterGroup(me.characterId) === "na"
-                ? "/J-ROM"
-                : "") +
-              (game.analysisVersion === undefined ||
-              game.analysisVersion === ANALYSIS_VERSION
+              rulesFor(game) +
+              (hasDistinctJRom(game, me.characterId) ? "/J-ROM" : "") +
+              (statsVersionFor(game) === ANALYSIS_VERSION
                 ? ""
                 : "/stats-" + game.analysisVersion),
           },
@@ -146,31 +147,42 @@ export function format(game: GameSummary) {
     game.romRegion,
   );
 }
-export function pairing({ me, opp, game }: Entry) {
-  const f = format(game);
-  const variant = (id: number) => version(id).replace("NTSC-", "");
-  const suffix =
-    f === "J" || f === "U"
-      ? f
-      : f +
-        " · " +
-        variant(me.characterId) +
-        "/" +
-        variant(opp.characterId) +
-        (f === "Remix" ? " · " + (game.rules ?? "Unknown") + " rules" : "");
-  return (
-    fighter(me.characterId) +
-    " vs. " +
-    fighter(opp.characterId) +
-    " · " +
-    suffix +
-    (game.analysisVersion === INDEX_ONLY
-      ? " · Not analyzed"
-      : game.analysisVersion !== undefined &&
-          game.analysisVersion !== ANALYSIS_VERSION
-        ? " · Stats v" + game.analysisVersion
-        : "")
+export function chooseMatchup(
+  options: Entry[],
+  current: Entry,
+  side: "me" | "opp",
+  id: number,
+): Entry {
+  const allowed = options.filter(
+    (entry) =>
+      entry[side].characterId === id &&
+      (side === "me" || entry.me.characterId === current.me.characterId),
   );
+  const other = side === "me" ? "opp" : "me";
+  const sameOther = allowed.filter(
+    (entry) => entry[other].characterId === current[other].characterId,
+  );
+  const candidates = sameOther.length ? sameOther : allowed;
+  return (
+    candidates.find((entry) => entry.pair === current.pair) ??
+    candidates.find(
+      ({ game }) =>
+        rulesFor(game) === rulesFor(current.game) &&
+        statsVersionFor(game) === statsVersionFor(current.game),
+    ) ??
+    candidates[0] ??
+    current
+  );
+}
+
+export function formatLabel({ me, game }: Entry): string {
+  const labels = [rulesFor(game) + " rules"];
+  if (hasDistinctJRom(game, me.characterId)) labels.push("J ROM");
+  const statsVersion = statsVersionFor(game);
+  if (statsVersion === INDEX_ONLY) labels.push("Not analyzed");
+  else if (statsVersion !== ANALYSIS_VERSION)
+    labels.push("Stats v" + statsVersion);
+  return labels.join(" · ");
 }
 export function result({ game, me, opp }: Entry) {
   if (

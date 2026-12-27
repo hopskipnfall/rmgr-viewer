@@ -105,7 +105,6 @@ export function createIdentityDialogs(
   function correction(
     game: GameSummary,
     sessionGames: readonly GameSummary[],
-    manage?: () => void,
     scope: "game" | "session" = "game",
   ) {
     renderChoice(
@@ -114,7 +113,6 @@ export function createIdentityDialogs(
       game,
       sessionGames,
       afterSave,
-      manage,
       scope,
     );
   }

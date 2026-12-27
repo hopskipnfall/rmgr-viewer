@@ -11,7 +11,11 @@ import { BreakdownTable } from "../library/breakdownTable.js";
 import { GameList } from "../library/gameList.js";
 import { MatchupChipSelector } from "../library/matchupChipSelector.js";
 import { MatchupStatsView } from "../library/matchupStatsView.js";
-import { searchHash, type SearchRouteCriteria } from "../router.js";
+import {
+  comboDefaults,
+  searchHash,
+  type SearchRouteCriteria,
+} from "../router.js";
 import { loadSessionComment, saveSessionComment } from "../sessionComments.js";
 
 /** No filters: the base every quick search starts from. */
@@ -60,15 +64,19 @@ export function sessionQuickSearchLinks(
     },
     {
       labelKey: "quickSearchCombos",
-      href: searchHash({ ...EMPTY_CRITERIA, sessionId, type: "combos" }),
+      href: searchHash({
+        ...EMPTY_CRITERIA,
+        ...comboDefaults,
+        sessionId,
+        killed: null,
+      }),
     },
     {
       labelKey: "quickSearchKillCombos",
       href: searchHash({
         ...EMPTY_CRITERIA,
         sessionId,
-        type: "combos",
-        killed: true,
+        ...comboDefaults,
       }),
     },
   ];

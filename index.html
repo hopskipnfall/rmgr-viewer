@@ -6512,87 +6512,6 @@
           color: #0369a1;
         }
       }
-      #perspectiveWidget {
-        flex-shrink: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 0;
-        background: var(--panel);
-        border: 1px solid var(--panel-border);
-        border-radius: 8px;
-        overflow: hidden;
-      }
-      #perspectiveWidgetHeader {
-        display: flex;
-        align-items: center;
-        padding: 8px 12px;
-        border-bottom: 1px solid var(--panel-border);
-        flex-shrink: 0;
-      }
-      #perspectiveWidgetHeader h2 {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--text-dim);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        margin: 0;
-      }
-      #perspectiveWidgetBody {
-        padding: 8px 10px;
-      }
-      #perspectiveToggle {
-        display: flex;
-        gap: 6px;
-        width: 100%;
-      }
-      .perspective-btn {
-        flex: 1;
-        font-size: 12px;
-        font-weight: 600;
-        padding: 7px 10px;
-        border-radius: 6px;
-        border: 1px solid var(--panel-border);
-        cursor: pointer;
-        background: var(--btn-secondary-bg);
-        color: var(--text-dim);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        transition:
-          background 0.12s,
-          border-color 0.12s,
-          color 0.12s,
-          box-shadow 0.12s;
-      }
-      .perspective-btn-icon {
-        width: 18px;
-        height: 18px;
-        flex-shrink: 0;
-      }
-      .perspective-btn span {
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .perspective-btn:hover {
-        background: var(--btn-secondary-hover);
-        color: var(--text);
-        border-color: var(--panel-border);
-      }
-      .perspective-btn.active {
-        background: #3b82f6;
-        border-color: #3b82f6;
-        color: #ffffff;
-        font-weight: 700;
-        box-shadow: 0 2px 10px rgba(59, 130, 246, 0.45);
-      }
-      .perspective-btn.active:hover {
-        background: #2563eb;
-        border-color: #2563eb;
-      }
       #statsPanel {
         padding: 10px 12px;
         display: flex;
@@ -7128,13 +7047,6 @@
         #viewModePipBtn {
           display: none !important;
         }
-        #perspectiveWidget {
-          order: 4;
-          width: 100%;
-          min-width: 0;
-          flex: 0 0 auto;
-          overflow: visible !important;
-        }
         #matchStats {
           order: 5;
           width: 100%;
@@ -7245,7 +7157,6 @@
           overflow: visible !important;
         }
         #vodWidgetHeader,
-        #perspectiveWidgetHeader,
         #matchStatsHeader,
         #neutralHeatmapHeader,
         #characterMetaHeader,
@@ -7262,7 +7173,6 @@
           box-shadow: 0 -16px 0 var(--bg);
         }
         #vodWidgetHeader::after,
-        #perspectiveWidgetHeader::after,
         #matchStatsHeader::after,
         #neutralHeatmapHeader::after,
         #characterMetaHeader::after,
@@ -7296,7 +7206,6 @@
             rgba(240, 249, 255, 0) 100%
           );
         }
-        [data-theme="light"] #perspectiveWidgetHeader,
         [data-theme="light"] #matchStatsHeader,
         [data-theme="light"] #neutralHeatmapHeader,
         [data-theme="light"] #characterMetaHeader,
@@ -7306,7 +7215,6 @@
         [data-theme="light"] #replayInfoHeader {
           background: #ffffff;
         }
-        [data-theme="light"] #perspectiveWidgetHeader::after,
         [data-theme="light"] #matchStatsHeader::after,
         [data-theme="light"] #neutralHeatmapHeader::after,
         [data-theme="light"] #characterMetaHeader::after,
@@ -7342,7 +7250,6 @@
             rgba(240, 249, 255, 0) 100%
           );
         }
-        :root:not([data-theme="dark"]) #perspectiveWidgetHeader,
         :root:not([data-theme="dark"]) #matchStatsHeader,
         :root:not([data-theme="dark"]) #neutralHeatmapHeader,
         :root:not([data-theme="dark"]) #characterMetaHeader,
@@ -7352,7 +7259,6 @@
         :root:not([data-theme="dark"]) #replayInfoHeader {
           background: #ffffff;
         }
-        :root:not([data-theme="dark"]) #perspectiveWidgetHeader::after,
         :root:not([data-theme="dark"]) #matchStatsHeader::after,
         :root:not([data-theme="dark"]) #neutralHeatmapHeader::after,
         :root:not([data-theme="dark"]) #characterMetaHeader::after,
@@ -7372,7 +7278,6 @@
       }
 
       @media (max-width: 480px) {
-        #perspectiveWidget,
         #matchStats,
         #neutralHeatmapSection,
         .situation-widget,
@@ -7520,7 +7425,6 @@
       hidden
     />
 
-    <div id="watchBar" class="rm" hidden></div>
     <dialog
       class="rm recording-dialog"
       id="reviewLoading"
@@ -7697,6 +7601,7 @@
         <aside class="rm" id="reviewList" hidden></aside>
         <!-- Center: Stage Canvas & Overlays -->
         <div id="stageWrap">
+          <div id="watchBar" class="rm" hidden></div>
           <div id="youtubePlayerWrap">
             <div id="youtubePlayerContainer"></div>
             <div id="pipVideoCatcher" class="pip-click-catcher" hidden></div>
@@ -7800,7 +7705,7 @@
             </section>
           </aside>
 
-          <!-- Right Sidebar: Perspective, Stats, & Situations -->
+          <!-- Right Sidebar: Stats & Situations -->
           <aside id="sidebar" class="match-sidebar right-sidebar">
             <div class="sidebar-header right-sidebar-header">
               <h2 id="statsSidebarHeaderTitle" class="sidebar-header-title">
@@ -8058,13 +7963,13 @@
                 </div>
               </div>
             </section>
-            <section id="perspectiveWidget">
-              <div id="perspectiveWidgetHeader">
-                <h2 id="perspectiveHeaderTitle">Perspective</h2>
-              </div>
-              <div id="perspectiveWidgetBody">
-                <div id="perspectiveToggle"></div>
-              </div>
+            <section id="perspectiveWidget" class="rm" hidden>
+              <h2 id="perspectiveHeaderTitle">Perspective</h2>
+              <div
+                id="perspectiveToggle"
+                role="group"
+                aria-labelledby="perspectiveHeaderTitle"
+              ></div>
             </section>
             <section id="matchStats">
               <div id="matchStatsHeader">

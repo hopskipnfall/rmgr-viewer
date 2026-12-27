@@ -1,11 +1,12 @@
 import { navigateToMatch, navigateToEdgeGuardWorkshop } from "../router";
 import { loadMatchNotes } from "../notes";
+import { resolveIdentity } from "../data/identity";
 import type { GameSummary } from "../data/gameSummary";
 import { stageGeometry } from "@hopskipnfall/rmgr-analysis/drawing";
 import { supportsNeutralAnalysis } from "@hopskipnfall/rmgr-analysis";
 import { t } from "../i18n";
 import "./player.css";
-import { analyze, sessionsFor, type Entry, type Moment } from "./model";
+import { analyze, format, sessionsFor, type Entry, type Moment } from "./model";
 import {
   choices,
   markChoice,
@@ -20,6 +21,7 @@ import {
   clock,
   char,
   fighterLabel,
+  icon,
   formatBadge,
   wire,
   type Library,
@@ -109,6 +111,23 @@ export function createPlayer(
   const player = lib.player,
     bar = el("watchBar"),
     panel = el("reviewList");
+  const stage = el("stageWrap");
+  let hideTimer: number | undefined;
+  function hideTools() {
+    window.clearTimeout(hideTimer);
+    bar.classList.remove("revealed");
+  }
+  function revealTools() {
+    if (bar.hidden) return;
+    bar.classList.add("revealed");
+    window.clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(hideTools, 1800);
+  }
+  stage.addEventListener("pointermove", revealTools);
+  stage.addEventListener("pointerdown", revealTools);
+  stage.addEventListener("pointerleave", (event) => {
+    if (event.pointerType !== "touch") hideTools();
+  });
   let game: GameSummary,
     rows: Entry[] = [],
     points: Point[] = [],
@@ -140,12 +159,41 @@ export function createPlayer(
     GameSummary,
     { source: GameSummary["source"]; port: number; moments: Moment[] }
   >();
+  function spectatorControls(spectating: boolean) {
+    const widget = el("perspectiveWidget");
+    widget.hidden = !spectating || game.ports.length !== 2;
+    if (widget.hidden) return;
+    const toggle = el("perspectiveToggle");
+    toggle.innerHTML = game.ports
+      .map(
+        (p) =>
+          `<button type="button" aria-pressed="${player.viewingPort === p.port}">${icon(p.characterId)}<span>${esc(p.playerName || "P" + (p.port + 1))}</span></button>`,
+      )
+      .join("");
+    const buttons = toggle.querySelectorAll("button");
+    buttons.forEach((button, i) => {
+      button.onclick = () => {
+        player.selectPerspective(game.ports[i]!.port);
+        buttons.forEach((b, j) =>
+          b.setAttribute(
+            "aria-pressed",
+            String(player.viewingPort === game.ports[j]!.port),
+          ),
+        );
+      };
+    });
+  }
   function toolbar() {
     const i = sessionIndex();
     const e = identityEntry();
     const group = games();
-    const canCorrect =
-      game.ports.length === 2 && lib.games().some(({ id }) => id === game.id);
+    const { kind } = resolveIdentity(game, lib.identity());
+    spectatorControls(kind === "neither" || kind === "satOut");
+    const askIdentity =
+      !e &&
+      game.ports.length === 2 &&
+      kind === "unknown" &&
+      lib.games().some(({ id }) => id === game.id);
     const opponent =
       e?.opp.playerName ||
       game.ports.map((p) => p.playerName || "P" + (p.port + 1)).join(" vs. ");
@@ -159,14 +207,14 @@ export function createPlayer(
         : "";
     bar.innerHTML = `<div class="watch-context">${gameNav}
        <div class="watch-title"><b>${fighterLabel(game, e)}</b>
-        <small>${esc(opponent)} · ${day(game.recordedAt)} · ${clock(game.recordedAt)} · ${formatBadge(game)}</small>
+        <small>${esc(opponent)} · ${day(game.recordedAt)} · ${clock(game.recordedAt)}${format(game) === "Other" ? "" : " · " + formatBadge(game)}</small>
        </div></div>
       <div class="watch-tools">
-       ${canCorrect ? '<button type="button" data-rm="correctPlayer" aria-haspopup="dialog">Which player are you?</button>' : ""}
+       ${askIdentity ? '<button type="button" data-rm="correctPlayer" aria-haspopup="dialog">Which player are you?</button>' : ""}
        <button data-rm="inspect" aria-controls="sidebar" title="Game statistics, inputs and settings">Inspect</button>
        <button data-rm="neutral" aria-controls="neutralSidebar" title="Neutral openings and notes">Neutral</button>
-       <button data-rm="review" aria-controls="reviewList" aria-expanded="${open}" class="${open ? "active" : "primary"}">${open ? "Close review" : "Review"}</button>
       </div>`;
+    revealTools();
     syncSidebarButtons();
   }
   function syncSidebarButtons() {
@@ -296,6 +344,13 @@ export function createPlayer(
       <div class="rm-events">${eventList()}</div>`;
       updateSelection();
     }
+    if (open)
+      panel
+        .querySelector(".rm-controls")
+        ?.insertAdjacentHTML(
+          "afterbegin",
+          '<div class="moment-heading">Moments<button data-rm="closeMoments" aria-label="Close moments" title="Close moments (Esc)">×</button></div>',
+        );
     player.resizeStageCanvas();
   }
   function seek(p: Point, newGame = false) {
@@ -469,24 +524,11 @@ export function createPlayer(
       case "correctPlayer":
         correct(game);
         break;
-      case "review":
-        open = !open;
-        if (open) {
-          const e = current();
-          if (
-            !points.length ||
-            !rows.some((x) => x.game.id === game.id) ||
-            filter === 8
-          ) {
-            void find(e ? [e] : [], filter === 8 ? 8 : 0, false);
-            return;
-          } else player.setLeftSidebarCollapsed(true);
-        } else {
-          token++;
-          loading = false;
-          release();
-        }
-        toolbar();
+      case "closeMoments":
+        token++;
+        loading = false;
+        release();
+        open = false;
         drawer();
         break;
       case "mark":
@@ -539,7 +581,6 @@ export function createPlayer(
         }
         open = false;
         drawer();
-        toolbar();
         player.toggleNeutral();
         break;
       case "previousGame":
@@ -614,7 +655,7 @@ export function createPlayer(
           : event.key === "]"
             ? "next"
             : event.key === "Escape"
-              ? "review"
+              ? "closeMoments"
               : null;
       if (!command) return;
       event.preventDefault();
@@ -679,6 +720,7 @@ export function createPlayer(
     },
     hide(reset: boolean) {
       if (reset) pending = undefined;
+      hideTools();
       bar.hidden = true;
       panel.hidden = true;
       token++;

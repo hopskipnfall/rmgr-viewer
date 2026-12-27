@@ -1,10 +1,40 @@
-/* Keep the game title and controls stable as a review changes game or moment. */
+#stageWrap {
+  container-type: inline-size;
+}
 #watchBar.rm {
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  padding: 10px 18px 0;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 35;
+  padding: 8px 12px;
+  background: color-mix(in srgb, var(--bg) 93%, transparent);
+  border-bottom: 1px solid var(--panel-border);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
   gap: 14px;
+}
+#watchBar.rm:is(.revealed, :hover, :has(:focus-visible)) {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  #watchBar.rm {
+    transition: none;
+  }
+}
+.moment-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+}
+#reviewList .rm-controls .moment-heading button {
+  padding: 2px 8px;
+  line-height: 1;
+  font-size: 20px;
 }
 .watch-context,
 .watch-games,
@@ -187,9 +217,14 @@
   font-family: var(--rm-font, system-ui, sans-serif);
 }
 #matchFooter :is(#playPause, #stepForward, #stepBack, #addNoteBtn),
-#matchView :is(#stageExpandBtn, #playlistPrevBtn, #playlistNextBtn) {
-  display: grid;
-  place-items: center;
+#matchView
+  :is(#stageBgBtn, #stageExpandBtn, #playlistPrevBtn, #playlistNextBtn) {
+  /* Keep the fallback text and the drawn icon on one line. In a grid the
+     text creates a second row even at zero font size. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
   width: var(--control-size, 32px);
   height: var(--control-size, 32px);
   padding: 0;
@@ -278,9 +313,6 @@
     100% 0
   );
 }
-#matchView #stageBgBtn {
-  font-size: 0;
-}
 #stageBgBtn::before {
   content: "";
   display: block;
@@ -308,9 +340,6 @@
   }
 }
 @media (max-width: 860px) {
-  #watchBar.rm {
-    flex-wrap: wrap;
-  }
   #matchView #reviewList {
     width: auto;
     min-height: 0;
@@ -322,4 +351,69 @@
   .watch-tools {
     flex-wrap: wrap;
   }
+}
+
+@container (max-width: 670px) {
+  #watchBar.rm {
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  #watchBar .watch-tools button {
+    padding: 6px;
+  }
+  #watchBar .watch-title small {
+    display: none;
+  }
+  .watch-title b {
+    font-size: 13px;
+  }
+  .watch-context {
+    gap: 6px;
+  }
+}
+@container (max-width: 510px) {
+  #watchBar.rm,
+  .watch-tools {
+    flex-wrap: wrap;
+  }
+  .watch-tools {
+    margin-left: auto;
+  }
+}
+#perspectiveWidget {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  padding: 9px 10px;
+  border-radius: 8px;
+}
+#perspectiveWidget h2 {
+  font: 600 12px var(--rm-font);
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  margin: 0 0 7px;
+}
+#perspectiveToggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#perspectiveToggle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 13px;
+  padding: 4px 7px;
+  border-color: var(--panel-border);
+}
+#perspectiveToggle button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: currentColor;
+  background: var(--accent-subtle);
+}
+#perspectiveToggle span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

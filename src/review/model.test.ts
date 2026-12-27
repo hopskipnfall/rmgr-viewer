@@ -7,7 +7,9 @@ import {
   type GameSummary,
 } from "../data/gameSummary";
 import {
+  chooseMatchup,
   format,
+  formatLabel,
   history,
   periods,
   sessionsFor,
@@ -103,5 +105,47 @@ it("keeps earlier stats and unprocessed games out of current comparisons", () =>
   expect(new Set(session!.entries.map((e) => e.pair)).size).toBe(3);
   expect(history([session!], session!.entries[0]!.pair)).toEqual([
     [session!.entries[0]],
+  ]);
+});
+
+it("chooses a recorded matchup by preservation, format, then recency", () => {
+  const current = { ...game(1, 0), rules: "J" as const };
+  const sameMatchup = { ...game(2, 1, 6), rules: "J" as const };
+  const sameFighters = { ...game(3, 2, 6), rules: "U" as const };
+  const differentOpponent = { ...game(4, 3, 6), rules: "J" as const };
+  differentOpponent.ports[1]!.characterId = 10;
+  const staleStats = {
+    ...game(5, 4, 6),
+    rules: "J" as const,
+    analysisVersion: -1,
+  };
+  const [session] = sessionsFor(
+    [current, sameMatchup, sameFighters, differentOpponent, staleStats],
+    createDefaultIdentity("George"),
+  );
+  const [initial, preferred, same, different, stale] = session!.entries;
+  expect(chooseMatchup(session!.entries, initial!, "me", 6)).toBe(preferred);
+  expect(chooseMatchup([same!, different!], initial!, "me", 6)).toBe(same);
+  expect(chooseMatchup([stale!, different!], initial!, "me", 6)).toBe(stale);
+  expect(chooseMatchup([different!], initial!, "me", 6)).toBe(different);
+  expect(chooseMatchup(session!.entries, initial!, "opp", 10)).toBe(initial);
+  expect(chooseMatchup(session!.entries, same!, "opp", 10)).toBe(different);
+});
+
+it("labels rules and stats variants for identical character IDs", () => {
+  const [session] = sessionsFor(
+    [
+      { ...game(1, 0, 6), rules: "J" },
+      { ...game(2, 1, 6), rules: "J", romRegion: "J" },
+      { ...game(3, 2, 6), rules: "U", analysisVersion: 10 },
+      { ...game(4, 3, 6), rules: "Other", analysisVersion: -1 },
+    ],
+    createDefaultIdentity("George"),
+  );
+  expect(session!.entries.map(formatLabel)).toEqual([
+    "J rules",
+    "J rules · J ROM",
+    "U rules · Stats v10",
+    "Other rules · Not analyzed",
   ]);
 });

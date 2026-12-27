@@ -23,6 +23,27 @@ const base: SearchRouteCriteria = {
 };
 
 describe("search route", () => {
+  it("defaults a session combo link to my KOs with short gaps", () => {
+    expect(parseRoute("#/search?type=combos&sessionId=s")).toMatchObject({
+      type: "combos",
+      sessionId: "s",
+      me: true,
+      playerName: null,
+      killed: true,
+      allowGaps: true,
+    });
+  });
+
+  it("preserves any attacker, any outcome, true combos and a literal tag named me", () => {
+    for (const playerName of [null, "me"]) {
+      const criteria = { ...base, type: "combos" as const, playerName };
+      expect(parseRoute(searchHash(criteria))).toEqual({
+        view: "search",
+        ...criteria,
+      });
+    }
+  });
+
   it("round-trips every combo filter through the URL", () => {
     const criteria: SearchRouteCriteria = {
       ...base,

@@ -96,7 +96,6 @@ import {
   extractAllQuickAttackPaths,
 } from "../renderer.js";
 import { sessionNeighbors } from "../data/sessionNavigation.js";
-import { characterIconUrl } from "../characterIcons.js";
 import { ActionStateId, characterName } from "../lookups.js";
 import {
   remixSettingFieldLabel,
@@ -213,7 +212,6 @@ export class MatchViewController {
   private matchupLinkWrap: HTMLDivElement;
   private matchupLinkBtn: HTMLButtonElement;
   private onViewMatchupCb?: (myChar: number, oppChar: number) => void;
-  private perspectiveToggleEl: HTMLDivElement;
   private statsCollapseBtn: HTMLButtonElement;
   private statsPanel: HTMLDivElement;
   private neutralHeatmapSection: HTMLElement;
@@ -603,9 +601,6 @@ export class MatchViewController {
     this.matchupLinkBtn = document.getElementById(
       "matchupLinkBtn",
     ) as HTMLButtonElement;
-    this.perspectiveToggleEl = document.getElementById(
-      "perspectiveToggle",
-    ) as HTMLDivElement;
     this.statsCollapseBtn = document.getElementById(
       "statsCollapseBtn",
     ) as HTMLButtonElement;
@@ -2076,11 +2071,8 @@ export class MatchViewController {
     if (this.twelveCbNextMatchBtn) {
       this.twelveCbNextMatchBtn.title = tr.twelveCbNextMatchTitle;
     }
-    const perspectiveTitleEl = document.getElementById(
-      "perspectiveHeaderTitle",
-    );
-    if (perspectiveTitleEl)
-      perspectiveTitleEl.textContent = tr.perspectiveTitle;
+    document.getElementById("perspectiveHeaderTitle")!.textContent =
+      tr.perspectiveTitle;
     if (this.matchStatsHeaderTitle)
       this.matchStatsHeaderTitle.textContent = tr.matchStats;
     if (this.statsEmpty) this.statsEmpty.textContent = tr.statsEmpty;
@@ -2291,7 +2283,6 @@ export class MatchViewController {
     if (this.currentReplay && this.currentLoaded) {
       this.renderReplayInfo(this.currentLoaded);
       this.buildPlayerPanels(this.currentReplay);
-      this.buildPerspectiveToggle(this.currentReplay);
       this.renderStatsPanel(this.currentReplay);
       this.renderNeutralHeatmapPanel(this.currentReplay);
       this.buildEventLog();
@@ -2881,27 +2872,6 @@ export class MatchViewController {
     }
   }
 
-  private buildPerspectiveToggle(replay: Replay): void {
-    this.perspectiveToggleEl.innerHTML = "";
-    const seated = getSeatedPorts(replay);
-    if (seated.length !== 2) return;
-
-    for (const port of seated) {
-      const btn = document.createElement("button");
-      btn.className = "perspective-btn";
-      const name = replay.matchStart.playerNames[port] || PORT_LABELS[port];
-      const iconUrl = characterIconUrl(
-        replay.matchSettings?.characterId[port] ?? -1,
-      );
-      btn.innerHTML = `${iconUrl ? `<img class="perspective-btn-icon" src="${iconUrl}" alt="" />` : ""}<span>${escapeHtml(name)}</span>`;
-
-      btn.addEventListener("click", () => this.selectPerspective(port));
-      this.perspectiveToggleEl.appendChild(btn);
-    }
-
-    this.highlightPerspective(seated);
-  }
-
   public refreshPerspectiveBaseline() {
     if (this.perspectivePort !== null)
       this.onPerspectiveChangedCb?.(this.perspectivePort);
@@ -2937,17 +2907,6 @@ export class MatchViewController {
       this.playback?.isPlaying ?? false,
       "jump",
     );
-    this.highlightPerspective(seated);
-  }
-
-  private highlightPerspective(seated: readonly PortIndex[]) {
-    const buttons =
-      this.perspectiveToggleEl.querySelectorAll<HTMLButtonElement>(
-        ".perspective-btn",
-      );
-    seated.forEach((port, idx) => {
-      buttons[idx]?.classList.toggle("active", port === this.perspectivePort);
-    });
   }
 
   private renderLogFilterWidget(): void {
@@ -6066,6 +6025,9 @@ export class MatchViewController {
   public get activeReplay() {
     return this.currentReplay;
   }
+  public get viewingPort() {
+    return this.perspectivePort;
+  }
   public get activeGameId() {
     return this.currentReplayId;
   }
@@ -6153,7 +6115,6 @@ export class MatchViewController {
     this.updateCameraLockUI();
 
     this.buildPlayerPanels(replay);
-    this.buildPerspectiveToggle(replay);
     this.renderStatsPanel(replay);
     this.renderNeutralHeatmapPanel(replay);
     this.renderMatchTimelinePanel(replay);

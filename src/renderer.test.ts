@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Camera } from "./camera.js";
+import { actionStateName } from "./lookups.js";
 import {
   canAngleAttack,
   getAttackInfo,
@@ -8285,7 +8286,7 @@ describe("StageRenderer background themes", () => {
       expect(strokeStyles).toContain("#ffffff");
     });
 
-    it("displays Invincible / Invulnerable tags in pause HUD based on hurtboxState", () => {
+    it("displays pause HUD state labels and hurtbox status", () => {
       const fillTextCalls: string[] = [];
       const fakeCtx = {
         save: () => {},
@@ -8337,8 +8338,19 @@ describe("StageRenderer background themes", () => {
 
       drawDeconflictedPauseHuds(fakeCtx, huds);
 
+      expect(fillTextCalls[0]).toBe("Wait");
+      expect(fillTextCalls[3]).toBe("RollF");
       expect(fillTextCalls.some((t) => t.includes("Invincible"))).toBe(true);
       expect(fillTextCalls.some((t) => t.includes("Invulnerable"))).toBe(true);
+
+      const unnamedHud = {
+        ...huds[0]!,
+        stateName: actionStateName(0xffff, "ja"),
+        stateId: 0xffff,
+      };
+      fillTextCalls.length = 0;
+      drawDeconflictedPauseHuds(fakeCtx, [unnamedHud]);
+      expect(fillTextCalls[0]).toBe("0xffff");
     });
 
     it("identifies revive states correctly with isReviveState", () => {

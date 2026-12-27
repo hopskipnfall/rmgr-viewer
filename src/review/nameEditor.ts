@@ -35,6 +35,7 @@ export function sessionFields(
   const resolver = new NameResolver(names);
   const fields = new Map<string, Field>();
   for (const [index, game] of games.entries()) {
+    const gameLabel = games.length > 1 ? `Game ${index + 1} · ` : "";
     const lobby = recordedLobby(game);
     const ports = game.ports.map((p) => resolver.original(game, p.port));
     const add = (raw: string, key: string, detail: string) => {
@@ -64,7 +65,7 @@ export function sessionFields(
       add(
         ports[i]!,
         String(p.port),
-        `Game ${index + 1} · Port ${p.port + 1} · ${char(p.characterId)}`,
+        `${gameLabel}Port ${p.port + 1} · ${char(p.characterId)}`,
       );
     }
     if (game.lobbyNames?.length)
@@ -196,13 +197,14 @@ export function createNameEditor(editor: Editor) {
   }
 
   function session(games: readonly GameSummary[]) {
+    const singleGame = games.length === 1;
     const names = editor.names();
     const fields = sessionFields(games, names);
     const resolver = new NameResolver(names);
     const { form, dialog, submit } = open(
-      "Edit session names",
+      singleGame ? "Edit game names" : "Edit session names",
       `
-      <p>Update names for ${count(games.length)} in this session. Replay files stay untouched.</p>
+      <p>${singleGame ? "Changes apply only to this game." : `Update names for ${count(games.length)} in this session. Replay files stay untouched.`}</p>
       <div class="name-fields">${fields
         .map(
           (field, i) => `

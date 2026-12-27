@@ -320,6 +320,17 @@ export interface PlayerPauseHudItem {
   readonly hurtboxState?: number;
 }
 
+function formatStateLabel(stateName: string, stateId: number): string {
+  // The lookup returns localized placeholders for unnamed states.
+  if (
+    !stateName ||
+    /^(?:Special|State|必殺技|状態) 0x[0-9a-f]+$/.test(stateName)
+  ) {
+    return `0x${stateId.toString(16)}`;
+  }
+  return stateName;
+}
+
 export function drawPlayerStateInfo(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -336,7 +347,7 @@ export function drawPlayerStateInfo(
   ctx.save();
 
   const font = "bold 11px system-ui, -apple-system, sans-serif";
-  const stateText = `${stateName} (0x${stateId.toString(16)})`;
+  const stateText = formatStateLabel(stateName, stateId);
   const armorText =
     knockbackResist && knockbackResist > 0
       ? ` • Armor: ${knockbackResist} KB`
@@ -453,7 +464,7 @@ export function drawDeconflictedPauseHuds(
   ctx.save();
   ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
   const measured = huds.map((h) => {
-    const stateText = `${h.stateName} (0x${h.stateId.toString(16)})`;
+    const stateText = formatStateLabel(h.stateName, h.stateId);
     const armorText =
       h.knockbackResist && h.knockbackResist > 0
         ? ` • Armor: ${h.knockbackResist} KB`

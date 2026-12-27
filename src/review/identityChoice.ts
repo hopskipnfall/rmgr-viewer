@@ -12,7 +12,6 @@ export function renderChoice(
   game: GameSummary,
   sessionGames: readonly GameSummary[],
   afterSave: (game: GameSummary, choice: Perspective | null) => void,
-  manage?: () => void,
   scope: "game" | "session" = "game",
 ) {
   function matchingGames() {
@@ -50,7 +49,6 @@ export function renderChoice(
     <div class="identity-error" role="alert"></div>
     <div class="rm-row identity-actions">
       <button type="button" data-close>Cancel</button>
-      ${manage ? '<button type="button" class="link" data-manage>Manage replay…</button>' : ""}
       ${manual != null ? '<button type="button" class="link push" data-clear>Clear saved choice</button>' : ""}
     </div>`,
   );
@@ -58,15 +56,8 @@ export function renderChoice(
   const apply = node.querySelector<HTMLInputElement>("[data-apply]");
   const error = node.querySelector<HTMLElement>(".identity-error")!;
   const buttons = [...node.querySelectorAll<HTMLButtonElement>("button")];
-  const manageButton = node.querySelector<HTMLButtonElement>("[data-manage]");
   node.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () =>
     node.close();
-  if (manageButton && manage) {
-    manageButton.onclick = () => {
-      node.close();
-      manage();
-    };
-  }
 
   let saving = false;
   async function save(choice: Perspective | null) {

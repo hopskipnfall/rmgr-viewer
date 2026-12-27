@@ -26,8 +26,7 @@ describe("sessionQuickSearchLinks", () => {
   it("scopes Failed Edge Guards to the given player, not everybody's", () => {
     const [failed, combos] = sessionQuickSearchLinks("s", "Jonn");
     expect(failed?.href).toContain("player=Jonn");
-    // Combos/Kill Combos intentionally show both players' - only Failed
-    // Edge Guards defaults to "just me".
+    // Combo searches resolve Me separately for each replay.
     expect(combos?.href).not.toContain("player=");
   });
 });
