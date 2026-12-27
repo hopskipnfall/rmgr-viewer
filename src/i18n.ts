@@ -679,6 +679,7 @@ export interface Translations {
   searchSessionLabel: string;
   searchAnySession: string;
   searchPlayerLabel: string;
+  searchMe: string;
   searchAnyPlayer: string;
   searchPlayerCharacterLabel: string;
   searchOpponentCharacterLabel: string;
@@ -1458,6 +1459,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     searchSessionLabel: "Session",
     searchAnySession: "Any session",
     searchPlayerLabel: "Edge guard by",
+    searchMe: "Me",
     searchAnyPlayer: "Any player",
     searchPlayerCharacterLabel: "Player character",
     searchOpponentCharacterLabel: "Opponent character",
@@ -2217,6 +2219,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     searchSessionLabel: "セッション",
     searchAnySession: "すべてのセッション",
     searchPlayerLabel: "プレイヤー",
+    searchMe: "自分",
     searchAnyPlayer: "すべてのプレイヤー",
     searchPlayerCharacterLabel: "自分のキャラ",
     searchOpponentCharacterLabel: "相手のキャラ",

@@ -5,6 +5,7 @@ import { review } from "./review/main.js";
 import { initLanguage, setLanguage, t, type Language } from "./i18n.js";
 import { initAppearance, renderAppearance } from "./appearance";
 import {
+  comboDefaults,
   navigateToLibrary,
   navigateToMatch,
   navigateToMatchup,
@@ -831,14 +832,10 @@ function defaultSearchCriteria(): SearchRouteCriteria {
     "newest",
   );
   return {
-    type: "combos",
+    ...comboDefaults,
     victimName: null,
-    minAttacks: null,
-    killed: null,
-    allowGaps: false,
     result: null,
     sessionId: sessions[0]?.id ?? null,
-    playerName: null,
     playerCharacterId: null,
     opponentCharacterId: null,
     jumpCount: null,
@@ -940,6 +937,7 @@ async function handleRouteChange(route: Route): Promise<void> {
     );
     searchController.setCriteria({
       type: route.type,
+      me: route.me,
       victimName: route.victimName,
       minAttacks: route.minAttacks,
       killed: route.killed,

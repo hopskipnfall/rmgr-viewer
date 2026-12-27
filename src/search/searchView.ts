@@ -13,7 +13,11 @@ import {
   type PlaylistClip,
 } from "../playlist.js";
 import type { LoadedReplay } from "../replaySource.js";
-import { navigateToSearch, type SearchRouteCriteria } from "../router.js";
+import {
+  comboDefaults,
+  navigateToSearch,
+  type SearchRouteCriteria,
+} from "../router.js";
 import { openStartingAreaModal } from "./startingAreaModal.js";
 import { clipVideoRanges } from "./ffmpegClips.js";
 import { searchCache, searchCacheKey } from "./searchCache.js";
@@ -23,7 +27,6 @@ import { loadVideoLink } from "../video/youtubeSync.js";
 const JUMP_COUNT_OPTIONS = [1, 2, 3, 4, 5];
 /** Combos search: distinct attacks (see countAttacks); one attack is just a single move, so 2 is the floor. */
 const MIN_ATTACKS_OPTIONS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
-const DEFAULT_MIN_ATTACKS = 3;
 
 function formatDate(date: Date): string {
   const month = date.toLocaleString("en-US", { month: "short" });
@@ -128,18 +131,31 @@ export class SearchViewController {
       this.criteria.playerName,
       this.criteria.type === "combos" ? this.criteria.victimName : null,
     ].filter((n): n is string => n !== null);
-    const candidates = this.getCandidateGames().filter((g) =>
-      names.every((name) => g.ports.some((p) => p.playerName === name)),
-    );
+    // Snapshot identity before loading any replay. A null attacker means
+    // unrestricted in computeComboClips, so never pass unresolved games to it.
+    const myPorts = new Map<string, PortIndex>();
+    const candidates = this.getCandidateGames().filter((g) => {
+      if (!names.every((name) => g.ports.some((p) => p.playerName === name)))
+        return false;
+      if (this.criteria.me) {
+        const port = this.identity && resolvePerspectivePort(g, this.identity);
+        if (port === null) return false;
+        myPorts.set(g.id, port);
+      }
+      return true;
+    });
     const games = candidates.filter((g) => g.source !== null);
     return {
       games,
+      myPorts,
       unloadedCount: candidates.length - games.length,
       // Re-running the same search over the same games (a back-navigation, a
       // filter toggled and toggled back) shouldn't re-read every replay.
       cacheKey: searchCacheKey(
         this.criteria,
-        games.map((g) => g.id),
+        games.map((g) =>
+          this.criteria.me ? JSON.stringify([g.id, myPorts.get(g.id)]) : g.id,
+        ),
       ),
     };
   }
@@ -188,15 +204,15 @@ export class SearchViewController {
             `<option value="${id}" ${selectedId === id ? "selected" : ""}>${escapeHtml(characterName(id))}</option>`,
         )
         .join("");
-    const playerOptions = (selectedName: string | null) =>
+    const playerOptions = (selectedName: string | null, prefix = "") =>
       playerNames
         .map(
           (name) =>
-            `<option value="${escapeHtml(name)}" ${selectedName === name ? "selected" : ""}>${escapeHtml(name)}</option>`,
+            `<option value="${prefix}${escapeHtml(name)}" ${selectedName === name ? "selected" : ""}>${escapeHtml(name)}</option>`,
         )
         .join("");
     const isCombos = this.criteria.type === "combos";
-    const minAttacks = this.criteria.minAttacks ?? DEFAULT_MIN_ATTACKS;
+    const minAttacks = this.criteria.minAttacks ?? comboDefaults.minAttacks;
 
     this.container.innerHTML = `
       <div class="rm rm-wrap search-view">
@@ -223,8 +239,9 @@ export class SearchViewController {
           <label class="search-filter ${isCombos ? "" : "wide"}">
             <span>${escapeHtml(isCombos ? tr.searchComboByLabel : tr.searchPlayerLabel)}</span>
             <select id="searchPlayerSelect">
-              <option value="" ${!this.criteria.playerName ? "selected" : ""}>${escapeHtml(tr.searchAnyPlayer)}</option>
-              ${playerOptions(this.criteria.playerName)}
+              ${isCombos ? `<option value="me" ${this.criteria.me ? "selected" : ""}>${escapeHtml(tr.searchMe)}</option>` : ""}
+              <option value="" ${!this.criteria.me && !this.criteria.playerName ? "selected" : ""}>${escapeHtml(tr.searchAnyPlayer)}</option>
+              ${playerOptions(this.criteria.playerName, "name:")}
             </select>
           </label>
           <label class="search-filter">
@@ -327,6 +344,7 @@ export class SearchViewController {
           navigateToSearch({
             ...this.criteria,
             type,
+            me: undefined,
             result: null,
             startingAreaBox: null,
             jumpCount: null,
@@ -334,6 +352,7 @@ export class SearchViewController {
             killed: null,
             allowGaps: false,
             victimName: null,
+            ...(type === "combos" ? comboDefaults : {}),
           });
         };
       });
@@ -351,11 +370,15 @@ export class SearchViewController {
     const onFilterChange = (): void => {
       const result = value("searchResultSelect");
       const ko = value("searchKoSelect");
+      const attacker = value("searchPlayerSelect");
       navigateToSearch({
         type: this.criteria.type,
         result: result === "success" || result === "failure" ? result : null,
         sessionId: value("searchSessionSelect") || null,
-        playerName: value("searchPlayerSelect") || null,
+        me: attacker === "me" || undefined,
+        playerName: attacker.startsWith("name:")
+          ? attacker.slice("name:".length)
+          : null,
         playerCharacterId: numberOrNull("searchPlayerCharacterSelect"),
         opponentCharacterId: numberOrNull("searchOpponentCharacterSelect"),
         jumpCount: numberOrNull("searchJumpCountSelect"),
@@ -505,7 +528,7 @@ export class SearchViewController {
 
     const tr = t();
     const isCombos = this.criteria.type === "combos";
-    const { games, unloadedCount, cacheKey } = this.plan();
+    const { games, myPorts, unloadedCount, cacheKey } = this.plan();
     this.unloadedCount = unloadedCount;
 
     const results: PlaylistClip[] = [];
@@ -517,7 +540,9 @@ export class SearchViewController {
         name === null
           ? null
           : (summary.ports.find((p) => p.playerName === name)?.port ?? null);
-      const port = portOf(this.criteria.playerName);
+      const port = this.criteria.me
+        ? myPorts.get(summary.id)!
+        : portOf(this.criteria.playerName);
       const player = (n: PortIndex) =>
         summary.ports.find((p) => p.port === n)?.playerName || "P" + (n + 1);
       try {
@@ -533,7 +558,8 @@ export class SearchViewController {
                   victimPort: portOf(this.criteria.victimName),
                   attackerCharacterId: this.criteria.playerCharacterId,
                   victimCharacterId: this.criteria.opponentCharacterId,
-                  minAttacks: this.criteria.minAttacks ?? DEFAULT_MIN_ATTACKS,
+                  minAttacks:
+                    this.criteria.minAttacks ?? comboDefaults.minAttacks,
                   killed: this.criteria.killed,
                   allowGaps: this.criteria.allowGaps,
                 },
