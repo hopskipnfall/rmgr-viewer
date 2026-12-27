@@ -101,7 +101,7 @@ body {
       #446bff18
     );
 }
-.gameRow:has(> :is(.game, .matchupToggle):is(:hover, :focus-visible))
+.gameRow:has(> :is(.game, .manageGame):is(:hover, :focus-visible))
   > .gameArt {
   display: grid;
   place-items: center;
@@ -138,7 +138,7 @@ body {
 }
 .rm
   .gameRow:has(> .gameArt):has(
-    > :is(.game, .matchupToggle):is(:hover, :focus-visible)
+    > :is(.game, .manageGame):is(:hover, :focus-visible)
   ) {
   --text-dim: var(--text);
   text-shadow:

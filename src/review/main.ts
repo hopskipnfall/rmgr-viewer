@@ -20,6 +20,7 @@ import {
 } from "../router";
 import { aggregateFilteredGames } from "../data/aggregate";
 import {
+  format,
   categories,
   history,
   pairing,
@@ -47,6 +48,7 @@ import {
   wire,
   type Library,
 } from "./shared";
+import { closeGameMenu, showGameMenu } from "./gameMenu";
 import { createPlayer } from "./player";
 import {
   addNames,
@@ -78,7 +80,7 @@ const selectedNames = new Set<string>();
 let nameSearch = "";
 let namesExpanded = false;
 let onboardingComplete = false;
-const expanded = new Set<string>();
+
 let lastWatched = "";
 let opponent = "",
   mode = 0,
@@ -249,11 +251,11 @@ function finishOnboarding() {
   nameSearch = "";
   namesExpanded = false;
 }
-function correctGame(game: GameSummary, manage?: () => void) {
+function correctGame(game: GameSummary) {
   const group = sessions.find(({ group }) =>
     group.games.some(({ id }) => id === game.id),
   );
-  if (group) identityDialogs.correction(game, group.group.games, manage);
+  if (group) identityDialogs.correction(game, group.group.games);
 }
 function sessionList() {
   const identity = lib.identity();
@@ -275,8 +277,8 @@ function gameRow(g: GameSummary, i: number) {
   const notes = loadMatchNotes(g.id).length;
   const archived = lib.archived?.(g);
   const manage =
-    lib.manage || g.ports.length === 2
-      ? `<button type="button" class="manageGame" data-rm="gameOptions:${i}" aria-label="Options for game ${i + 1}" title="Game options" aria-haspopup="dialog">•••</button>`
+    lib.manage || lib.editNames || g.ports.length === 2
+      ? `<button type="button" class="manageGame" data-rm="gameOptions:${i}" aria-label="Options for game ${i + 1}" title="Game options" aria-haspopup="menu" aria-expanded="false">•••</button>`
       : "";
   const playLabel =
     lastWatched === g.id ? '<span class="watched">Last viewed</span>' : "";
@@ -295,19 +297,10 @@ function gameRow(g: GameSummary, i: number) {
       : "";
   const play = btn(
     "game:" + i,
-    `<time>${String(i + 1).padStart(2, "0")}</time><div><div class="rm-row fighters">${ports.map((p, i) => `<span class="rm-fighter">${icon(p.characterId)}${esc(char(p.characterId))}${e && i === 0 ? '<span class="rm-you">You</span>' : ""}</span>`).join("<small>vs.</small>")}</div>${metadata}</div><span class="stageName">${esc(stageName(g.stageId))}</span>${formatBadge(g)}<time>${time(g.frameCount)}</time><small>${e ? result(e) : "–"}</small><span class="playmark">${archived ? "ⓘ" : "▶"}</span>`,
+    `<time>${String(i + 1).padStart(2, "0")}</time><div><div class="rm-row fighters">${ports.map((p, i) => `<span class="rm-fighter">${icon(p.characterId)}${esc(char(p.characterId))}${e && i === 0 ? '<span class="rm-you">You</span>' : ""}</span>`).join("<small>vs.</small>")}</div>${metadata}</div><span class="stageName">${esc(stageName(g.stageId))}</span>${format(g) === "Other" ? '<span aria-hidden="true"></span>' : formatBadge(g)}<time>${time(g.frameCount)}</time><small>${e ? result(e) : "–"}</small><span class="playmark">${archived ? "ⓘ" : "▶"}</span>`,
     "game",
   );
-  if (!e) return `<div class="gameRow">${play}${banner}${manage}</div>`;
-  const show = expanded.has(g.id);
-  return `<div class="gameRow">${play}${banner}
-    <button class="matchupToggle" data-rm="details:${i}" aria-expanded="${show}" aria-controls="matchup-${i}" aria-label="Matchup details for game ${i + 1}">Matchup</button>${manage}
-    <div class="matchupDetails rm-row" id="matchup-${i}" ${show ? "" : "hidden"}>${show ? matchupDetails(e, i) : ""}</div>
-  </div>`;
-}
-function matchupDetails(e: Entry, i: number) {
-  const subset = session.entries.filter((x) => x.pair === e.pair);
-  return `<span>${count(subset.length)} this session</span><span>Neutral ${rate(subset, 0)}</span><div class="rm-row push">${btn("progress:" + i, "Progress →", "link")}${subset.some(playable) ? btn("workshop:" + i, "Edge guards →", "link") : ""}</div>`;
+  return `<div class="gameRow">${play}${banner}${manage}</div>`;
 }
 const questions = [
   "I got hit in neutral",
@@ -502,6 +495,7 @@ function scanButtons() {
   }
 }
 function render() {
+  closeGameMenu();
   if (host.hidden) return;
   const empty = !sessions.length;
   host.classList.toggle("missing-session", missingSession);
@@ -509,6 +503,32 @@ function render() {
     ? `${sessionLink ? allSessions : ""}${welcome()}`
     : `<div class="rm-wrap">${progressPage() ? "" : `<div class="rm-row rm-top"><small>${count(sessions.length, "session")} · ${count(lib.games().length)}</small><div class="rm-row push">${imports()}</div></div>`}${progressPage() ? progress() : library()}</div>`;
   scanButtons();
+}
+function openGameMenu(trigger: HTMLButtonElement, pointer?: MouseEvent) {
+  const index = Number(trigger.dataset.rm?.split(":")[1]);
+  const game = sessionGames()[index];
+  if (!game) return;
+  const entry = session.entries.find((x) => x.game === game);
+  const subset = entry
+    ? session.entries.filter((x) => x.pair === entry.pair)
+    : [];
+  showGameMenu(
+    trigger,
+    game,
+    lib,
+    () => correctGame(game),
+    () => scanning,
+    entry
+      ? {
+          summary: `${count(subset.length)} this session<br>Neutral ${rate(subset, 0)}`,
+          progress: () => act("progress", index),
+          workshop: subset.some(playable)
+            ? () => act("workshop", index)
+            : undefined,
+        }
+      : undefined,
+    pointer,
+  );
 }
 function act(cmd: string, i: number) {
   switch (cmd) {
@@ -530,7 +550,6 @@ function act(cmd: string, i: number) {
         identityDialogs.correction(
           groups[0]!.games[0]!,
           session.group.games,
-          undefined,
           "session",
         );
       else if (groups.length) identityDialogs.review(groups, "session");
@@ -564,15 +583,10 @@ function act(cmd: string, i: number) {
       return;
     }
     case "gameOptions": {
-      const game = sessionGames()[i]!;
-      const manage = lib.manage
-        ? () => {
-            if (!scanning) lib.manage?.(game);
-          }
-        : undefined;
-      if (game.ports.length === 2)
-        correctGame(game, !scanning ? manage : undefined);
-      else manage?.();
+      const trigger = app.querySelector<HTMLButtonElement>(
+        `[data-rm="gameOptions:${i}"]`,
+      );
+      if (trigger) openGameMenu(trigger);
       return;
     }
     case "game": {
@@ -588,19 +602,6 @@ function act(cmd: string, i: number) {
     case "review":
       void player.find(session.entries.filter(playable), i, true);
       return;
-    case "details": {
-      const panel = el("matchup-" + i);
-      const toggle = app.querySelector(`[data-rm="details:${i}"]`)!;
-      panel.hidden = !panel.hidden;
-      toggle.setAttribute("aria-expanded", String(!panel.hidden));
-      const e = session.entries.find((x) => x.number === i + 1)!;
-      if (!panel.hidden) {
-        expanded.add(e.game.id);
-        panel.innerHTML = matchupDetails(e, i);
-        panel.parentElement!.scrollIntoView({ block: "nearest" });
-      } else expanded.delete(e.game.id);
-      return;
-    }
     case "workshop":
     case "progress": {
       const e = progressPage()
@@ -663,8 +664,7 @@ function refreshLibrary() {
   const searching = search && search === document.activeElement;
   const namesScroll = app.querySelector("#identityNames")?.scrollTop;
   const prev = progressPage() ? entry?.pair : session?.group.id;
-  if (session && (editing || scroll || expanded.size))
-    preferred = session.group.id;
+  if (session && (editing || scroll)) preferred = session.group.id;
   if (progressPage() && entry) progressID = entry.pair;
   sync();
   render();
@@ -737,6 +737,16 @@ export const review = {
       correctGame,
     );
     wire(app, act);
+    app.oncontextmenu = (event) => {
+      const target = event.target as Element;
+
+      const trigger = target
+        .closest(".gameRow")
+        ?.querySelector<HTMLButtonElement>(".manageGame");
+      if (!trigger) return;
+      event.preventDefault();
+      openGameMenu(trigger, event.clientX || event.clientY ? event : undefined);
+    };
     app.oninput = (e) => {
       const t = e.target as HTMLInputElement;
       if (t.id === "identitySearch") {
@@ -795,6 +805,7 @@ export const review = {
     scanButtons();
   },
   visible(show: boolean, id?: string) {
+    closeGameMenu();
     sessionLink = id;
     host.classList.toggle("session-detail", !!id);
     player.hide(show);
