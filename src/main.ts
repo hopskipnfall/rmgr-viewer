@@ -1261,13 +1261,24 @@ async function startDesktopLibrary(
     };
     try {
       controls.begin("Scanning replay folder…");
-      const files = await folder.scanLibrary(fs, root, scanBatch.ready);
+      const unreadable: string[] = [];
+      const files = await folder.scanLibrary(
+        fs,
+        root,
+        scanBatch.ready,
+        (path, error) => {
+          console.warn("Could not read folder", path, error);
+          unreadable.push(path);
+        },
+      );
       await scanBatch.ready();
       await handleImport(files, false, "index", scanBatch);
       await analysis.ready();
       await applyPerspectives();
       review.updated();
       refreshCurrentMatchSessionSummaries();
+      if (unreadable.length)
+        review.imported(`Could not read: ${unreadable.join(", ")}`);
     } finally {
       busy = false;
       void drain();

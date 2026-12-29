@@ -58,7 +58,8 @@ export const tauriFs: FsAdapter = {
       { recursive: true, delayMs: 1000 },
     ),
   async pickDirectory() {
-    const picked = await open({ directory: true });
+    // Without `recursive`, Tauri refuses to read any subfolder.
+    const picked = await open({ directory: true, recursive: true });
     return typeof picked === "string" ? picked : null;
   },
   async getSavedRoot() {

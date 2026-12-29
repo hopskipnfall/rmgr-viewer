@@ -406,6 +406,21 @@ async fn library_request(
     .map_err(|e| e.to_string())?
 }
 
+/// Lets the app read the subfolders of a library folder chosen before the folder picker asked for
+/// them. Only a folder the user picked is in scope already, so nothing else can gain access.
+fn allow_library_subfolders(scope: &tauri::fs::Scope, root: &Path) {
+    if scope.is_allowed(root) {
+        let _ = scope.allow_directory(root, true);
+    }
+}
+
+fn saved_library_root(app: &tauri::AppHandle) -> Option<PathBuf> {
+    use tauri_plugin_store::StoreExt;
+    let settings = app.store("settings.json").ok()?;
+    let root = settings.get("libraryRoot")?;
+    root.as_str().map(PathBuf::from)
+}
+
 #[tauri::command]
 fn take_opened_files(state: tauri::State<'_, OpenedFiles>) -> Vec<OpenedFileInfo> {
     state.take_pending()
@@ -497,6 +512,10 @@ fn main() {
             updates::updater_other_edition
         ])
         .setup(|app| {
+            if let Some(root) = saved_library_root(app.handle()) {
+                use tauri_plugin_fs::FsExt;
+                allow_library_subfolders(&app.fs_scope(), &root);
+            }
             app.manage(updates::Updates::new(app.handle()));
             let cwd = std::env::current_dir().ok();
             let paths = extract_rmgr_paths_from_args(std::env::args_os(), cwd.as_deref());
@@ -530,6 +549,32 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn a_saved_library_folder_gains_its_subfolders_and_nothing_else() {
+        let dir = canonicalize_normalized(&temp_dir("library-scope")).unwrap();
+        let (picked, other) = (dir.join("picked"), dir.join("other"));
+        let session = picked.join("2026").join("friends");
+        fs::create_dir_all(&session).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        let replay = session.join("game.rmgr");
+        fs::write(&replay, b"1").unwrap();
+
+        let app = tauri::test::mock_app();
+        let scope = tauri::fs::Scope::new(&app, &Default::default()).unwrap();
+        scope.allow_directory(&picked, false).unwrap();
+        assert!(!scope.is_allowed(&replay));
+
+        allow_library_subfolders(&scope, &other);
+        assert!(!scope.is_allowed(&other));
+
+        allow_library_subfolders(&scope, &picked);
+        assert!(scope.is_allowed(&session));
+        assert!(scope.is_allowed(&replay));
+        assert!(!scope.is_allowed(&other));
+
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
