@@ -1,5 +1,5 @@
 import type { ReplayFileSource } from "../data/replayFileSource.js";
-import type { FsAdapter } from "./fsAdapter.js";
+import type { DirEntryInfo, FsAdapter } from "./fsAdapter.js";
 
 const isReplayName = (name: string): boolean =>
   name.toLowerCase().endsWith(".rmgr");
@@ -34,17 +34,31 @@ export async function resolveRoot(fs: FsAdapter): Promise<RootState> {
   return { kind: "unconfigured", root: "" };
 }
 
-/** Recursively lists `*.rmgr` under `root` as lazy sources; reads no file bytes. */
+/**
+ * Recursively lists `*.rmgr` under `root` as lazy sources; reads no file bytes.
+ * A subfolder that cannot be read goes to `onUnreadable` and does not stop the scan.
+ */
 export async function scanLibrary(
   fs: FsAdapter,
   root: string,
   ready?: () => Promise<void>,
+  onUnreadable?: (relPath: string, error: unknown) => void,
 ): Promise<ReplayFileSource[]> {
   const sources: ReplayFileSource[] = [];
   async function walk(rel: string): Promise<void> {
     await ready?.();
     const dir = rel ? await fs.join(root, ...rel.split("/")) : root;
-    for (const entry of await fs.readDir(dir)) {
+    let entries: DirEntryInfo[];
+    try {
+      entries = await fs.readDir(dir);
+    } catch (err) {
+      if (!rel) throw err;
+      onUnreadable?.(rel, err);
+      return;
+    }
+    for (const entry of entries) {
+      // Hidden entries belong to sync tools and the like, and Tauri refuses to read them.
+      if (entry.name.startsWith(".")) continue;
       await ready?.();
       const childRel = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory) {

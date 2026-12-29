@@ -139,6 +139,43 @@ describe("scanLibrary", () => {
     ]);
     expect(fs.readFile).not.toHaveBeenCalled();
   });
+
+  it("finds recordings at any depth and ignores hidden entries", async () => {
+    const fs = fakeFs({
+      "/r/2026/12-26 Friends/a.rmgr": file(1),
+      "/r/2026/12-27/set 1/b.rmgr": file(1),
+      "/r/.sync/old.rmgr": file(1),
+      "/r/2026/._a.rmgr": file(1),
+    });
+    const sources = await scanLibrary(fs, "/r");
+    expect(sources.map((s) => s.meta.sourcePath).sort()).toEqual([
+      "2026/12-26 Friends/a.rmgr",
+      "2026/12-27/set 1/b.rmgr",
+    ]);
+  });
+
+  it("reports an unreadable subfolder and scans the rest", async () => {
+    const fs = fakeFs({
+      "/r/locked/a.rmgr": file(1),
+      "/r/open/b.rmgr": file(1),
+    });
+    const list = fs.readDir.getMockImplementation()!;
+    const denied = new Error("forbidden path");
+    fs.readDir.mockImplementation(async (p) => {
+      if (p === "/r/locked") throw denied;
+      return list(p);
+    });
+    const onUnreadable = vi.fn();
+    const sources = await scanLibrary(fs, "/r", undefined, onUnreadable);
+    expect(sources.map((s) => s.name)).toEqual(["b.rmgr"]);
+    expect(onUnreadable.mock.calls).toEqual([["locked", denied]]);
+  });
+
+  it("fails if the library folder itself cannot be read", async () => {
+    const fs = fakeFs();
+    fs.readDir.mockRejectedValue(new Error("forbidden path"));
+    await expect(scanLibrary(fs, "/r")).rejects.toThrow("forbidden path");
+  });
 });
 
 describe("startWatcher", () => {
