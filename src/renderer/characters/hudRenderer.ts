@@ -205,6 +205,9 @@ export function drawRecoveryJumpCount(
   ctx.restore();
 }
 
+const labelFont = "bold 13px system-ui, -apple-system, sans-serif";
+const stateLineHeight = 17;
+
 export function drawPlayerNameTag(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -216,13 +219,19 @@ export function drawPlayerNameTag(
   characterId: number,
   stockCount: number | null,
   getCharacterIconImage: (characterId: number) => HTMLImageElement | null,
+  labelScale = 1,
 ): void {
   if (alpha <= 0 || !name) return;
 
   ctx.save();
   ctx.globalAlpha = alpha;
+  if (labelScale !== 1) {
+    ctx.scale(labelScale, labelScale);
+    x /= labelScale;
+    y /= labelScale;
+  }
 
-  const nameFont = "bold 13px system-ui, -apple-system, sans-serif";
+  const nameFont = labelFont;
   const stockFont = "bold 12px system-ui, -apple-system, sans-serif";
   const stockIconSize = 20;
   const stockGap = 3;
@@ -356,7 +365,7 @@ export function drawPlayerStateInfo(
 ): { pillWidth: number; pillHeight: number; pillX: number; pillY: number } {
   ctx.save();
 
-  const font = "bold 11px system-ui, -apple-system, sans-serif";
+  const font = labelFont;
   const stateText = formatStateLabel(stateName, stateId);
   const armorText =
     knockbackResist && knockbackResist > 0
@@ -380,7 +389,7 @@ export function drawPlayerStateInfo(
 
   const paddingX = 8;
   const pillWidth = Math.max(contentWidth + paddingX * 2, 40);
-  const lineHeight = 15;
+  const lineHeight = stateLineHeight;
   const paddingY = 5;
   const pillHeight = lineHeight * 2 + paddingY;
   const pillX = x - pillWidth / 2;
@@ -482,7 +491,7 @@ export function drawDeconflictedPauseHuds(
 
   // Precompute pill dimensions
   ctx.save();
-  ctx.font = "bold 11px system-ui, -apple-system, sans-serif";
+  ctx.font = labelFont;
   const measured = huds.map((h) => {
     const stateText = formatStateLabel(h.stateName, h.stateId);
     const armorText =
@@ -501,7 +510,7 @@ export function drawDeconflictedPauseHuds(
       ctx.measureText(positionText).width,
     );
     const pillWidth = Math.max(contentWidth + 16, 40);
-    const lineHeight = 15;
+    const lineHeight = stateLineHeight;
     const paddingY = 5;
     const pillHeight = lineHeight * 2 + paddingY;
     return {

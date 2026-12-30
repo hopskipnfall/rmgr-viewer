@@ -85,8 +85,11 @@ export function createPlayer() {
   });
   const resize = () => {
     const px = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.max(1, Math.round(canvas.clientWidth * px));
-    canvas.height = Math.max(1, Math.round(canvas.clientHeight * px));
+    renderer.resize(
+      Math.max(1, Math.round(canvas.clientWidth * px)),
+      Math.max(1, Math.round(canvas.clientHeight * px)),
+      px,
+    );
     camera.resize(
       canvas.width,
       canvas.height,
@@ -144,10 +147,35 @@ export function createPlayer() {
     }
     event.preventDefault();
   };
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) controls.pause();
-  });
-  return async function load(source: File | string, frame = 0) {
+  // Start the sample when it first comes into view. Remember a manual pause
+  // across scrolling, tab changes and fullscreen transitions.
+  let autoplay = false;
+  let resume = false;
+  let visible = false;
+  function syncVisibility() {
+    if (document.hidden || (autoplay && !visible)) {
+      if (autoplay && controls.isPlaying) resume = true;
+      controls.pause();
+    } else if (active && resume) {
+      resume = false;
+      controls.play();
+    }
+  }
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      visible = !!entry && entry.intersectionRatio >= 0.25;
+      syncVisibility();
+    },
+    { threshold: 0.25 },
+  );
+  document.addEventListener("visibilitychange", syncVisibility);
+  return async function load(
+    source: File | string,
+    options: { autoplay?: boolean } = {},
+  ) {
+    observer.disconnect();
+    resume = false;
+    autoplay = false;
     pending?.abort();
     const request = new AbortController();
     pending = request;
@@ -203,10 +231,16 @@ export function createPlayer() {
       bar.hidden = false;
       duration.textContent = time(replay.frames.length - 1);
       scrub.max = String(replay.frames.length - 1);
-      controls.setFrameCount(replay.frames.length, 0, frame);
+      controls.setFrameCount(replay.frames.length, 0, 0);
       canvas.setAttribute("aria-label", title);
       resize();
       revealTools();
+      if (options.autoplay) {
+        autoplay = true;
+        resume = true;
+        visible = false;
+        observer.observe(root);
+      }
     } catch (e) {
       if (pending !== request) return;
       active = undefined;
