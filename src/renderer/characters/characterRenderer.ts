@@ -2394,7 +2394,7 @@ export function drawPlayer(
   }
 
   // Floating "XF gap" badge beside fighter during actionable combo gap and subsequent fade-out
-  if (comboEscapeState && comboEscapeState.fadeAlpha > 0.01) {
+  if (!portHud && comboEscapeState && comboEscapeState.fadeAlpha > 0.01) {
     const calloutX =
       comboEscapeState.anchorWorldX !== undefined
         ? camera.worldToScreen(
@@ -2510,6 +2510,7 @@ export function drawPlayer(
       armorForHud,
       8,
       effectiveHurtboxState,
+      isGapSilhouette,
     );
   }
 

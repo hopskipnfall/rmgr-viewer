@@ -275,6 +275,9 @@ export class StageRenderer {
     return events;
   }
 
+  // Share the main view's selected gaps with the fixed port cards. Lens
+  // passes must never replace them, and seeking must clear stale windows.
+  readonly visibleGaps = new Map<PortIndex, ComboEscapeGap>();
   private comboEscapeGapsCache = new WeakMap<Replay, ComboEscapeGap[]>();
 
   private getComboEscapeGaps(replay: Replay): ComboEscapeGap[] {
@@ -745,6 +748,7 @@ export class StageRenderer {
     perspectivePort?: PortIndex | null,
     isPaused?: boolean,
   ): void {
+    this.visibleGaps.clear();
     const { ctx, canvas } = this;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -882,6 +886,7 @@ export class StageRenderer {
                 fadeAlpha > comboEscapeState.fadeAlpha ||
                 isActionableFrame
               ) {
+                if (!inLens) this.visibleGaps.set(port, gap);
                 comboEscapeState = {
                   isActionableFrame,
                   actionableFrameCount: gap.actionableFrameCount,
@@ -990,6 +995,11 @@ export class StageRenderer {
             tagColor,
             knockbackResist: armorForHud,
             hurtboxState: effectiveHurtboxState,
+            actionableGap:
+              frameIndex !== undefined &&
+              this.visibleGaps
+                .get(port)
+                ?.actionableFrameIndices.includes(frameIndex),
           });
         }
         drawDeconflictedPauseHuds(this.ctx, pauseHudItems);

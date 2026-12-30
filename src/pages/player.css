@@ -116,3 +116,71 @@
     display: none;
   }
 }
+.embed-stage {
+  position: relative;
+  container: player-stage / size;
+  overflow: hidden;
+}
+.embed-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.embed-overlay * {
+  box-sizing: border-box;
+}
+.embed-title {
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  gap: 6px;
+  background: rgb(12 17 27 / 92%);
+  border-bottom: 1px solid #ffffff26;
+  color: #c1c9df;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+.embed-title b,
+.embed-title span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.embed-title b {
+  color: #fff;
+}
+.embed-title img {
+  width: 24px;
+  height: 24px;
+}
+.embed-title span {
+  margin-left: auto;
+}
+.embed-stage.playback-controls-visible {
+  --overlay-row: 2;
+}
+.playback-controls-visible .embed-title {
+  opacity: 1;
+}
+@container player-stage (width < 520px) {
+  .embed-title {
+    padding: 4px 6px;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .embed-title img {
+    width: 18px;
+    height: 18px;
+  }
+  .embed-title span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .embed-title {
+    transition: none;
+  }
+}

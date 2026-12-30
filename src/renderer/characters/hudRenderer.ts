@@ -314,7 +314,10 @@ export function drawPlayerNameTag(
   ctx.restore();
 }
 
+const gapSuffix = " • Actionable gap";
+
 export interface PlayerPauseHudItem {
+  readonly actionableGap?: boolean;
   readonly x: number;
   readonly y: number;
   readonly stateName: string;
@@ -349,6 +352,7 @@ export function drawPlayerStateInfo(
   knockbackResist?: number,
   offsetY: number = 8,
   hurtboxState?: number,
+  actionableGap = false,
 ): { pillWidth: number; pillHeight: number; pillX: number; pillY: number } {
   ctx.save();
 
@@ -370,7 +374,7 @@ export function drawPlayerStateInfo(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   const contentWidth = Math.max(
-    ctx.measureText(stateText).width,
+    ctx.measureText(stateText + (actionableGap ? gapSuffix : "")).width,
     ctx.measureText(positionText).width,
   );
 
@@ -394,7 +398,16 @@ export function drawPlayerStateInfo(
   ctx.fillStyle = "#e5e7eb";
   ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
   ctx.shadowBlur = 2;
-  ctx.fillText(stateText, x, pillY + paddingY / 2 + lineHeight / 2);
+  const stateY = pillY + paddingY / 2 + lineHeight / 2;
+  if (actionableGap) {
+    const suffixWidth = ctx.measureText(gapSuffix).width;
+    ctx.fillText(stateText, x - suffixWidth / 2, stateY);
+    ctx.fillStyle = "#ffda62";
+    ctx.fillText(gapSuffix, x + ctx.measureText(stateText).width / 2, stateY);
+    ctx.fillStyle = "#e5e7eb";
+  } else {
+    ctx.fillText(stateText, x, stateY);
+  }
 
   // If armor or invulnerability is active, render position and badges with accent colors
   if ((knockbackResist && knockbackResist > 0) || invincibleText) {
@@ -462,6 +475,7 @@ export function drawDeconflictedPauseHuds(
       firstHud.knockbackResist,
       8,
       firstHud.hurtboxState,
+      firstHud.actionableGap,
     );
     return;
   }
@@ -483,7 +497,7 @@ export function drawDeconflictedPauseHuds(
           : "";
     const positionText = `(${h.posX.toFixed(1)}, ${h.posY.toFixed(1)})${armorText}${invincibleText}`;
     const contentWidth = Math.max(
-      ctx.measureText(stateText).width,
+      ctx.measureText(stateText + (h.actionableGap ? gapSuffix : "")).width,
       ctx.measureText(positionText).width,
     );
     const pillWidth = Math.max(contentWidth + 16, 40);
@@ -576,6 +590,7 @@ export function drawDeconflictedPauseHuds(
       hud.knockbackResist,
       offsetY,
       hud.hurtboxState,
+      hud.actionableGap,
     );
   }
 }

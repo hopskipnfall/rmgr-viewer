@@ -5904,7 +5904,12 @@ export class MatchViewController {
       ? getPlaybackFrame(this.currentReplay, index)
       : undefined;
     this.renderFrame(frame, index);
-    this.portHud.update(frame, reason === "tick");
+    this.portHud.update(
+      frame,
+      reason === "tick",
+      index,
+      this.stageRenderer.visibleGaps,
+    );
     if (reason === "tick") {
       this.playSfxForFrameChange(previousFrame, frame, index);
       this.checkPlaylistClipBoundary(index);
@@ -6015,7 +6020,13 @@ export class MatchViewController {
     this.stageRenderer.resize(width, height);
     this.scrubberBar.resize();
     if (this.currentReplay) {
-      this.camera.resize(width, height, this.portHud.cameraShift(width));
+      this.camera.resize(
+        width,
+        height,
+        this.pipPrimary === "video" && this.currentVideoViewMode === "video-pip"
+          ? {}
+          : this.portHud.cameraInsets(width, height),
+      );
       this.onFrameChange(
         this.playback?.currentIndex ?? 0,
         this.playback?.isPlaying ?? false,
@@ -6116,7 +6127,13 @@ export class MatchViewController {
     if (this.qaOverlayExitBtn) {
       this.qaOverlayExitBtn.hidden = true;
     }
-    this.camera = new Camera(width, height, this.portHud.cameraShift(width));
+    this.camera = new Camera(
+      width,
+      height,
+      this.pipPrimary === "video" && this.currentVideoViewMode === "video-pip"
+        ? {}
+        : this.portHud.cameraInsets(width, height),
+    );
     this.originalCamera = new OriginalCameraSimulator(replay);
     this.updateCameraLockUI();
 
