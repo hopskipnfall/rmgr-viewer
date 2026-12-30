@@ -70,14 +70,18 @@ export class Camera {
   constructor(
     canvasWidth: number,
     canvasHeight: number,
-    private shiftLeft = 0,
+    private inset: { right?: number; bottom?: number } = {},
   ) {
     this.canvasWidth = canvasWidth;
     this.canvasHeight = canvasHeight;
   }
 
-  resize(canvasWidth: number, canvasHeight: number, shiftLeft = 0): void {
-    this.shiftLeft = shiftLeft;
+  resize(
+    canvasWidth: number,
+    canvasHeight: number,
+    inset: { right?: number; bottom?: number } = {},
+  ): void {
+    this.inset = inset;
     this.canvasWidth = canvasWidth;
     this.canvasHeight = canvasHeight;
     this.rescale();
@@ -273,14 +277,14 @@ export class Camera {
   private rescale(): void {
     const worldW = Math.max(this.viewMaxX - this.viewMinX, 1);
     const worldH = Math.max(this.viewMaxY - this.viewMinY, 1);
-    this.scale = Math.min(
-      this.canvasWidth / worldW,
-      this.canvasHeight / worldH,
-    );
-    // Use only spare horizontal space so the entire tracked view stays visible.
-    const margin = (this.canvasWidth - worldW * this.scale) / 2;
-    this.offsetX = Math.max(0, margin - this.shiftLeft);
-    this.offsetY = (this.canvasHeight - worldH * this.scale) / 2;
+    // Fit the tracked rectangle inside the usable area. Y is measured
+    // upwards from the bottom of the canvas, including in screenToWorld.
+    const width = this.canvasWidth - (this.inset.right ?? 0);
+    const bottom = this.inset.bottom ?? 0;
+    const height = this.canvasHeight - bottom;
+    this.scale = Math.min(width / worldW, height / worldH);
+    this.offsetX = (width - worldW * this.scale) / 2;
+    this.offsetY = bottom + (height - worldH * this.scale) / 2;
   }
 
   worldToScreen(x: number, y: number): { x: number; y: number } {

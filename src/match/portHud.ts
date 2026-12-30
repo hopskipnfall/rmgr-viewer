@@ -1,7 +1,14 @@
-import { isHitstunState } from "@hopskipnfall/rmgr-analysis/detectors";
+import {
+  type ComboEscapeGap,
+  isHitstunState,
+} from "@hopskipnfall/rmgr-analysis/detectors";
 import type { Frame, PortIndex, Replay } from "@hopskipnfall/rmgr";
 import { characterIconUrl } from "../characterIcons";
 import { getPlayerColor, PORT_LABELS } from "../players";
+import {
+  COMBO_GAP_CALLOUT_FADE_FRAMES,
+  getComboGapBadgeColors,
+} from "../renderer/characters/comboEscapeGapRenderer";
 import "./portHud.css";
 
 // Index by hit count so seeking to a hit always shows the same color.
@@ -28,12 +35,72 @@ function pulse(element: HTMLElement) {
   };
 }
 
+function gapReadout(card: HTMLElement, replay: Replay) {
+  const badge = card.querySelector<HTMLElement>(".port-gap")!;
+  const label = badge.querySelector("b")!;
+  let previous: ComboEscapeGap | undefined;
+  let end = 0;
+  let previousCount = 0;
+  let previousOpacity = 0;
+  return (gap: ComboEscapeGap | undefined, index: number) => {
+    if (gap && gap !== previous) {
+      previous = gap;
+      previousCount = 0;
+      const total = gap.actionableFrameCount;
+      label.textContent = String(total);
+      badge.setAttribute(
+        "aria-label",
+        `Gap of ${total} actionable ${total === 1 ? "frame" : "frames"}`,
+      );
+      const colors = getComboGapBadgeColors(total);
+      badge.style.color = colors.text;
+      badge.style.setProperty("--gap-color", colors.border);
+      // End the hold at the next combo. Derive this from replay frames so
+      // the old gap cannot reappear after the combo ends or when seeking.
+      end = gap.gapEndFrameIndex + COMBO_GAP_CALLOUT_FADE_FRAMES;
+      for (let i = gap.gapEndFrameIndex + 1; i < end; i++) {
+        const state = replay.frames[i]?.ports[gap.victimPort]?.state;
+        if ((state?.comboHitCount ?? 0) >= 2) {
+          end = i;
+          break;
+        }
+      }
+    }
+    const hidden =
+      !gap || index < (gap.actionableFrameIndices[0] ?? end) || index >= end;
+    if (badge.hidden !== hidden) badge.hidden = hidden;
+    if (!gap || hidden) return;
+    let count = 0;
+    for (const frame of gap.actionableFrameIndices) {
+      if (frame > index) break;
+      count++;
+    }
+    if (count !== previousCount) {
+      previousCount = count;
+      badge.style.setProperty(
+        "--gap-fill",
+        `${(100 * count) / gap.actionableFrameCount}%`,
+      );
+    }
+    const opacity = Math.min(
+      1,
+      (gap.gapEndFrameIndex + COMBO_GAP_CALLOUT_FADE_FRAMES - index) / 30,
+    );
+    if (opacity !== previousOpacity) {
+      previousOpacity = opacity;
+      badge.style.opacity = String(opacity);
+    }
+  };
+}
+
 function portCard(port: PortIndex, replay: Replay) {
   const card = document.createElement("div");
   card.className = "port-card";
   card.innerHTML = `<div class="port-glow"></div><div class="port-name"><b></b><span></span></div>
     <div class="port-readout"><span class="port-stocks"></span><strong></strong></div>
-    <div class="port-combo" hidden></div>`;
+    <div class="port-combo" hidden></div>
+    <div class="port-gap" hidden>Gap <b></b></div>`;
+  const showGap = gapReadout(card, replay);
   const name = replay.matchStart.playerNames[port]?.trim();
   card.querySelector(".port-name b")!.textContent = PORT_LABELS[port];
   card.querySelector(".port-name span")!.textContent = name || "";
@@ -51,7 +118,13 @@ function portCard(port: PortIndex, replay: Replay) {
   return {
     card,
     port,
-    update(frame: Frame | undefined, tick: boolean) {
+    update(
+      frame: Frame | undefined,
+      tick: boolean,
+      gap: ComboEscapeGap | undefined,
+      index: number,
+    ) {
+      showGap(gap, index);
       const state = frame?.ports[port]?.state;
       const hidden = !state;
       if (card.hidden !== hidden) card.hidden = hidden;
@@ -146,15 +219,22 @@ export class PortHud {
     stage.append(this.root);
   }
   /** Read the container-query layout only when sizing the canvas. */
-  cameraShift(width: number) {
+  cameraInsets(width: number, height: number, px = 1) {
     const style = getComputedStyle(this.root);
-    if (
-      style.display === "none" ||
-      style.flexDirection !== "column" ||
-      width < 760
-    )
-      return 0;
-    return Math.min(64, Math.round(width * 0.05));
+    if (!this.cards.length || style.display === "none") return {};
+    // The side stack only occupies the upper corner. Keep some of the
+    // space beneath it in view. Bottom rows span the action, so clear them.
+    if (style.getPropertyValue("--hud-side").trim() === "right") {
+      return {
+        right: Math.min(
+          width * 0.18,
+          ((this.root.offsetWidth + 12) * px * 2) / 3,
+        ),
+      };
+    }
+    return {
+      bottom: Math.min(height * 0.42, (this.root.offsetHeight + 10) * px),
+    };
   }
   load(
     replay: Replay,
@@ -169,7 +249,13 @@ export class PortHud {
     for (const { port, card } of this.cards)
       card.style.setProperty("--port-color", getPlayerColor(port, perspective));
   }
-  update(frame: Frame | undefined, tick: boolean) {
-    for (const card of this.cards) card.update(frame, tick);
+  update(
+    frame: Frame | undefined,
+    tick: boolean,
+    index: number,
+    gaps: ReadonlyMap<PortIndex, ComboEscapeGap>,
+  ) {
+    for (const card of this.cards)
+      card.update(frame, tick, gaps.get(card.port), index);
   }
 }
