@@ -76,6 +76,7 @@ import {
   getPlaybackTimelineBounds,
   type PauseMarker,
 } from "../playbackTimeline.js";
+import { PortHud } from "./portHud";
 import { PORT_LABELS, getPlayerColor } from "../players.js";
 import { renderNeutralHeatmap } from "../neutralHeatmapRenderer.js";
 import { ScrubberBar } from "../scrubberBar.js";
@@ -173,6 +174,7 @@ export function formatBytes(bytes: number): string {
 export class MatchViewController {
   private stageCanvas: HTMLCanvasElement;
   private stageWrap: HTMLDivElement;
+  private portHud: PortHud;
   private playersEl: HTMLDivElement;
   /** Null while the library sidebar (which owns this element) isn't mounted. */
   private loadStatus: HTMLSpanElement | null;
@@ -463,6 +465,7 @@ export class MatchViewController {
   constructor() {
     this.stageCanvas = document.getElementById("stage") as HTMLCanvasElement;
     this.stageWrap = document.getElementById("stageWrap") as HTMLDivElement;
+    this.portHud = new PortHud(document.getElementById("stageTopControls")!);
     this.playersEl = document.getElementById("players") as HTMLDivElement;
     this.loadStatus = document.getElementById(
       "loadStatus",
@@ -1215,7 +1218,7 @@ export class MatchViewController {
       () => this.pauseMarkers,
     );
 
-    this.stageRenderer = new StageRenderer(this.stageCanvas);
+    this.stageRenderer = new StageRenderer(this.stageCanvas, { portHud: true });
     this.stageRenderer.setMagnifierEnabled(true);
 
     try {
@@ -2884,6 +2887,7 @@ export class MatchViewController {
     if (!seated.includes(port)) return;
     const wasOverlayActive = this.stageRenderer.isQuickAttackOverlayActive();
     this.perspectivePort = port;
+    this.portHud.setPerspective(port);
     const newCharId = replay.matchSettings?.characterId[port] ?? -1;
     if (wasOverlayActive && isPikachuCharacter(newCharId)) {
       const newPaths = extractAllQuickAttackPaths(replay, port, true);
@@ -5900,6 +5904,7 @@ export class MatchViewController {
       ? getPlaybackFrame(this.currentReplay, index)
       : undefined;
     this.renderFrame(frame, index);
+    this.portHud.update(frame, reason === "tick");
     if (reason === "tick") {
       this.playSfxForFrameChange(previousFrame, frame, index);
       this.checkPlaylistClipBoundary(index);
@@ -6010,7 +6015,7 @@ export class MatchViewController {
     this.stageRenderer.resize(width, height);
     this.scrubberBar.resize();
     if (this.currentReplay) {
-      this.camera.resize(width, height);
+      this.camera.resize(width, height, this.portHud.cameraShift(width));
       this.onFrameChange(
         this.playback?.currentIndex ?? 0,
         this.playback?.isPlaying ?? false,
@@ -6101,6 +6106,7 @@ export class MatchViewController {
       this.perspectivePort = seated[0] ?? null;
     }
 
+    this.portHud.load(replay, seated, this.perspectivePort);
     const rect = this.stageWrap.getBoundingClientRect();
     const width = Math.max(200, Math.floor(rect.width));
     const height = Math.max(150, Math.floor(rect.height));
@@ -6110,7 +6116,7 @@ export class MatchViewController {
     if (this.qaOverlayExitBtn) {
       this.qaOverlayExitBtn.hidden = true;
     }
-    this.camera = new Camera(width, height);
+    this.camera = new Camera(width, height, this.portHud.cameraShift(width));
     this.originalCamera = new OriginalCameraSimulator(replay);
     this.updateCameraLockUI();
 

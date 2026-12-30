@@ -113,15 +113,24 @@ export function createPlayer(
     panel = el("reviewList");
   const stage = el("stageWrap");
   let hideTimer: number | undefined;
+  const playlist = el("playlistBar");
   function hideTools() {
     window.clearTimeout(hideTimer);
-    bar.classList.remove("revealed");
+    stage.classList.remove("playback-controls-visible");
   }
-  function revealTools() {
-    if (bar.hidden) return;
-    bar.classList.add("revealed");
+  function revealTools(event?: PointerEvent) {
+    // A direct click on the collapsed playlist must not move its target.
+    if (
+      event &&
+      playlist.contains(event.target as Node) &&
+      !stage.classList.contains("playback-controls-visible")
+    )
+      return;
+    stage.classList.add("playback-controls-visible");
     window.clearTimeout(hideTimer);
-    hideTimer = window.setTimeout(hideTools, 1800);
+    hideTimer = window.setTimeout(() => {
+      if (!playlist.matches(":hover")) hideTools();
+    }, 1800);
   }
   stage.addEventListener("pointermove", revealTools);
   stage.addEventListener("pointerdown", revealTools);

@@ -469,6 +469,7 @@ export function drawPlayer(
   /** Leave out text and HUD, as inside the off-screen magnifying glass. */
   worldOnly?: boolean,
   holdAttackPoseUntilEnd?: boolean,
+  portHud = false,
 ): void {
   // In daylight mode on mountain (cherry tree) theme, fighters are illuminated with
   // standard daylight colors rather than nocturnal moonlit skins.
@@ -2344,14 +2345,16 @@ export function drawPlayer(
   // Everything from here on is labels and meters.
   if (worldOnly) return;
 
-  // Damage% label above the triangle, in the player's color (or cycling if taunting).
-  ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
-  ctx.fillStyle = taunting ? triangleColor : color;
-  ctx.textAlign = "center";
-  ctx.shadowColor = "rgba(0,0,0,0.85)";
-  ctx.shadowBlur = 4;
-  ctx.fillText(`${post.damagePercent}%`, x, labelY);
-  ctx.shadowBlur = 0;
+  if (!portHud) {
+    // Damage% label above the triangle, in the player's color (or cycling if taunting).
+    ctx.font = "bold 15px system-ui, -apple-system, sans-serif";
+    ctx.fillStyle = taunting ? triangleColor : color;
+    ctx.textAlign = "center";
+    ctx.shadowColor = "rgba(0,0,0,0.85)";
+    ctx.shadowBlur = 4;
+    ctx.fillText(`${post.damagePercent}%`, x, labelY);
+    ctx.shadowBlur = 0;
+  }
 
   // Recovery classifier says this port can neither land on stage nor grab
   // the ledge from here -- a doomed recovery. See computeRecoveryVerdictFrames().
@@ -2367,7 +2370,7 @@ export function drawPlayer(
   }
 
   // Active combo hits count (large punchy number) if 2 or more hits in combo
-  if (comboHits >= 2) {
+  if (!portHud && comboHits >= 2) {
     const comboText = `${comboHits}`;
     const comboY = labelY - 20;
 
@@ -2446,7 +2449,9 @@ export function drawPlayer(
         : OPPONENT_COLOR
       : getPlayerColor(port, perspectivePort);
 
-    const nameTagBottomY = comboHits >= 2 ? labelY - 38 : labelY - 20;
+    const nameTagBottomY = portHud
+      ? labelY - (recoveryVerdict?.verdict === "dead" ? 38 : 0)
+      : labelY - (comboHits >= 2 ? 38 : 20);
     drawPlayerNameTag(
       ctx,
       x,
@@ -2456,7 +2461,7 @@ export function drawPlayer(
       isPerspective,
       nameAlpha,
       post.characterId,
-      post.stocksRemaining + 1,
+      portHud ? null : post.stocksRemaining + 1,
       getCharacterIconImage,
     );
   }

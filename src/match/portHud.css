@@ -1,0 +1,194 @@
+.port-hud {
+  position: absolute;
+  pointer-events: none;
+  z-index: 12;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% - 16px);
+  color: #f6f8ff;
+  font: 600 13px/1.2 var(--rm-font, system-ui);
+  font-variant-numeric: tabular-nums;
+}
+.port-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    ellipse at top right,
+    var(--combo-color),
+    transparent 75%
+  );
+  opacity: 0;
+  z-index: -1;
+}
+.port-card {
+  isolation: isolate;
+  --combo-color: #2858c7;
+  --combo-text: #f5fbff;
+  position: relative;
+  box-sizing: border-box;
+  width: 178px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid #ffffff26;
+  border-left: 3px solid var(--port-color);
+  background: rgb(12 17 27 / 90%);
+  box-shadow: 0 2px 6px #0003;
+}
+.port-name,
+.port-readout {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.port-name {
+  height: 17px;
+}
+.in-combo .port-name {
+  padding-right: 40px;
+}
+.port-name b {
+  color: color-mix(in srgb, var(--port-color), white 40%);
+  font-size: 11px;
+}
+.port-name span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.port-readout img {
+  width: 22px;
+  min-width: 0;
+  height: 29px;
+  object-fit: contain;
+}
+.port-readout strong {
+  margin-left: auto;
+  transform-origin: right 25%;
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.port-stocks {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  font-size: 16px;
+}
+.port-combo {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  min-width: 36px;
+  padding: 0 6px;
+  border-radius: 0 8px 0 12px;
+  transform-origin: right bottom;
+  background: var(--combo-color);
+  color: var(--combo-text);
+  box-shadow:
+    inset 0 0 0 1px #ffffff54,
+    0 2px 5px #0005;
+  font: 900 21px/25px var(--rm-font, system-ui);
+  text-align: center;
+}
+.port-card[data-tier="cyan"] {
+  --combo-color: #46d6ff;
+  --combo-text: #071833;
+}
+.port-card[data-tier="violet"] {
+  --combo-color: #6936ba;
+  --combo-text: #fff5ff;
+}
+.port-card[data-tier="lavender"] {
+  --combo-color: #c6a5ff;
+  --combo-text: #200c42;
+}
+.port-card[data-tier="magenta"] {
+  --combo-color: #a01891;
+  --combo-text: #fff5ff;
+}
+.port-card[data-tier="pink"] {
+  --combo-color: #ff65a4;
+  --combo-text: #290623;
+}
+.port-card[data-tier="crimson"] {
+  --combo-color: #b20e39;
+  --combo-text: #fff6fa;
+}
+.port-card[data-tier="orange"] {
+  --combo-color: #ff8e32;
+  --combo-text: #251000;
+}
+.port-card[data-tier="mint"] {
+  --combo-color: #38ffbb;
+  --combo-text: #00271f;
+}
+.port-card[data-tier="lemon"] {
+  --combo-color: #f3ff5c;
+  --combo-text: #232800;
+}
+.port-card[data-tier="sky"] {
+  --combo-color: #65c5ff;
+  --combo-text: #071833;
+}
+.port-card[data-tier="gold"] {
+  --combo-color: #ffda42;
+  --combo-text: #291700;
+}
+.port-card[data-tier="gold"] .port-combo {
+  box-shadow:
+    inset 0 0 0 1px #fff6bb,
+    0 0 12px #ffca3877;
+}
+@container player-stage (min-width: 760px) and (min-aspect-ratio: 1.75) {
+  .port-hud {
+    grid-row: var(--overlay-row, 1) / -1;
+    inset: 12px 12px auto auto;
+    transform: none;
+    width: 178px;
+    flex-direction: column;
+  }
+}
+@container player-stage (width < 600px) {
+  #stageWrap :is(#stageBgBtn, #stageExpandBtn) {
+    bottom: 84px;
+  }
+}
+@container player-stage (width < 390px) {
+  .port-hud {
+    gap: 4px;
+  }
+  .port-card {
+    padding: 5px;
+  }
+  .port-readout strong {
+    font-size: 19px;
+  }
+  .port-readout img {
+    width: 20px;
+    height: 23px;
+  }
+}
+@container player-stage (width < 720px) {
+  #stageWrap:has(.port-hud > :nth-child(3)) :is(#stageBgBtn, #stageExpandBtn) {
+    bottom: 160px;
+  }
+  .port-hud:has(> :nth-child(3)) {
+    flex-wrap: wrap;
+  }
+  .port-hud:has(> :nth-child(3)) .port-card {
+    width: calc(50% - 5px);
+  }
+}
+@container player-stage (min-width: 720px) and (max-width: 960px) and (aspect-ratio < 1.75) {
+  #stageWrap:has(.port-hud > :nth-child(3)) :is(#stageBgBtn, #stageExpandBtn) {
+    bottom: 84px;
+  }
+}
+#stageWrap:is(.mode-video-only, .mode-video) .port-hud {
+  display: none;
+}

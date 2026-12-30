@@ -577,7 +577,10 @@ export class StageRenderer {
     return img.complete && img.naturalWidth > 0 ? img : null;
   }
 
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private readonly options: { portHud?: boolean } = {},
+  ) {
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas context unavailable");
     this.ctx = ctx;
@@ -1571,6 +1574,7 @@ export class StageRenderer {
       this.animationModeEnabled,
       worldOnly,
       this.holdAttackPoseUntilEnd,
+      this.options.portHud,
     );
   }
 

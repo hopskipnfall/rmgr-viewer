@@ -214,7 +214,7 @@ export function drawPlayerNameTag(
   isPerspective: boolean,
   alpha: number,
   characterId: number,
-  stockCount: number,
+  stockCount: number | null,
   getCharacterIconImage: (characterId: number) => HTMLImageElement | null,
 ): void {
   if (alpha <= 0 || !name) return;
@@ -226,8 +226,9 @@ export function drawPlayerNameTag(
   const stockFont = "bold 12px system-ui, -apple-system, sans-serif";
   const stockIconSize = 20;
   const stockGap = 3;
-  const stockText = `×${stockCount}`;
-  const stockIcon = getCharacterIconImage(characterId);
+  const stockText = stockCount === null ? "" : `×${stockCount}`;
+  const stockIcon =
+    stockCount === null ? null : getCharacterIconImage(characterId);
 
   ctx.font = nameFont;
   ctx.textAlign = "center";
@@ -235,9 +236,10 @@ export function drawPlayerNameTag(
   const nameWidth = ctx.measureText(name).width;
 
   ctx.font = stockFont;
-  const stockTextWidth = ctx.measureText(
-    stockIcon ? stockText : `⭐${stockText}`,
-  ).width;
+  const stockTextWidth =
+    stockCount === null
+      ? 0
+      : ctx.measureText(stockIcon ? stockText : `⭐${stockText}`).width;
   const stockRowWidth = stockIcon
     ? stockIconSize + stockGap + stockTextWidth
     : stockTextWidth;
@@ -246,7 +248,7 @@ export function drawPlayerNameTag(
   const contentWidth = Math.max(nameWidth, stockRowWidth);
   const pillWidth = Math.max(contentWidth + paddingX * 2, 44);
   const nameLineHeight = 18;
-  const stockLineHeight = 22;
+  const stockLineHeight = stockCount === null ? 0 : 22;
   const pillHeight = nameLineHeight + stockLineHeight + 8;
   const pillX = x - pillWidth / 2;
   const pillY = y - pillHeight - 6;
@@ -282,6 +284,10 @@ export function drawPlayerNameTag(
   ctx.fillText(name, x, nameCenterY);
   ctx.shadowBlur = 0;
 
+  if (stockCount === null) {
+    ctx.restore();
+    return;
+  }
   const stockCenterY = pillY + 4 + nameLineHeight + stockLineHeight / 2;
   ctx.font = stockFont;
   ctx.textBaseline = "middle";
