@@ -69,17 +69,27 @@ describe("Clang and ClangRecoil visualization", () => {
     expect(isAnyClangState(ActionStateId.Idle)).toBe(false);
   });
 
-  it("renders a violet silhouette and backward recoil tilt for Clang and ClangRecoil", () => {
+  it("renders a violet silhouette in the recoil pose, or tilted back for a fighter without one", () => {
     const camera = new Camera(800, 600);
     const replay = {
       header: { goodName: GoodName.SuperSmashBros_U },
       frames: [],
     } as unknown as Replay;
 
-    for (const [stateId, facingDirection, expectedSign, isLight] of [
-      [ActionStateId.Clang, 1, -1, false],
-      [ActionStateId.ClangRecoil, 1, -1, false],
-      [ActionStateId.ClangRecoil, -1, 1, true],
+    const LINK = 0x05;
+    const REMIX_POLYGON = 0x4d;
+    for (const [
+      characterId,
+      stateId,
+      facingDirection,
+      expectedSign,
+      isLight,
+    ] of [
+      [LINK, ActionStateId.Clang, 1, 0, false],
+      [LINK, ActionStateId.ClangRecoil, -1, 0, true],
+      [REMIX_POLYGON, ActionStateId.Clang, 1, -1, false],
+      [REMIX_POLYGON, ActionStateId.ClangRecoil, 1, -1, false],
+      [REMIX_POLYGON, ActionStateId.ClangRecoil, -1, 1, true],
     ] as const) {
       const rec = makeRecordingCtx();
       const expectedFill = getClangSilhouetteColors("grid", isLight).fill;
@@ -97,7 +107,7 @@ describe("Clang and ClangRecoil visualization", () => {
           positionY: 0,
           facingDirection,
           damagePercent: 42,
-          characterId: 0x05,
+          characterId,
           actionStateId: stateId,
           actionFrameCounter: 3,
           stocksRemaining: 3,
@@ -119,11 +129,9 @@ describe("Clang and ClangRecoil visualization", () => {
       );
       expect(rec.fills.length).toBeGreaterThan(0);
       expect(rec.fills.every((f) => f === expectedFill)).toBe(true);
-      expect(
-        rec.rotates.some(
-          (r) => Math.sign(r) === expectedSign && Math.abs(r) > 0.1,
-        ),
-      ).toBe(true);
+      const leans = rec.rotates.filter((r) => Math.abs(r) > 0.1);
+      if (expectedSign === 0) expect(leans).toEqual([]);
+      else expect(leans.map(Math.sign)).toContain(expectedSign);
       expect(rec.saveCount()).toBe(rec.restoreCount());
     }
   });
