@@ -349,6 +349,31 @@ describe("OriginalCameraSimulator", () => {
     expectSameView(replay, [-200, -100, 0, 150, 399]);
   });
 
+  it("stays on the starting spots while a fighter flies in", () => {
+    const waiting = { actionStateId: 0x05, facingDirection: 1 as const };
+    const flying = {
+      actionStateId: 0xe0,
+      facingDirection: 0 as unknown as 1,
+      positionY: -3000,
+    };
+    const viewWhile = (entering: Fighter) =>
+      computeInterest(
+        replayOf(
+          [],
+          [
+            frame(-2, [{ positionX: -1000, ...waiting }, { positionX: 1000 }]),
+            frame(-1, [entering, { positionX: 1000 }]),
+          ],
+        ),
+        -1,
+        dreamLand,
+        { x: 0, y: 0, halfWidth: 0, halfHeight: 0 },
+      );
+    expect(viewWhile({ positionX: -4500, ...flying })).toEqual(
+      viewWhile({ positionX: -1000, facingDirection: 1, actionStateId: 0x0a }),
+    );
+  });
+
   it("gives the same view after rewinding", () => {
     const frames = Array.from({ length: 800 }, (_, i) =>
       frame(i, [{ positionX: 2000 * Math.sin(i / 50) }, { positionX: 0 }]),
