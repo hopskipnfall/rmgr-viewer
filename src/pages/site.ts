@@ -13,7 +13,7 @@ const demo = new URL("demo.rmgr", location.href).href;
 function show(file?: File) {
   reset.hidden = !file;
   label.hidden = !!file;
-  return load(file ?? demo, file ? 0 : 1687);
+  return load(file ?? demo, { autoplay: !file });
 }
 document.getElementById("open")!.onclick = () => picker.click();
 picker.onchange = () => {

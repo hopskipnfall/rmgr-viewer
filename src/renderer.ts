@@ -580,6 +580,8 @@ export class StageRenderer {
     return img.complete && img.naturalWidth > 0 ? img : null;
   }
 
+  private labelScale = 1;
+
   constructor(
     private canvas: HTMLCanvasElement,
     private readonly options: { portHud?: boolean } = {},
@@ -981,8 +983,8 @@ export class StageRenderer {
                     ? 2
                     : portData.state.hurtboxState;
           pauseHudItems.push({
-            x,
-            y,
+            x: x / this.labelScale,
+            y: y / this.labelScale,
             stateName: actionStateName(
               portData.state.actionStateId,
               undefined,
@@ -1002,7 +1004,12 @@ export class StageRenderer {
                 ?.actionableFrameIndices.includes(frameIndex),
           });
         }
+        // Measure, stagger and draw the labels in CSS pixels.
+        this.ctx.save();
+        if (this.labelScale !== 1)
+          this.ctx.scale(this.labelScale, this.labelScale);
         drawDeconflictedPauseHuds(this.ctx, pauseHudItems);
+        this.ctx.restore();
       }
 
       // Draw Directional Influence (DI) shift vector and overhead badge during hitlag and early hitstun
@@ -1585,6 +1592,7 @@ export class StageRenderer {
       worldOnly,
       this.holdAttackPoseUntilEnd,
       this.options.portHud,
+      this.labelScale,
     );
   }
 
@@ -3315,7 +3323,8 @@ export class StageRenderer {
     drawRollTrail(this.ctx, camera, port, replay, frameIndex);
   }
 
-  resize(width: number, height: number): void {
+  resize(width: number, height: number, pixelRatio = 1): void {
+    this.labelScale = pixelRatio;
     this.canvas.width = width;
     this.canvas.height = height;
   }

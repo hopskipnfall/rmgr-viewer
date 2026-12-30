@@ -470,6 +470,7 @@ export function drawPlayer(
   worldOnly?: boolean,
   holdAttackPoseUntilEnd?: boolean,
   portHud = false,
+  labelScale = 1,
 ): void {
   // In daylight mode on mountain (cherry tree) theme, fighters are illuminated with
   // standard daylight colors rather than nocturnal moonlit skins.
@@ -2463,6 +2464,7 @@ export function drawPlayer(
       post.characterId,
       portHud ? null : post.stocksRemaining + 1,
       getCharacterIconImage,
+      labelScale,
     );
   }
 
