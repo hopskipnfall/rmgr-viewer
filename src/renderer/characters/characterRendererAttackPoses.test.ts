@@ -17,19 +17,37 @@ import * as nessMod from "../../characters/original/ness.js";
 import * as falconMod from "../../characters/original/falcon.js";
 import * as foxSpecialsMod from "../../characters/specials/foxSpecials.js";
 import * as attackArcMod from "./attackArc.js";
+import {
+  ALL_NEW_POSE_TOGGLE_KEYS,
+  DISABLED_NEW_POSES_STORAGE_KEY,
+  PIKACHU_FSMASH_ELECTRICITY_KEY,
+  isNewArtPoseDisabled,
+  loadDisabledNewPoseKeys,
+  saveDisabledNewPoseKeys,
+} from "./poseToggleFilter.js";
 
 function makeRecordingCtx(): {
   ctx: CanvasRenderingContext2D;
   fills: string[];
+  scales: Array<[number, number]>;
   saveCount: () => number;
   restoreCount: () => number;
   hasRotate: () => boolean;
+  minX: () => number;
+  maxX: () => number;
 } {
   const fills: string[] = [];
+  const scales: Array<[number, number]> = [];
   let saves = 0;
   let restores = 0;
   let rotated = false;
   let currentFill = "";
+  let minX = Infinity;
+  let maxX = -Infinity;
+  const trackX = (x: number) => {
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+  };
 
   const target: Record<string | symbol, unknown> = {
     createRadialGradient: () => ({ addColorStop: () => undefined }),
@@ -43,6 +61,15 @@ function makeRecordingCtx(): {
     },
     rotate: () => {
       rotated = true;
+    },
+    scale: (sx: number, sy: number) => {
+      scales.push([sx, sy]);
+    },
+    moveTo: (x: number) => {
+      trackX(x);
+    },
+    lineTo: (x: number) => {
+      trackX(x);
     },
     fill: () => {
       fills.push(currentFill);
@@ -61,9 +88,12 @@ function makeRecordingCtx(): {
   return {
     ctx: proxy,
     fills,
+    scales,
     saveCount: () => saves,
     restoreCount: () => restores,
     hasRotate: () => rotated,
+    minX: () => minX,
+    maxX: () => maxX,
   };
 }
 
@@ -75,10 +105,12 @@ function renderFighter(opts: {
   goodName?: string;
   theme?: BackgroundTheme;
   perspectivePort?: PortIndex | null;
+  skeletonModeEnabled?: boolean;
   animationModeEnabled?: boolean;
   isGapSilhouette?: boolean;
   knockbackResist?: number;
   holdAttackPoseUntilEnd?: boolean;
+  disabledNewPoseKeys?: ReadonlySet<string> | null;
 }) {
   const rec = makeRecordingCtx();
   const camera = new Camera(800, 600);
@@ -120,10 +152,13 @@ function renderFighter(opts: {
       : null,
     undefined,
     undefined,
-    false,
+    opts.skeletonModeEnabled ?? false,
     opts.animationModeEnabled ?? false,
     true,
     opts.holdAttackPoseUntilEnd,
+    false,
+    1,
+    opts.disabledNewPoseKeys,
   );
   return rec;
 }
@@ -859,5 +894,319 @@ describe("drawPlayer posed attack drawings (all 12 fighters)", () => {
       expect(legacyDash.hasRotate()).toBe(true);
       expect(legacyDash.saveCount()).toBe(legacyDash.restoreCount());
     }
+  });
+
+  it("draws Pikachu forward-smash electricity only on counters 24..41, mirrors cleanly, and skips generic arc", () => {
+    const arcSpy = vi.spyOn(attackArcMod, "drawAttackArc");
+    const cam = new Camera(800, 600);
+    const originX = cam.worldToScreen(0, 0).x;
+    const u = cam.worldLengthToScreen(1);
+
+    try {
+      // Counters 20..23: posed drawing with head hitbox only — NO electricity yet, generic arc active
+      for (const frame of [20, 23]) {
+        arcSpy.mockClear();
+        const rec = renderFighter({
+          characterId: 0x09,
+          actionStateId: 0xcc,
+          actionFrameCounter: frame,
+          holdAttackPoseUntilEnd: true,
+        });
+        expect(rec.fills).not.toContain("#7dd3fc");
+        expect(rec.maxX() - originX).toBeLessThan(450 * u);
+        expect(arcSpy).toHaveBeenCalledTimes(1);
+        expect(rec.saveCount()).toBe(rec.restoreCount());
+      }
+
+      // Counters 24..41: full electric blast reaching ~870u forward, generic smash arc suppressed
+      for (const frame of [24, 28, 41]) {
+        arcSpy.mockClear();
+        const right = renderFighter({
+          characterId: 0x09,
+          actionStateId: 0xcc,
+          actionFrameCounter: frame,
+          facingDirection: 1,
+          holdAttackPoseUntilEnd: true,
+        });
+        expect(right.fills).toContain("#7dd3fc");
+        expect(right.maxX() - originX).toBeGreaterThan(800 * u);
+        expect(arcSpy).not.toHaveBeenCalled();
+        expect(right.saveCount()).toBe(right.restoreCount());
+
+        const left = renderFighter({
+          characterId: 0x09,
+          actionStateId: 0xcc,
+          actionFrameCounter: frame,
+          facingDirection: -1,
+          holdAttackPoseUntilEnd: true,
+        });
+        expect(left.fills).toContain("#7dd3fc");
+        expect(originX - left.minX()).toBeGreaterThan(800 * u);
+        expect(left.saveCount()).toBe(left.restoreCount());
+      }
+
+      // Counter 42 (endlag): electricity turns off and generic arc stays suppressed
+      // both with Hold Pose ON and Hold Pose OFF (no stray arc flashing back on)
+      for (const hold of [true, false]) {
+        arcSpy.mockClear();
+        const endlag = renderFighter({
+          characterId: 0x09,
+          actionStateId: 0xcc,
+          actionFrameCounter: 42,
+          holdAttackPoseUntilEnd: hold,
+        });
+        expect(endlag.fills).not.toContain("#7dd3fc");
+        expect(endlag.maxX() - originX).toBeLessThan(450 * u);
+        expect(arcSpy).not.toHaveBeenCalled();
+        expect(endlag.saveCount()).toBe(endlag.restoreCount());
+      }
+
+      // Themes, opponent muting, and silhouette mode stay balanced and reach ~870u
+      for (const theme of ["grid", "mountain", "autumn"] as const) {
+        const rec = renderFighter({
+          characterId: 0x09,
+          actionStateId: 0xcc,
+          actionFrameCounter: 28,
+          theme,
+          perspectivePort: theme === "autumn" ? (1 as PortIndex) : null,
+          isGapSilhouette: theme === "mountain",
+        });
+        expect(rec.maxX() - originX).toBeGreaterThan(800 * u);
+        if (theme === "mountain") {
+          // Silhouette proxy replaces bolt colors with the silhouette fill
+          expect(rec.fills).not.toContain("#a5f3fc");
+        }
+        expect(rec.saveCount()).toBe(rec.restoreCount());
+      }
+
+      // Skeleton mode still draws the normal attack arc
+      arcSpy.mockClear();
+      const skel = renderFighter({
+        characterId: 0x09,
+        actionStateId: 0xcc,
+        actionFrameCounter: 28,
+        skeletonModeEnabled: true,
+      });
+      expect(arcSpy).toHaveBeenCalledTimes(1);
+      expect(skel.saveCount()).toBe(skel.restoreCount());
+    } finally {
+      arcSpy.mockRestore();
+    }
+  });
+
+  it("renders all 12 original fighters cleanly across movement, shield, launch, and thrown poses", () => {
+    const states = [
+      0x0f, 0x10, 0x11, 0x14, 0x16, 0x1a, 0x1b, 0x33, 0x36, 0x51, 0x9c, 0xb5,
+      0xb6, 0xbb, 0xbc,
+    ];
+    for (let id = 0; id < 12; id++) {
+      for (const state of states) {
+        const rec = renderFighter({
+          characterId: id,
+          actionStateId: state,
+          actionFrameCounter: 4,
+          holdAttackPoseUntilEnd: true,
+        });
+        expect(rec.saveCount()).toBe(rec.restoreCount());
+      }
+    }
+  });
+
+  it("respects per-state new pose toggles without disabling special moves on 0xdf..0xe3", () => {
+    const marioSpy = vi.spyOn(marioMod, "drawMarioPolygons");
+    const arcSpy = vi.spyOn(attackArcMod, "drawAttackArc");
+    try {
+      // Disabling 0x0f (Dash) falls back Mario to standing art (attackActionStateId === undefined)
+      renderFighter({
+        characterId: 0x00,
+        actionStateId: 0x0f,
+        actionFrameCounter: 4,
+        disabledNewPoseKeys: new Set(["state:0x0f"]),
+      });
+      expect(marioSpy.mock.lastCall?.[13]).toBeUndefined();
+
+      // Re-enabling 0x0f draws the posed Dash skeleton
+      renderFighter({
+        characterId: 0x00,
+        actionStateId: 0x0f,
+        actionFrameCounter: 4,
+        disabledNewPoseKeys: new Set(),
+      });
+      expect(marioSpy.mock.lastCall?.[13]).toBe(0x0f);
+
+      // Backward jump states use their forward pose drawing for legibility (RollF/RollB and TechF/TechB stay distinct)
+      for (const [backId, fwdId] of [
+        [0x17, 0x16], // JumpB -> JumpF
+        [0x19, 0x18], // JumpAerialB -> JumpAerialF
+      ] as const) {
+        renderFighter({
+          characterId: 0x00,
+          actionStateId: backId,
+          actionFrameCounter: 4,
+          disabledNewPoseKeys: new Set(),
+        });
+        expect(marioSpy.mock.lastCall?.[13]).toBe(fwdId);
+        expect(
+          isNewArtPoseDisabled(
+            0x00,
+            backId,
+            new Set([`state:0x${fwdId.toString(16).padStart(2, "0")}`]),
+          ),
+        ).toBe(true);
+      }
+      for (const distinctId of [0x4a, 0x9d]) {
+        renderFighter({
+          characterId: 0x00,
+          actionStateId: distinctId,
+          actionFrameCounter: 4,
+          disabledNewPoseKeys: new Set(),
+        });
+        expect(marioSpy.mock.lastCall?.[13]).toBe(distinctId);
+      }
+
+      // Disabling multi-jump 0xdf affects Kirby/Jigglypuff/Dedede only, not Fox/Samus specials
+      const allDisabled = new Set(ALL_NEW_POSE_TOGGLE_KEYS);
+      expect(isNewArtPoseDisabled(0x08, 0xdf, allDisabled)).toBe(true); // Kirby
+      expect(isNewArtPoseDisabled(0x0a, 0xe1, allDisabled)).toBe(true); // Jigglypuff
+      expect(isNewArtPoseDisabled(0x40, 0xe2, allDisabled)).toBe(true); // Dedede
+      expect(isNewArtPoseDisabled(0x01, 0xe1, allDisabled)).toBe(false); // Fox Blaster
+      expect(isNewArtPoseDisabled(0x03, 0xdf, allDisabled)).toBe(false); // Samus Charge Shot
+
+      // Disabling Crouch (0x1d) and Clang (0x52) falls back to standing art + transforms
+      renderFighter({
+        characterId: 0x00,
+        actionStateId: 0x1d,
+        actionFrameCounter: 4,
+        disabledNewPoseKeys: new Set(["state:0x1d"]),
+      });
+      expect(marioSpy.mock.lastCall?.[13]).toBeUndefined();
+
+      const clangFallback = renderFighter({
+        characterId: 0x00,
+        actionStateId: 0x52,
+        actionFrameCounter: 4,
+        disabledNewPoseKeys: new Set(["state:0x52"]),
+      });
+      expect(marioSpy.mock.lastCall?.[13]).toBeUndefined();
+      expect(clangFallback.hasRotate()).toBe(true);
+
+      // Disabling Pikachu forward-smash electricity suppresses the bolt and restores drawAttackArc
+      arcSpy.mockClear();
+      const rec = renderFighter({
+        characterId: 0x09,
+        actionStateId: 0xcc,
+        actionFrameCounter: 28,
+        holdAttackPoseUntilEnd: true,
+        disabledNewPoseKeys: new Set([PIKACHU_FSMASH_ELECTRICITY_KEY]),
+      });
+      expect(rec.fills).not.toContain("#7dd3fc");
+      expect(arcSpy).toHaveBeenCalledTimes(1);
+      expect(rec.saveCount()).toBe(rec.restoreCount());
+    } finally {
+      marioSpy.mockRestore();
+      arcSpy.mockRestore();
+    }
+  });
+
+  it("persists and sanitizes disabled new pose keys safely across localStorage edge cases", () => {
+    const store = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+    };
+    vi.stubGlobal("localStorage", fakeStorage);
+    try {
+      saveDisabledNewPoseKeys(new Set(["state:0x0f", "state:0x1d"]));
+      expect([...loadDisabledNewPoseKeys()]).toEqual([
+        "state:0x0f",
+        "state:0x1d",
+      ]);
+
+      // Strips stale/unknown keys
+      store.set(
+        DISABLED_NEW_POSES_STORAGE_KEY,
+        JSON.stringify(["state:0x0f", "state:0x9999", 42, "state:0x17"]),
+      );
+      expect([...loadDisabledNewPoseKeys()]).toEqual(["state:0x0f"]);
+
+      // Handles corrupt JSON and non-array JSON gracefully
+      store.set(DISABLED_NEW_POSES_STORAGE_KEY, "{not valid json");
+      expect(loadDisabledNewPoseKeys().size).toBe(0);
+
+      store.set(DISABLED_NEW_POSES_STORAGE_KEY, JSON.stringify({ a: 1 }));
+      expect(loadDisabledNewPoseKeys().size).toBe(0);
+
+      // Handles throwing storage cleanly
+      vi.stubGlobal("localStorage", {
+        getItem: () => {
+          throw new Error("denied");
+        },
+        setItem: () => {
+          throw new Error("denied");
+        },
+      });
+      expect(loadDisabledNewPoseKeys().size).toBe(0);
+      expect(() =>
+        saveDisabledNewPoseKeys(new Set(["state:0x0f"])),
+      ).not.toThrow();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("preserves Teeter sway and standing Turn 3D yaw flip on posed art without breaking TurnRun", () => {
+    // Teeter (0x23) applies rocking rotation on posed art
+    const teeterArt = renderFighter({
+      characterId: 0x00,
+      actionStateId: 0x23,
+      actionFrameCounter: 5,
+    });
+    expect(teeterArt.hasRotate()).toBe(true);
+    expect(teeterArt.saveCount()).toBe(teeterArt.restoreCount());
+
+    // Skeleton mode stays unrotated on Teeter
+    const teeterSkel = renderFighter({
+      characterId: 0x00,
+      actionStateId: 0x23,
+      actionFrameCounter: 5,
+      skeletonModeEnabled: true,
+    });
+    expect(teeterSkel.hasRotate()).toBe(false);
+
+    // Turn (0x12) applies horizontal 3D yaw scale on posed art (clamped away from 0)
+    const turnArt = renderFighter({
+      characterId: 0x00,
+      actionStateId: 0x12,
+      actionFrameCounter: 2,
+    });
+    expect(
+      turnArt.scales.some(
+        ([sx, sy]) => Math.abs(sx) >= 0.12 && Math.abs(sx) < 0.5 && sy === 1,
+      ),
+    ).toBe(true);
+    expect(turnArt.saveCount()).toBe(turnArt.restoreCount());
+
+    // TurnRun (0x13) switches between pre-flip and post-flip poses directly,
+    // so it must not apply canvas yaw scale (no 0px sliver at frame 2, no reverse mirror at 5..16)
+    for (const frame of [0, 2, 5, 16]) {
+      const turnRunArt = renderFighter({
+        characterId: 0x00,
+        actionStateId: 0x13,
+        actionFrameCounter: frame,
+      });
+      expect(turnRunArt.scales).toHaveLength(0);
+      expect(turnRunArt.saveCount()).toBe(turnRunArt.restoreCount());
+    }
+
+    // Skeleton mode skips the yaw scale on Turn
+    const turnSkel = renderFighter({
+      characterId: 0x00,
+      actionStateId: 0x12,
+      actionFrameCounter: 2,
+      skeletonModeEnabled: true,
+    });
+    expect(turnSkel.scales).toHaveLength(0);
   });
 });

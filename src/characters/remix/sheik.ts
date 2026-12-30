@@ -54,7 +54,6 @@ function drawSheikAttackPose(
     return worldPt(ox, oy, dir, u, jt.x, jt.y);
   };
 
-  const pelvis = j(0);
   const waist = j(1);
   const lSh = j(2);
   const lElb = j(3);
@@ -82,8 +81,9 @@ function drawSheikAttackPose(
   const look = subPt(faceFront, head);
   const lookDir = lenPt(look) > 8 * u ? normPt(look, worldFwd) : worldFwd;
 
+  const hips = midPt(lHip, rHip);
   const torsoBasis = makeFacingBasis(
-    pelvis,
+    hips,
     neck,
     addPt(neck, mulPt(lookDir, 140 * u)),
     worldUp,
@@ -207,7 +207,7 @@ function drawSheikAttackPose(
   };
 
   const drawTorso = () => {
-    const hipBase = addPt(pelvis, mulPt(tUp, -48 * u));
+    const hipBase = addPt(hips, mulPt(tUp, -26 * u));
     // Dark navy pelvis/shorts base
     drawPoly(
       ctx,

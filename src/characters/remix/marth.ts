@@ -56,7 +56,6 @@ function drawMarthAttackPose(
     return worldPt(ox, oy, dir, u, jt.x, jt.y);
   };
 
-  const pelvis = j(0);
   const waist = j(1);
   const lSh = j(2);
   const lElb = j(3);
@@ -91,9 +90,10 @@ function drawMarthAttackPose(
   const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
 
   // Infer forward facing from feet/toes or cape trail when clear, else fall back to worldFwd
+  const hips = midPt(lHip, rHip);
   const footFwdVec = addPt(subPt(lToe, lFoot), subPt(rToe, rFoot));
   const capeTrailVec = subPt(capeTip, cape1);
-  const torsoUp = normPt(subPt(neck, pelvis), worldUp);
+  const torsoUp = normPt(subPt(neck, hips), worldUp);
   const torsoRight = perpPt(torsoUp);
   let fwdHint = worldFwd;
   if (actionStateId === 0xd3 || actionStateId === 0x4f) {
@@ -109,7 +109,7 @@ function drawMarthAttackPose(
       dotPt(capeTrailVec, torsoRight) <= 0 ? torsoRight : mulPt(torsoRight, -1);
   }
   const torsoBasis = makeFacingBasis(
-    pelvis,
+    hips,
     neck,
     addPt(neck, mulPt(fwdHint, 160 * u)),
     worldUp,
@@ -385,7 +385,7 @@ function drawMarthAttackPose(
   };
 
   const drawTorso = () => {
-    const skirtBase = addPt(pelvis, mulPt(tUp, -56 * u));
+    const skirtBase = addPt(hips, mulPt(tUp, -56 * u));
     // Upper tunic
     drawPoly(
       ctx,

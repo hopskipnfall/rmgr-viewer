@@ -51,7 +51,6 @@ function drawMewtwoAttackPose(
     return worldPt(ox, oy, dir, u, jt.x, jt.y);
   };
 
-  const pelvis = j(0);
   const waist = j(1);
   const lSh = j(2);
   const lElb = j(3);
@@ -83,7 +82,8 @@ function drawMewtwoAttackPose(
   const worldUp: JointPoint = { x: 0, y: -1 };
   const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
 
-  const torsoAxis = boneBasis(pelvis, neck, worldUp);
+  const hips = midPt(lHip, rHip);
+  const torsoAxis = boneBasis(hips, neck, worldUp);
   const torsoUp = torsoAxis.length > 30 * u ? torsoAxis.dir : worldUp;
   const torsoRight = perpPt(torsoUp);
   // Mewtwo's tube arches BEHIND the head, so (head - tube1) points roughly forward!
@@ -263,23 +263,22 @@ function drawMewtwoAttackPose(
   };
 
   const drawTorso = () => {
-    const chestMid = midPt(waist, neck);
     drawPoly(
       ctx,
       [
         basisPt(neck, torsoFwd, torsoUp, -66 * u, -8 * u),
         basisPt(neck, torsoFwd, torsoUp, 64 * u, -8 * u),
-        basisPt(chestMid, torsoFwd, torsoUp, 44 * u, -24 * u),
-        basisPt(chestMid, torsoFwd, torsoUp, -50 * u, -24 * u),
+        basisPt(waist, torsoFwd, torsoUp, 44 * u, -10 * u),
+        basisPt(waist, torsoFwd, torsoUp, -50 * u, -10 * u),
       ],
       pal.body,
       pal.outline,
       pal.outlineWidth,
     );
-    // Sleek lower pelvis cap connecting into purple tail base
+    // Sleek lower pelvis cap connecting moving hips into purple tail base
     drawOrientedEllipse(
       ctx,
-      pelvis,
+      midPt(hips, waist),
       54 * u,
       46 * u,
       torsoUp,

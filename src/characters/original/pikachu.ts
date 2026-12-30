@@ -30,9 +30,16 @@ interface PikachuPalette {
   tailBase: string;
   dark: string;
   white: string;
+  boltOuter: string;
+  boltMid: string;
+  boltCore: string;
   outline: string;
   outlineWidth: number;
 }
+
+const PIKACHU_FSMASH_STATE = 0xcc;
+const PIKACHU_FSMASH_SHOCK_FIRST_COUNTER = 24;
+const PIKACHU_FSMASH_SHOCK_LAST_COUNTER = 41;
 
 function drawPikachuAttackPose(
   ctx: CanvasRenderingContext2D,
@@ -42,7 +49,9 @@ function drawPikachuAttackPose(
   u: number,
   dir: number,
   actionStateId: number,
+  actionFrameCounter: number,
   pal: PikachuPalette,
+  showFsmashElectricity = true,
 ): void {
   const facingRight = dir >= 0;
   const j = (i: number): JointPoint => {
@@ -341,13 +350,168 @@ function drawPikachuAttackPose(
     ? { hip: lHip, knee: lKnee, foot: lFoot, toe: lToe }
     : { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe };
 
+  const showFsmashShock =
+    showFsmashElectricity &&
+    actionStateId === PIKACHU_FSMASH_STATE &&
+    actionFrameCounter >= PIKACHU_FSMASH_SHOCK_FIRST_COUNTER &&
+    actionFrameCounter <= PIKACHU_FSMASH_SHOCK_LAST_COUNTER;
+
+  // Game-space helper for Pikachu's forward-smash shock (mirrored with facing dir)
+  const gPt = (gx: number, gy: number): JointPoint =>
+    worldPt(ox, oy, dir, u, gx, gy);
+
+  const drawFsmashCorona = () => {
+    if (!showFsmashShock) return;
+    const f = actionFrameCounter % 2 === 0 ? 1 : -1;
+    // Jagged electric discharge halo behind Pikachu's head/body covering hitbox 1: (190, 95) r=120
+    drawPoly(
+      ctx,
+      [
+        gPt(84, 108 + f * 10),
+        gPt(122, 166),
+        gPt(108, 206),
+        gPt(176, 182),
+        gPt(212, 215),
+        gPt(250, 174),
+        gPt(304, 186 - f * 8),
+        gPt(292, 110),
+        gPt(302, 14 + f * 8),
+        gPt(244, 24),
+        gPt(196, -24),
+        gPt(156, 14),
+        gPt(106, -10),
+        gPt(124, 52),
+      ],
+      pal.boltOuter,
+      pal.outline,
+      pal.outlineWidth,
+    );
+  };
+
+  const drawFsmashBlast = () => {
+    if (!showFsmashShock) return;
+    const f = actionFrameCounter % 2 === 0 ? 1 : -1;
+    // Stylized flat-vector electric blast covering hitboxes 2 & 3:
+    // (405, 95) r=130 [x=275..535, y=-35..225] and (710, 95) r=160 [x=550..870, y=-65..255],
+    // expanding dramatically toward the far burst with a pinched waist around x=542.
+    drawPoly(
+      ctx,
+      [
+        gPt(288, 128),
+        gPt(338, 188 + f * 10),
+        gPt(368, 152),
+        gPt(418, 224 - f * 8),
+        gPt(454, 166),
+        gPt(516, 204 + f * 10),
+        gPt(544, 154),
+        gPt(604, 232 - f * 10),
+        gPt(644, 182),
+        gPt(712, 255),
+        gPt(752, 190),
+        gPt(828, 226 + f * 8),
+        gPt(812, 148),
+        gPt(870, 95 + f * 6),
+        gPt(812, 42),
+        gPt(828, -36 - f * 8),
+        gPt(752, 0),
+        gPt(712, -65),
+        gPt(644, 8),
+        gPt(604, -42 + f * 10),
+        gPt(544, 36),
+        gPt(516, -14 - f * 10),
+        gPt(454, 24),
+        gPt(418, -34 + f * 8),
+        gPt(368, 38),
+        gPt(338, 2 - f * 10),
+        gPt(288, 62),
+      ],
+      pal.boltOuter,
+      pal.outline,
+      pal.outlineWidth,
+    );
+
+    // Mid electric cyan crackle layer inside the yellow envelope
+    drawPoly(
+      ctx,
+      [
+        gPt(304, 114),
+        gPt(364, 152 - f * 8),
+        gPt(408, 126),
+        gPt(468, 172 + f * 8),
+        gPt(538, 128),
+        gPt(616, 188 + f * 8),
+        gPt(668, 152),
+        gPt(718, 212),
+        gPt(754, 148),
+        gPt(832, 95 - f * 6),
+        gPt(754, 42),
+        gPt(718, -22),
+        gPt(668, 38),
+        gPt(616, 2 - f * 8),
+        gPt(538, 62),
+        gPt(468, 18 - f * 8),
+        gPt(408, 64),
+        gPt(364, 38 + f * 8),
+        gPt(304, 76),
+      ],
+      pal.boltMid,
+    );
+
+    // White-hot lightning zigzag spear shooting into a spiky inner burst core at (710, 95)
+    drawPoly(
+      ctx,
+      [
+        gPt(298, 102),
+        gPt(372, 118 + f * 14),
+        gPt(406, 98),
+        gPt(482, 124 - f * 14),
+        gPt(544, 104),
+        gPt(634, 138 + f * 10),
+        gPt(678, 118),
+        gPt(714, 166),
+        gPt(740, 122),
+        gPt(798, 95),
+        gPt(740, 68),
+        gPt(714, 24),
+        gPt(678, 72),
+        gPt(634, 52 - f * 10),
+        gPt(544, 86),
+        gPt(482, 66 + f * 14),
+        gPt(406, 92),
+        gPt(372, 72 - f * 14),
+        gPt(298, 88),
+      ],
+      pal.boltCore,
+    );
+
+    // Crisp flat-vector floating spark shards flanking the pinched mid-blast waist
+    const drawSpark = (cx: number, cy: number, r: number) => {
+      drawPoly(
+        ctx,
+        [
+          gPt(cx, cy + r),
+          gPt(cx + r * 0.65, cy),
+          gPt(cx, cy - r),
+          gPt(cx - r * 0.65, cy),
+        ],
+        pal.boltCore,
+        pal.outline,
+        0.9,
+      );
+    };
+    drawSpark(544, 218 + f * 10, 22);
+    drawSpark(548, -28 - f * 10, 20);
+  };
+
   // Clean layered order matching idle Pikachu (tail & back ear behind, unified body, seamless front ear on top!)
+  drawFsmashCorona();
   drawTail();
   drawEar(ear1Base, ear1Tip, -32);
   drawLeg(farLeg.hip, farLeg.knee, farLeg.foot, farLeg.toe);
   drawLeg(nearLeg.hip, nearLeg.knee, nearLeg.foot, nearLeg.toe);
   drawBodyAndFace();
   drawEar(ear2Base, ear2Tip, 56, true);
+  drawFsmashBlast();
 
   // Ledge hang (0x54, 0x55): show a stubby rounded yellow paw visibly gripping the stage corner.
   if (actionStateId === 0x54 || actionStateId === 0x55) {
@@ -383,6 +547,7 @@ export function drawPikachuPolygons(
   attackSkeleton?: CharacterSkeleton | null,
   worldUnit?: number,
   attackActionStateId?: number,
+  showFsmashElectricity = true,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -455,6 +620,17 @@ export function drawPikachuPolygons(
 
   if (attackActionStateId !== undefined && attackSkeleton) {
     const u = worldUnit ?? heightPx / PIKACHU_TRUE_HEIGHT;
+    const boltAlpha = isRoll ? 0.45 : 1;
+    const baseBoltOuter = isMountainTheme
+      ? "#38bdf8"
+      : isAutumnTheme
+        ? "#fbbf24"
+        : "#fde047";
+    const baseBoltMid = isMountainTheme
+      ? "#a5f3fc"
+      : isAutumnTheme
+        ? "#fef08a"
+        : "#7dd3fc";
     drawPikachuAttackPose(
       ctx,
       posX,
@@ -463,6 +639,7 @@ export function drawPikachuPolygons(
       u,
       dir,
       attackActionStateId,
+      actionFrameCounter,
       {
         body: bodyColor,
         earTip: earTipColor,
@@ -471,9 +648,13 @@ export function drawPikachuPolygons(
         tailBase: tailBaseColor,
         dark: resolveColor("#18181b", isOpponent),
         white: resolveColor("#ffffff", isOpponent),
+        boltOuter: resolveColor(baseBoltOuter, isOpponent, boltAlpha),
+        boltMid: resolveColor(baseBoltMid, isOpponent, boltAlpha),
+        boltCore: resolveColor("#ffffff", isOpponent, boltAlpha),
         outline: outlineColor,
         outlineWidth,
       },
+      showFsmashElectricity,
     );
     drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
     ctx.restore();

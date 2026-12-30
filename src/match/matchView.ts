@@ -58,6 +58,12 @@ import {
   isYoshiCharacter,
 } from "@hopskipnfall/rmgr";
 import { Camera } from "../camera.js";
+import {
+  ALL_NEW_POSE_TOGGLE_KEYS,
+  NEW_POSE_TOGGLE_GROUPS,
+  loadDisabledNewPoseKeys,
+  saveDisabledNewPoseKeys,
+} from "../renderer/characters/poseToggleFilter.js";
 import { OriginalCameraSimulator } from "../originalCamera.js";
 import { ControllerPad } from "../controllerPad.js";
 import { getStoredInputViewMode, storeInputViewMode } from "../inputView.js";
@@ -254,6 +260,14 @@ export class MatchViewController {
   /** Hold attack pose from hitbox onset through end of attack (default on). */
   private holdAttackPoseBtn: HTMLButtonElement | null;
   private holdAttackPoseUntilEnd = true;
+  private poseFilterCollapseBtn: HTMLButtonElement | null;
+  private poseFilterPanel: HTMLDivElement | null;
+  private poseFilterList: HTMLDivElement | null;
+  private poseFilterCountEl: HTMLSpanElement | null;
+  private poseFilterAllOnBtn: HTMLButtonElement | null;
+  private poseFilterAllOffBtn: HTMLButtonElement | null;
+  private poseFilterCollapsed = false;
+  private disabledNewPoseKeys: Set<string> = new Set();
   private fpsDisplay: HTMLDivElement;
   private recoveryWidget: HTMLElement;
   private recoveryCollapseBtn: HTMLButtonElement;
@@ -694,6 +708,24 @@ export class MatchViewController {
     ) as HTMLButtonElement;
     this.holdAttackPoseBtn = document.getElementById(
       "holdAttackPoseBtn",
+    ) as HTMLButtonElement | null;
+    this.poseFilterCollapseBtn = document.getElementById(
+      "poseFilterCollapseBtn",
+    ) as HTMLButtonElement | null;
+    this.poseFilterPanel = document.getElementById(
+      "poseFilterPanel",
+    ) as HTMLDivElement | null;
+    this.poseFilterList = document.getElementById(
+      "poseFilterList",
+    ) as HTMLDivElement | null;
+    this.poseFilterCountEl = document.getElementById(
+      "poseFilterCount",
+    ) as HTMLSpanElement | null;
+    this.poseFilterAllOnBtn = document.getElementById(
+      "poseFilterAllOnBtn",
+    ) as HTMLButtonElement | null;
+    this.poseFilterAllOffBtn = document.getElementById(
+      "poseFilterAllOffBtn",
     ) as HTMLButtonElement | null;
     this.fpsDisplay = document.getElementById("fpsDisplay") as HTMLDivElement;
 
@@ -1428,6 +1460,17 @@ export class MatchViewController {
       );
     });
 
+    this.poseFilterCollapseBtn?.addEventListener("click", () => {
+      this.poseFilterCollapsed = !this.poseFilterCollapsed;
+      if (this.poseFilterPanel) {
+        this.poseFilterPanel.hidden = this.poseFilterCollapsed;
+      }
+      this.poseFilterCollapseBtn?.classList.toggle(
+        "collapsed",
+        this.poseFilterCollapsed,
+      );
+    });
+
     this.replayInfoCollapseBtn.addEventListener("click", () => {
       this.replayInfoCollapsed = !this.replayInfoCollapsed;
       this.replayInfoPanel.hidden = this.replayInfoCollapsed;
@@ -1596,6 +1639,8 @@ export class MatchViewController {
         }
       });
     }
+
+    this.setupPoseFilterPanel();
 
     this.addNoteBtn.addEventListener("click", () => {
       if (!this.currentReplay) return;
@@ -6715,6 +6760,136 @@ export class MatchViewController {
         linkBtn.addEventListener("click", () => this.openLinkEdit());
       }
     }
+  }
+
+  private setupPoseFilterPanel(): void {
+    this.disabledNewPoseKeys = loadDisabledNewPoseKeys();
+    this.stageRenderer.setDisabledNewPoseKeys(this.disabledNewPoseKeys);
+    if (!this.poseFilterList) return;
+
+    const itemCheckboxes = new Map<string, HTMLInputElement>();
+    const groupControls: Array<{
+      checkbox: HTMLInputElement;
+      countEl: HTMLSpanElement;
+      keys: string[];
+    }> = [];
+
+    const syncUi = () => {
+      const total = ALL_NEW_POSE_TOGGLE_KEYS.length;
+      const enabledTotal = total - this.disabledNewPoseKeys.size;
+      if (this.poseFilterCountEl) {
+        this.poseFilterCountEl.textContent = `${enabledTotal}/${total}`;
+      }
+      for (const [key, input] of itemCheckboxes) {
+        input.checked = !this.disabledNewPoseKeys.has(key);
+      }
+      for (const group of groupControls) {
+        const enabledInGroup = group.keys.filter(
+          (k) => !this.disabledNewPoseKeys.has(k),
+        ).length;
+        group.checkbox.checked = enabledInGroup === group.keys.length;
+        group.checkbox.indeterminate =
+          enabledInGroup > 0 && enabledInGroup < group.keys.length;
+        group.countEl.textContent = `${enabledInGroup}/${group.keys.length}`;
+      }
+    };
+
+    const applyChanges = () => {
+      saveDisabledNewPoseKeys(this.disabledNewPoseKeys);
+      this.stageRenderer.setDisabledNewPoseKeys(this.disabledNewPoseKeys);
+      syncUi();
+      if (this.lastFrame && this.currentReplay) {
+        this.renderFrame(this.lastFrame, this.playback?.currentIndex ?? 0);
+      }
+    };
+
+    this.poseFilterList.innerHTML = "";
+    for (const group of NEW_POSE_TOGGLE_GROUPS) {
+      const groupEl = document.createElement("div");
+      groupEl.className = "pose-filter-group";
+
+      const headerLabel = document.createElement("label");
+      headerLabel.className = "pose-filter-group-header";
+
+      const leftSpan = document.createElement("span");
+      leftSpan.className = "pose-filter-group-left";
+
+      const groupCb = document.createElement("input");
+      groupCb.type = "checkbox";
+      const groupKeys = group.items.map((item) => item.key);
+      groupCb.addEventListener("change", () => {
+        if (groupCb.checked) {
+          for (const key of groupKeys) this.disabledNewPoseKeys.delete(key);
+        } else {
+          for (const key of groupKeys) this.disabledNewPoseKeys.add(key);
+        }
+        applyChanges();
+      });
+
+      const titleSpan = document.createElement("span");
+      titleSpan.textContent = group.label;
+      leftSpan.append(groupCb, titleSpan);
+
+      const countSpan = document.createElement("span");
+      countSpan.className = "pose-filter-group-count";
+
+      headerLabel.append(leftSpan, countSpan);
+      groupEl.appendChild(headerLabel);
+      groupControls.push({
+        checkbox: groupCb,
+        countEl: countSpan,
+        keys: groupKeys,
+      });
+
+      const itemsEl = document.createElement("div");
+      itemsEl.className = "pose-filter-items";
+      for (const item of group.items) {
+        const itemLabel = document.createElement("label");
+        itemLabel.className = "pose-filter-item";
+        itemLabel.title = `${item.label} (${item.hex})`;
+
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.dataset.poseKey = item.key;
+        cb.addEventListener("change", () => {
+          if (cb.checked) {
+            this.disabledNewPoseKeys.delete(item.key);
+          } else {
+            this.disabledNewPoseKeys.add(item.key);
+          }
+          applyChanges();
+        });
+        itemCheckboxes.set(item.key, cb);
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "pose-filter-label";
+        nameSpan.textContent = item.label;
+
+        const hexEl = document.createElement("code");
+        hexEl.className = "pose-filter-hex";
+        hexEl.textContent = item.hex;
+
+        itemLabel.append(cb, nameSpan, hexEl);
+        itemsEl.appendChild(itemLabel);
+      }
+
+      groupEl.appendChild(itemsEl);
+      this.poseFilterList.appendChild(groupEl);
+    }
+
+    this.poseFilterAllOnBtn?.addEventListener("click", () => {
+      this.disabledNewPoseKeys.clear();
+      applyChanges();
+    });
+
+    this.poseFilterAllOffBtn?.addEventListener("click", () => {
+      for (const key of ALL_NEW_POSE_TOGGLE_KEYS) {
+        this.disabledNewPoseKeys.add(key);
+      }
+      applyChanges();
+    });
+
+    syncUi();
   }
 
   private getReplayIdentifier(

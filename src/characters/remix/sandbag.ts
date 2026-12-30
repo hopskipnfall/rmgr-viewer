@@ -63,16 +63,34 @@ function drawSandbagAttackPose(
   const spine = [sackBot, bottom, lower, mid, upper, top, sackTop];
   const halfWidths = [152, 166, 172, 176, 174, 170, 162];
 
+  const segDirs: JointPoint[] = [];
+  const segNorms: JointPoint[] = [];
+  for (let i = 0; i < spine.length - 1; i++) {
+    const b = boneBasis(spine[i]!, spine[i + 1]!, worldUp);
+    segDirs.push(b.dir);
+    segNorms.push(perpPt(b.dir));
+  }
+
   const leftPts: JointPoint[] = [];
   const rightPts: JointPoint[] = [];
-  let prevN: JointPoint | null = null;
   for (let i = 0; i < spine.length; i++) {
-    const a = spine[Math.max(0, i - 1)]!;
-    const b = spine[Math.min(spine.length - 1, i + 1)]!;
-    let n = boneBasis(a, b, worldFwd).normal;
-    if (prevN && dotPt(n, prevN) < 0) n = mulPt(n, -1);
-    prevN = n;
-    const hw = halfWidths[i]! * u;
+    let n: JointPoint;
+    if (i === 0) {
+      n = segNorms[0]!;
+    } else if (i === spine.length - 1) {
+      n = segNorms[segNorms.length - 1]!;
+    } else {
+      const n1 = segNorms[i - 1]!;
+      const n2 = segNorms[i]!;
+      n = normPt(addPt(n1, n2), n1);
+    }
+    let hw = halfWidths[i]! * u;
+    if (i > 0 && i < spine.length - 1) {
+      const bend = dotPt(segDirs[i - 1]!, segDirs[i]!);
+      if (bend < 0.35) {
+        hw *= Math.max(0.68, 0.68 + ((bend + 1) / 1.35) * 0.32);
+      }
+    }
     leftPts.push(addPt(spine[i]!, mulPt(n, -hw)));
     rightPts.push(addPt(spine[i]!, mulPt(n, hw)));
   }
@@ -90,58 +108,81 @@ function drawSandbagAttackPose(
     pal.outlineWidth,
   );
 
-  // Smooth bent white punching sack following all 5 spine joints.
-  // Detect sharp hairpin folds (utilt / dtilt) and render rounded capsules so inner corners never spike!
-  let hasSharpBend = false;
-  for (let i = 1; i < spine.length - 1; i++) {
-    const d1 = boneBasis(spine[i - 1]!, spine[i]!, worldUp).dir;
-    const d2 = boneBasis(spine[i]!, spine[i + 1]!, worldUp).dir;
-    if (dotPt(d1, d2) < 0.35) {
-      hasSharpBend = true;
+  // Consistent flat-ended stitched punching sack following all 5 spine joints.
+  // When a sharp bend causes either ribbon edge to fold backward over itself,
+  // draw overlapping flat-ended quad segments with interior joint fills so the
+  // ribbon never bowties while keeping flat stitched top and bottom ends.
+  let hasRibbonFold = false;
+  for (let i = 0; i < segDirs.length; i++) {
+    const d = segDirs[i]!;
+    if (
+      dotPt(subPt(leftPts[i + 1]!, leftPts[i]!), d) <= 0 ||
+      dotPt(subPt(rightPts[i + 1]!, rightPts[i]!), d) <= 0
+    ) {
+      hasRibbonFold = true;
       break;
     }
   }
-  if (hasSharpBend) {
-    // Draw outlined silhouette backing pass first, then seamless white fill pass inside
-    const segs: Array<[JointPoint, JointPoint, number]> = [
-      [sackBot, lower, 166],
-      [lower, mid, 174],
-      [mid, upper, 174],
-      [upper, sackTop, 166],
-    ];
-    for (const [a, b, hw] of segs) {
+  if (!hasRibbonFold) {
+    for (let i = 0; i < segDirs.length - 1; i++) {
+      if (dotPt(segDirs[i]!, segDirs[i + 1]!) < 0.15) {
+        hasRibbonFold = true;
+        break;
+      }
+    }
+  }
+  if (hasRibbonFold) {
+    for (let i = 0; i < spine.length - 1; i++) {
+      const a = spine[i]!;
+      const b = spine[i + 1]!;
       const ax = boneBasis(a, b, worldUp);
-      const r = hw * u;
-      drawEllipse(ctx, a.x, a.y, r, r, pal.sack, pal.outline, pal.outlineWidth);
-      drawEllipse(ctx, b.x, b.y, r, r, pal.sack, pal.outline, pal.outlineWidth);
+      const rA = halfWidths[i]! * u;
+      const rB = halfWidths[i + 1]! * u;
       drawPoly(
         ctx,
         [
-          addPt(a, mulPt(ax.normal, -r)),
-          addPt(a, mulPt(ax.normal, r)),
-          addPt(b, mulPt(ax.normal, r)),
-          addPt(b, mulPt(ax.normal, -r)),
+          addPt(a, mulPt(ax.normal, -rA)),
+          addPt(a, mulPt(ax.normal, rA)),
+          addPt(b, mulPt(ax.normal, rB)),
+          addPt(b, mulPt(ax.normal, -rB)),
         ],
         pal.sack,
         pal.outline,
         pal.outlineWidth,
       );
+      if (i >= 2 && i <= spine.length - 3) {
+        drawEllipse(
+          ctx,
+          a.x,
+          a.y,
+          rA,
+          rA,
+          pal.sack,
+          pal.outline,
+          pal.outlineWidth,
+        );
+      }
     }
-    for (const [a, b, hw] of segs) {
+    for (let i = 0; i < spine.length - 1; i++) {
+      const a = spine[i]!;
+      const b = spine[i + 1]!;
       const ax = boneBasis(a, b, worldUp);
-      const r = Math.max(1, hw * u - pal.outlineWidth * 0.6);
-      drawEllipse(ctx, a.x, a.y, r, r, pal.sack);
-      drawEllipse(ctx, b.x, b.y, r, r, pal.sack);
+      const inset = pal.outlineWidth * 0.7;
+      const rA = Math.max(1, halfWidths[i]! * u - inset);
+      const rB = Math.max(1, halfWidths[i + 1]! * u - inset);
       drawPoly(
         ctx,
         [
-          addPt(a, mulPt(ax.normal, -r)),
-          addPt(a, mulPt(ax.normal, r)),
-          addPt(b, mulPt(ax.normal, r)),
-          addPt(b, mulPt(ax.normal, -r)),
+          addPt(a, mulPt(ax.normal, -rA)),
+          addPt(a, mulPt(ax.normal, rA)),
+          addPt(b, mulPt(ax.normal, rB)),
+          addPt(b, mulPt(ax.normal, -rB)),
         ],
         pal.sack,
       );
+      if (i >= 2 && i <= spine.length - 3) {
+        drawEllipse(ctx, a.x, a.y, rA, rA, pal.sack);
+      }
     }
   } else {
     drawPoly(
