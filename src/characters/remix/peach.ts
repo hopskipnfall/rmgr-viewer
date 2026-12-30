@@ -74,9 +74,11 @@ function drawPeachAttackPose(
   const rElb = j(11);
   const rHand = j(12);
   const rTip = j(13);
+  const lHip = j(14);
   const lKnee = j(15);
   const lFoot = j(16);
   const lToe = j(17);
+  const rHip = j(18);
   const rKnee = j(19);
   const rFoot = j(20);
   const rToe = j(21);
@@ -98,11 +100,24 @@ function drawPeachAttackPose(
     dotPt(torsoFwd, headRight) >= 0 ? headRight : mulPt(headRight, -1);
 
   const drawLegAndShoe = (
+    hip: JointPoint,
     knee: JointPoint,
     foot: JointPoint,
     toe: JointPoint,
   ) => {
-    // Slim leg connecting dress interior down to shoe so shoes never float
+    // Full hip -> knee -> foot leg tucked behind the ballgown so knees and shoes never float
+    drawOrientedLimb(
+      ctx,
+      hip,
+      knee,
+      14 * u,
+      11 * u,
+      pal.skin,
+      pal.outline,
+      0.8,
+      mulPt(torsoUp, -1),
+    );
+    drawEllipse(ctx, knee.x, knee.y, 10 * u, 10 * u, pal.skin);
     drawOrientedLimb(
       ctx,
       knee,
@@ -194,8 +209,8 @@ function drawPeachAttackPose(
 
   const drawDressAndBodice = () => {
     // Legs + shoes under/extending from dress
-    drawLegAndShoe(lKnee, lFoot, lToe);
-    drawLegAndShoe(rKnee, rFoot, rToe);
+    drawLegAndShoe(lHip, lKnee, lFoot, lToe);
+    drawLegAndShoe(rHip, rKnee, rFoot, rToe);
 
     // Flared two-tone pink ballgown following dress1 (22) -> dress2 (23) -> dress_tip (24)
     const skirtTarget =

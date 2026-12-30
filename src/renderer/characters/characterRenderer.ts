@@ -133,6 +133,11 @@ import {
   REMIX_ART_IDS,
   type CharacterSkeleton,
 } from "./skeletonPose.js";
+import {
+  canonicalArtPoseStateId,
+  isNewArtPoseDisabled,
+  isPikachuFsmashElectricityDisabled,
+} from "./poseToggleFilter.js";
 import { getAttackAnimationAngle } from "./attackAnimation.js";
 import {
   drawPikachuPolygons,
@@ -472,6 +477,7 @@ export function drawPlayer(
   holdAttackPoseUntilEnd?: boolean,
   portHud = false,
   labelScale = 1,
+  disabledNewPoseKeys?: ReadonlySet<string> | null,
 ): void {
   // In daylight mode on mountain (cherry tree) theme, fighters are illuminated with
   // standard daylight colors rather than nocturnal moonlit skins.
@@ -510,35 +516,58 @@ export function drawPlayer(
   // Normal-art poses (all 12 original fighters: attacks, Fox blaster, ledge hangs,
   // grabs, holding, being held, throws, and specials). Whole-action poses have
   // activeFrames === null, so compare joints against the standing skeleton instead.
+  // Backward jump states share the forward pose drawing for legibility.
+  const artPoseLookupId = canonicalArtPoseStateId(post.actionStateId);
+  const artPoseAllowed = !isNewArtPoseDisabled(
+    post.characterId,
+    artPoseLookupId,
+    disabledNewPoseKeys,
+  );
   const artPose =
+    artPoseAllowed &&
     !skeletonModeEnabled &&
     !isEggEncasedState(post.actionStateId) &&
     supportsArtAttackPose(post.characterId)
-      ? getArtPose(post, goodName, holdAttackPoseUntilEnd)
+      ? getArtPose(
+          artPoseLookupId === post.actionStateId
+            ? post
+            : { ...post, actionStateId: artPoseLookupId },
+          goodName,
+          holdAttackPoseUntilEnd,
+        )
       : null;
   const isArtPose = Boolean(artPose && artPose.joints !== standingSkeleton);
   const artPoseJoints = isArtPose ? artPose!.joints : idleSkeleton;
-  const artPoseStateId = isArtPose ? post.actionStateId : undefined;
+  const artPoseStateId = isArtPose ? artPoseLookupId : undefined;
+  const showPikachuFsmashElectricity =
+    !isPikachuFsmashElectricityDisabled(disabledNewPoseKeys);
 
   // Smooth 3D-like yaw rotation around the vertical axis during turnaround (0 -> pi radians)
   // Every frame within the turn state is an intermediate distorted phase between +100% and -100%.
   // Frame 0: ~90% (initial turn inward) ... Midway: 0% (edge-on) ... Last Turn frame: ~90% (finishing turn) ... Next state: 100%
   let effectiveDir = post.facingDirection;
-  // A pose for turning is drawn in the recorded facing, which flips partway through.
-  const posed =
-    isArtPose || (skeleton !== null && skeleton !== standingSkeleton);
-  if (isTurnState(post.actionStateId) && !posed) {
+  let posedTurnYawScale: number | null = null;
+  if (isTurnState(post.actionStateId) && !skeleton) {
     const turnTotalFrames = post.actionStateId === 0x013 ? 5 : 6;
     const progress = Math.min(
       1,
       Math.max(0, (post.actionFrameCounter + 1) / (turnTotalFrames + 1)),
     );
     const turnScale = Math.cos(progress * Math.PI);
-    if (post.actionStateId === 0x012 && post.actionFrameCounter >= 5) {
-      // facingDirection has already flipped to the new direction in the engine on frame 5+
-      effectiveDir = post.facingDirection * Math.abs(turnScale);
+    const signedScale =
+      post.actionStateId === 0x012 && post.actionFrameCounter >= 5
+        ? Math.abs(turnScale)
+        : turnScale;
+    if (isArtPose) {
+      // Apply the 3D yaw flip on standing Turn (0x12), clamping away from 0 so posed art
+      // never collapses to a zero-width sliver. TurnRun (0x13) already switches between
+      // pre-flip and post-flip poses when facingDirection flips in the engine.
+      if (post.actionStateId === 0x012) {
+        const sign = signedScale < 0 ? -1 : 1;
+        posedTurnYawScale = sign * Math.max(0.12, Math.abs(signedScale));
+      }
     } else {
-      effectiveDir = post.facingDirection * turnScale;
+      effectiveDir = post.facingDirection * signedScale;
     }
   }
   const facingRight = effectiveDir >= 0;
@@ -705,6 +734,8 @@ export function drawPlayer(
     port !== perspectivePort;
 
   // A get-up attack's skeleton or posed drawing stands at true height, so its label stays above it.
+  const posed =
+    isArtPose || (skeleton !== null && skeleton !== standingSkeleton);
   if (isProne || (isGetUpAttack && !skeleton && !isArtPose)) {
     labelY = y - 28;
   } else if (
@@ -787,9 +818,8 @@ export function drawPlayer(
   ctx.save();
   if (skeleton || isArtPose) {
     // A skeleton or posed drawing shows true proportions at the tracked position, so it takes
-    // none of the squashes, bobs and leans that act out a state on standing art: only the game's
-    // own turning of the whole body when launched (and lying flat when prone, in
-    // drawCharacterSkeleton).
+    // the game's own turning of the whole body when launched, plus the teeter sway and
+    // turnaround 3D yaw flip in normal art mode.
     const turn = launchedBodyTurn(post, port, replay, frameIndex);
     if (turn !== 0) {
       const pelvis = (skeleton ?? artPoseJoints)![0]!;
@@ -798,6 +828,17 @@ export function drawPlayer(
       ctx.translate(pivotX, pivotY);
       ctx.rotate(turn);
       ctx.translate(-pivotX, -pivotY);
+    }
+    if (!skeleton && isTeeterState(post.actionStateId)) {
+      const teeterAngle = Math.sin(post.actionFrameCounter * 0.28) * 0.14;
+      ctx.translate(x, y);
+      ctx.rotate(teeterAngle);
+      ctx.translate(-x, -y);
+    }
+    if (!skeleton && posedTurnYawScale !== null) {
+      ctx.translate(x, y);
+      ctx.scale(posedTurnYawScale, 1);
+      ctx.translate(-x, -y);
     }
   } else if (isDizzy) {
     // Exaggerated dizzy swaying / reeling from side to side around the feet pivot (x, y)
@@ -1691,6 +1732,7 @@ export function drawPlayer(
         isArtPose ? artPose!.joints : null,
         worldUnit,
         artPoseStateId,
+        showPikachuFsmashElectricity,
       );
     } else if (isFalconCharacter(post.characterId)) {
       drawFalconPolygons(
@@ -1989,8 +2031,18 @@ export function drawPlayer(
     );
   }
 
-  // Draw attack arc / grab on top (in front) of character body
-  if (attack) {
+  // Draw attack arc / grab on top (in front) of character body.
+  // Pikachu's forward smash (0xcc) draws its own full-reach electric blast starting at
+  // actionFrameCounter 24, so skip the generic forward-smash crescent from that frame on
+  // (including endlag frames 42+ regardless of Hold Pose so no stray arc flashes back in).
+  const hasPikachuFsmashBlast =
+    showPikachuFsmashElectricity &&
+    !skeleton &&
+    !isEggEncasedState(post.actionStateId) &&
+    isPikachuCharacter(post.characterId) &&
+    post.actionStateId === 0xcc &&
+    post.actionFrameCounter >= 24;
+  if (attack && !hasPikachuFsmashBlast) {
     // Attack angling is what the game did with the stick, so it always uses
     // the game-applied input regardless of the raw/applied display toggle.
     const joystick =

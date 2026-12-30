@@ -103,7 +103,7 @@ function drawDkAttackPose(
   const isFrontFacing = actionStateId === 0xcf || actionStateId === 0xd0;
 
   const drawFoot = (foot: JointPoint, toe: JointPoint) => {
-    // Charming legless idle-DK style: just a big chunky brown oval foot (no thigh/shin boxes!)
+    // Charming legless idle-DK style: just a big chunky brown oval foot (no legs!)
     const footVec = subPt(toe, foot);
     const fl = lenPt(footVec);
     const fDir = fl > 10 * u ? normPt(footVec, torsoFwd) : torsoFwd;
@@ -245,17 +245,28 @@ function drawDkAttackPose(
         pal.skin,
       );
     } else {
-      // Hunched massive gorilla torso aligned to pelvis -> chest -> neck
+      // Hunched massive gorilla torso aligned to pelvis -> chest -> neck,
+      // widening slightly when needed so shoulders always root inside the torso.
       const backBulge = subPt(chest, chestCenter);
       const backDot = dotPt(backBulge, torsoFwd);
       const rearShift = Math.min(-72 * u, backDot - 62 * u);
+      const lShFwd = dotPt(subPt(lSh, neck), torsoFwd);
+      const rShFwd = dotPt(subPt(rSh, neck), torsoFwd);
+      const topBack = Math.max(
+        -140 * u,
+        Math.min(-56 * u, Math.min(lShFwd, rShFwd) - 24 * u),
+      );
+      const topFront = Math.min(
+        155 * u,
+        Math.max(96 * u, Math.max(lShFwd, rShFwd) + 24 * u),
+      );
       drawPoly(
         ctx,
         [
           basisPt(pelvis, torsoFwd, torsoUp, -88 * u, -24 * u),
           basisPt(chest, torsoFwd, torsoUp, rearShift, 18 * u),
-          basisPt(neck, torsoFwd, torsoUp, -56 * u, 28 * u),
-          basisPt(neck, torsoFwd, torsoUp, 96 * u, -10 * u),
+          basisPt(neck, torsoFwd, torsoUp, topBack, 28 * u),
+          basisPt(neck, torsoFwd, torsoUp, topFront, -10 * u),
           basisPt(pelvis, torsoFwd, torsoUp, 118 * u, -20 * u),
         ],
         pal.fur,

@@ -58,7 +58,6 @@ function drawCrashAttackPose(
   };
 
   // Joint indices (crash 0x48, len=29)
-  const pelvis = j(0);
   const waist = j(1);
   const lSh = j(2);
   const lElb = j(3);
@@ -91,7 +90,8 @@ function drawCrashAttackPose(
   const worldUp: JointPoint = { x: 0, y: -1 };
   const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
 
-  const torsoBase = midPt(pelvis, waist);
+  const hips = midPt(lHip, rHip);
+  const torsoBase = midPt(hips, waist);
   const torsoUp = normPt(subPt(neck, torsoBase), worldUp);
   const torsoRight = perpPt(torsoUp);
   const torsoFwdSign = dotPt(worldFwd, torsoRight) >= -0.05 ? 1 : -1;
@@ -258,14 +258,18 @@ function drawCrashAttackPose(
       ],
       pal.belly,
     );
-    // Blue shorts waist bridge so torso flows into legs cleanly
+    // Blue shorts waist bridge anchored to moving hips so torso flows into legs cleanly
+    const shortsBot =
+      lenPt(subPt(hips, waist)) > 18 * u
+        ? hips
+        : addPt(waist, mulPt(torsoUp, -32 * u));
     drawPoly(
       ctx,
       [
         basisPt(waist, torsoFwd, torsoUp, -42 * u, -6 * u),
         basisPt(waist, torsoFwd, torsoUp, 36 * u, -6 * u),
-        basisPt(pelvis, torsoFwd, torsoUp, 40 * u, -24 * u),
-        basisPt(pelvis, torsoFwd, torsoUp, -44 * u, -24 * u),
+        basisPt(shortsBot, torsoFwd, torsoUp, 40 * u, -20 * u),
+        basisPt(shortsBot, torsoFwd, torsoUp, -44 * u, -20 * u),
       ],
       pal.shorts,
       pal.outline,

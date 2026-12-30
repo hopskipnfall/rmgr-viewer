@@ -220,6 +220,7 @@ export class StageRenderer {
   /** Play animated attacks, where defined, instead of a still pose. */
   private animationModeEnabled = false;
   private holdAttackPoseUntilEnd = true;
+  private disabledNewPoseKeys: ReadonlySet<string> = new Set();
   private bgBufferCanvas: HTMLCanvasElement | null = null;
   private bgBufferDirty = true;
   private bgBufferIsLight: boolean | null = null;
@@ -707,6 +708,10 @@ export class StageRenderer {
 
   public setHoldAttackPoseUntilEnd(enabled: boolean): void {
     this.holdAttackPoseUntilEnd = enabled;
+  }
+
+  public setDisabledNewPoseKeys(keys: ReadonlySet<string>): void {
+    this.disabledNewPoseKeys = new Set(keys);
   }
 
   public isAnimationModeEnabled(): boolean {
@@ -1632,6 +1637,7 @@ export class StageRenderer {
       this.holdAttackPoseUntilEnd,
       this.options.portHud,
       this.labelScale,
+      this.disabledNewPoseKeys,
     );
   }
 

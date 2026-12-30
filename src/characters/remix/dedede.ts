@@ -185,6 +185,24 @@ function drawDededeAttackPose(
     );
   };
 
+  const drawThigh = (hip: JointPoint, knee: JointPoint, foot: JointPoint) => {
+    const legLen = lenPt(subPt(foot, hip));
+    if (legLen > 80 * u) {
+      drawOrientedLimb(
+        ctx,
+        hip,
+        knee,
+        36 * u,
+        32 * u,
+        pal.yellow,
+        pal.outline,
+        pal.outlineWidth,
+        mulPt(tUp, -1),
+      );
+      drawEllipse(ctx, knee.x, knee.y, 30 * u, 30 * u, pal.yellow);
+    }
+  };
+
   const drawFoot = (
     hip: JointPoint,
     knee: JointPoint,
@@ -197,11 +215,12 @@ function drawDededeAttackPose(
         ctx,
         knee,
         foot,
-        36 * u,
-        30 * u,
+        34 * u,
+        28 * u,
         pal.yellow,
         pal.outline,
         pal.outlineWidth,
+        mulPt(tUp, -1),
       );
     }
     const fVec = subPt(toe, foot);
@@ -467,6 +486,8 @@ function drawDededeAttackPose(
 
   const leftIsNear = !facingRight;
   drawHammer();
+  drawThigh(lHip, lKnee, lFoot);
+  drawThigh(rHip, rKnee, rFoot);
   if (!leftIsNear) {
     drawFoot(lHip, lKnee, lFoot, lToe);
     drawArm(lSh, lElb, lHand, lTip);

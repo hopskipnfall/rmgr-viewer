@@ -55,7 +55,7 @@ function drawWolfAttackPose(
     return worldPt(ox, oy, dir, u, jt.x, jt.y);
   };
 
-  const pelvis = j(0);
+  const waist = j(1);
   const lSh = j(2);
   const lElb = j(3);
   const lHand = j(4);
@@ -81,7 +81,8 @@ function drawWolfAttackPose(
   const worldUp: JointPoint = { x: 0, y: -1 };
   const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
 
-  const torsoAxis = boneBasis(pelvis, neck, worldUp);
+  const hips = midPt(lHip, rHip);
+  const torsoAxis = boneBasis(hips, neck, worldUp);
   const torsoUp = torsoAxis.length > 24 * u ? torsoAxis.dir : worldUp;
   const torsoRight = perpPt(torsoUp);
   const tailVec = subPt(tail2, tail1);
@@ -241,7 +242,7 @@ function drawWolfAttackPose(
   };
 
   const drawTorso = () => {
-    const tc = midPt(pelvis, neck);
+    const tc = midPt(midPt(hips, waist), neck);
     const halfH = Math.min(72 * u, Math.max(44 * u, torsoAxis.length * 0.48));
     const top = addPt(tc, mulPt(torsoUp, halfH));
     const bot = addPt(tc, mulPt(torsoUp, -halfH));
