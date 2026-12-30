@@ -10,6 +10,8 @@
  * - A projectile's pose shows from the frame it appears for 17 frames or so, or to the end.
  * - A polygon shares its fighter's pose where animation, hitboxes and joints agree. Polygons
  *   have no specials.
+ * - The poses of movement/remix/ (moving, shielding, being launched and being thrown) follow
+ *   actionSkeletons.ts. A polygon has them only where it stands exactly like its fighter.
  *
  * The Piano (0x36) has no skeleton.
  */
@@ -45,6 +47,37 @@ import { PEACH } from "./remix/peach.js";
 import { ROY } from "./remix/roy.js";
 import { DR_LUIGI } from "./remix/drLuigi.js";
 import { LANKY } from "./remix/lanky.js";
+import { FALCO_MOVEMENT } from "./movement/remix/falco.js";
+import { GANONDORF_MOVEMENT } from "./movement/remix/ganondorf.js";
+import { YOUNG_LINK_MOVEMENT } from "./movement/remix/youngLink.js";
+import { DR_MARIO_MOVEMENT } from "./movement/remix/drMario.js";
+import { WARIO_MOVEMENT } from "./movement/remix/wario.js";
+import { DARK_SAMUS_MOVEMENT } from "./movement/remix/darkSamus.js";
+import { LUCAS_MOVEMENT } from "./movement/remix/lucas.js";
+import { BOWSER_MOVEMENT } from "./movement/remix/bowser.js";
+import { GIGA_BOWSER_MOVEMENT } from "./movement/remix/gigaBowser.js";
+import { WOLF_MOVEMENT } from "./movement/remix/wolf.js";
+import { CONKER_MOVEMENT } from "./movement/remix/conker.js";
+import { MEWTWO_MOVEMENT } from "./movement/remix/mewtwo.js";
+import { MARTH_MOVEMENT } from "./movement/remix/marth.js";
+import { SONIC_MOVEMENT } from "./movement/remix/sonic.js";
+import { SANDBAG_MOVEMENT } from "./movement/remix/sandbag.js";
+import { SUPER_SONIC_MOVEMENT } from "./movement/remix/superSonic.js";
+import { SHEIK_MOVEMENT } from "./movement/remix/sheik.js";
+import { MARINA_MOVEMENT } from "./movement/remix/marina.js";
+import { KING_DEDEDE_MOVEMENT } from "./movement/remix/kingDedede.js";
+import { GOEMON_MOVEMENT } from "./movement/remix/goemon.js";
+import { PEPPY_MOVEMENT } from "./movement/remix/peppy.js";
+import { SLIPPY_MOVEMENT } from "./movement/remix/slippy.js";
+import { BANJO_MOVEMENT } from "./movement/remix/banjo.js";
+import { METAL_LUIGI_MOVEMENT } from "./movement/remix/metalLuigi.js";
+import { EBISUMARU_MOVEMENT } from "./movement/remix/ebisumaru.js";
+import { DRAGON_KING_MOVEMENT } from "./movement/remix/dragonKing.js";
+import { CRASH_MOVEMENT } from "./movement/remix/crash.js";
+import { PEACH_MOVEMENT } from "./movement/remix/peach.js";
+import { ROY_MOVEMENT } from "./movement/remix/roy.js";
+import { DR_LUIGI_MOVEMENT } from "./movement/remix/drLuigi.js";
+import { LANKY_MOVEMENT } from "./movement/remix/lanky.js";
 
 export interface RemixPose {
   readonly characterIds: readonly number[];
@@ -104,4 +137,42 @@ const FIGHTERS: readonly RemixPoses[] = [
 ];
 
 export const REMIX_ATTACK_SKELETONS = FIGHTERS.flatMap((f) => f.attacks);
-export const REMIX_ACTION_SKELETONS = FIGHTERS.flatMap((f) => f.actions);
+/** Moving, shielding, being launched and being thrown (movement/remix/). */
+const MOVEMENT: readonly RemixPose[] = [
+  ...FALCO_MOVEMENT,
+  ...GANONDORF_MOVEMENT,
+  ...YOUNG_LINK_MOVEMENT,
+  ...DR_MARIO_MOVEMENT,
+  ...WARIO_MOVEMENT,
+  ...DARK_SAMUS_MOVEMENT,
+  ...LUCAS_MOVEMENT,
+  ...BOWSER_MOVEMENT,
+  ...GIGA_BOWSER_MOVEMENT,
+  ...WOLF_MOVEMENT,
+  ...CONKER_MOVEMENT,
+  ...MEWTWO_MOVEMENT,
+  ...MARTH_MOVEMENT,
+  ...SONIC_MOVEMENT,
+  ...SANDBAG_MOVEMENT,
+  ...SUPER_SONIC_MOVEMENT,
+  ...SHEIK_MOVEMENT,
+  ...MARINA_MOVEMENT,
+  ...KING_DEDEDE_MOVEMENT,
+  ...GOEMON_MOVEMENT,
+  ...PEPPY_MOVEMENT,
+  ...SLIPPY_MOVEMENT,
+  ...BANJO_MOVEMENT,
+  ...METAL_LUIGI_MOVEMENT,
+  ...EBISUMARU_MOVEMENT,
+  ...DRAGON_KING_MOVEMENT,
+  ...CRASH_MOVEMENT,
+  ...PEACH_MOVEMENT,
+  ...ROY_MOVEMENT,
+  ...DR_LUIGI_MOVEMENT,
+  ...LANKY_MOVEMENT,
+];
+
+export const REMIX_ACTION_SKELETONS = [
+  ...FIGHTERS.flatMap((f) => f.actions),
+  ...MOVEMENT,
+];

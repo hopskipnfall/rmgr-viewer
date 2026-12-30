@@ -261,15 +261,19 @@ function findPose(
   state: Parameters<typeof getSkeletonPose>[0],
   holdUntilAttackEnd?: boolean,
 ): PoseEntry | undefined {
-  return table
+  const entries = table
     .get(state.actionStateId)
-    ?.find(
-      (entry) =>
-        entry.characterIds.includes(state.characterId) &&
-        (holdUntilAttackEnd && entry.frames
-          ? moveFrame(entry, state.actionFrameCounter) >= entry.frames[0]
-          : inFrames(entry, state.actionFrameCounter)),
-    );
+    ?.filter((entry) => entry.characterIds.includes(state.characterId));
+  return (
+    entries?.find((entry) => inFrames(entry, state.actionFrameCounter)) ??
+    // Between poses, or after the last one, holding keeps the first that has begun.
+    (holdUntilAttackEnd
+      ? entries?.find(
+          (entry) =>
+            moveFrame(entry, state.actionFrameCounter) >= entry.frames![0],
+        )
+      : undefined)
+  );
 }
 
 /**

@@ -20,9 +20,9 @@ import {
   isYoshiCharacter,
 } from "../renderer/common/index.js";
 import {
+  getArtPose,
   getCharacterSkeleton,
   getSkeletonModePose,
-  getSkeletonPose,
 } from "../renderer/characters/skeletonPose.js";
 import { CHARACTER_NAMES, CHARACTER_NAMES_JA } from "../lookups.js";
 
@@ -461,35 +461,26 @@ export interface PosedState {
 export const MAX_FRAME = 60;
 
 /**
- * Action states for which this fighter has a pose of its own: the drawn
- * attacks, and with the skeleton on also the ledge, grabs, throws and specials.
+ * Action states for which this fighter has a pose of its own: those its drawing takes, or with the
+ * skeleton on, those the skeleton shows (the polygons of Smash Remix have poses only there).
  */
 export function posedStates(
   characterId: number,
   skeleton = false,
 ): PosedState[] {
   const found: PosedState[] = [];
-  const pose = (id: number, actionFrameCounter: number, hold: boolean) =>
-    getSkeletonPose(
-      { characterId, actionStateId: id, actionFrameCounter },
-      undefined,
-      hold,
-    )?.activeFrames;
   const standing = getCharacterSkeleton(characterId);
-  const posedInSkeletonMode = (id: number, actionFrameCounter: number) => {
+  const poseAt = skeleton ? getSkeletonModePose : getArtPose;
+  const posed = (id: number, actionFrameCounter: number, hold = false) => {
     const state = { characterId, actionStateId: id, actionFrameCounter };
-    const shown = getSkeletonModePose(state)?.joints ?? null;
+    const shown = poseAt(state, undefined, hold)?.joints ?? null;
     return shown !== null && shown !== standing;
   };
   for (let id = 0; id < 0x200; id++) {
+    // Held poses last to the action's end, so a late frame tells whether there is one at all.
+    if (!posed(id, 10_000, true)) continue;
     let frame = 0;
-    if (pose(id, 10_000, true)) {
-      while (frame < MAX_FRAME && !pose(id, frame, false)) frame++;
-    } else {
-      if (!skeleton) continue;
-      while (frame <= MAX_FRAME && !posedInSkeletonMode(id, frame)) frame++;
-      if (frame > MAX_FRAME) continue;
-    }
+    while (frame < MAX_FRAME && !posed(id, frame)) frame++;
     found.push({
       id,
       name: getActionStateName(id, { characterId }),

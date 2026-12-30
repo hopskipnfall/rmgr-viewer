@@ -118,6 +118,7 @@ import {
   drawChargeMeter,
 } from "./hudRenderer.js";
 import { drawAttackArc, type AttackPoseBounds } from "./attackArc.js";
+import { launchedBodyTurn } from "./launchedBodyTurn.js";
 import { drawYoshiEggShell } from "./yoshiEgg.js";
 import {
   drawCharacterSkeleton,
@@ -482,27 +483,6 @@ export function drawPlayer(
   // the marker's bottom edge (not its middle) belongs at y.
   const { x, y } = camera.worldToScreen(post.positionX, post.positionY);
   const color = getPlayerColor(port, perspectivePort);
-  const turning = isTurnState(post.actionStateId);
-  // Smooth 3D-like yaw rotation around the vertical axis during turnaround (0 -> pi radians)
-  // Every frame within the turn state is an intermediate distorted phase between +100% and -100%.
-  // Frame 0: ~90% (initial turn inward) ... Midway: 0% (edge-on) ... Last Turn frame: ~90% (finishing turn) ... Next state: 100%
-  let effectiveDir = post.facingDirection;
-  if (turning) {
-    const turnTotalFrames = post.actionStateId === 0x013 ? 5 : 6;
-    const progress = Math.min(
-      1,
-      Math.max(0, (post.actionFrameCounter + 1) / (turnTotalFrames + 1)),
-    );
-    const turnScale = Math.cos(progress * Math.PI);
-    if (post.actionStateId === 0x012 && post.actionFrameCounter >= 5) {
-      // facingDirection has already flipped to the new direction in the engine on frame 5+
-      effectiveDir = post.facingDirection * Math.abs(turnScale);
-    } else {
-      effectiveDir = post.facingDirection * turnScale;
-    }
-  }
-  const facingRight = effectiveDir >= 0;
-
   const goodName = replay?.header?.goodName;
   const size = characterSize(post.characterId, goodName);
   const worldUnit = camera.worldLengthToScreen(1);
@@ -539,6 +519,30 @@ export function drawPlayer(
   const isArtPose = Boolean(artPose && artPose.joints !== standingSkeleton);
   const artPoseJoints = isArtPose ? artPose!.joints : idleSkeleton;
   const artPoseStateId = isArtPose ? post.actionStateId : undefined;
+
+  // Smooth 3D-like yaw rotation around the vertical axis during turnaround (0 -> pi radians)
+  // Every frame within the turn state is an intermediate distorted phase between +100% and -100%.
+  // Frame 0: ~90% (initial turn inward) ... Midway: 0% (edge-on) ... Last Turn frame: ~90% (finishing turn) ... Next state: 100%
+  let effectiveDir = post.facingDirection;
+  // A pose for turning is drawn in the recorded facing, which flips partway through.
+  const posed =
+    isArtPose || (skeleton !== null && skeleton !== standingSkeleton);
+  if (isTurnState(post.actionStateId) && !posed) {
+    const turnTotalFrames = post.actionStateId === 0x013 ? 5 : 6;
+    const progress = Math.min(
+      1,
+      Math.max(0, (post.actionFrameCounter + 1) / (turnTotalFrames + 1)),
+    );
+    const turnScale = Math.cos(progress * Math.PI);
+    if (post.actionStateId === 0x012 && post.actionFrameCounter >= 5) {
+      // facingDirection has already flipped to the new direction in the engine on frame 5+
+      effectiveDir = post.facingDirection * Math.abs(turnScale);
+    } else {
+      effectiveDir = post.facingDirection * turnScale;
+    }
+  }
+  const facingRight = effectiveDir >= 0;
+
   const hasPosedBlasterGun = Boolean(
     isArtPose && artPose?.heldGun !== undefined,
   );
@@ -704,6 +708,7 @@ export function drawPlayer(
   if (isProne || (isGetUpAttack && !skeleton && !isArtPose)) {
     labelY = y - 28;
   } else if (
+    !posed &&
     isGroundTechInPlaceState(post.actionStateId) &&
     post.actionFrameCounter <= 10
   ) {
@@ -782,13 +787,17 @@ export function drawPlayer(
   ctx.save();
   if (skeleton || isArtPose) {
     // A skeleton or posed drawing shows true proportions at the tracked position, so it takes
-    // none of the squashes, bobs and leans that act out a state on standing art: only the tumble
-    // spin for skeletons (and lying flat when prone, in drawCharacterSkeleton).
-    if (skeleton && isTumble) {
-      const pivotY = y - skeletonPx / 2;
-      ctx.translate(x, pivotY);
-      ctx.rotate(post.actionFrameCounter * 0.22 * (facingRight ? 1 : -1));
-      ctx.translate(-x, -pivotY);
+    // none of the squashes, bobs and leans that act out a state on standing art: only the game's
+    // own turning of the whole body when launched (and lying flat when prone, in
+    // drawCharacterSkeleton).
+    const turn = launchedBodyTurn(post, port, replay, frameIndex);
+    if (turn !== 0) {
+      const pelvis = (skeleton ?? artPoseJoints)![0]!;
+      const pivotX = x + effectiveDir * pelvis.x * worldUnit;
+      const pivotY = y - pelvis.y * worldUnit;
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(turn);
+      ctx.translate(-pivotX, -pivotY);
     }
   } else if (isDizzy) {
     // Exaggerated dizzy swaying / reeling from side to side around the feet pivot (x, y)

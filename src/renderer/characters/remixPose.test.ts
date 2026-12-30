@@ -98,7 +98,11 @@ describe.each([
   it("claim each fighter's action state once", () => {
     const claimed = list.flatMap((pose) =>
       pose.characterIds.flatMap((characterId) =>
-        pose.actionStateIds.map((state) => `${hex(characterId)} ${hex(state)}`),
+        pose.actionStateIds.map(
+          // Running and turning at a run have a pose for each stretch of frames.
+          (state) =>
+            `${hex(characterId)} ${hex(state)} ${pose.frames?.[0] ?? "all"}`,
+        ),
       ),
     );
     expect(claimed.length).toBe(new Set(claimed).size);
@@ -125,7 +129,14 @@ describe.each([
           expect(
             shown.joints.map(({ parent, side }) => [parent, side]),
           ).toEqual(standing.map(({ parent, side }) => [parent, side]));
-          if (!pose.frames || pose.loopFrames) continue;
+          // Turning at a run has another pose on the neighbouring frames.
+          const takenOver = list.some(
+            (other) =>
+              other !== pose &&
+              other.characterIds.includes(characterId) &&
+              other.actionStateIds.includes(actionStateId),
+          );
+          if (!pose.frames || pose.loopFrames || takenOver) continue;
           const [start, end] = pose.frames;
           for (const c of [
             counterFor(pose, start) - 1,
