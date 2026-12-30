@@ -32,6 +32,7 @@ import {
   drawMagnifier,
   lensPatch,
 } from "./renderer/characters/magnifier.js";
+import { entranceAt, entrancePop } from "./entrance.js";
 import {
   computeComboEscapeGaps,
   computeRollEscapeGaps,
@@ -856,6 +857,40 @@ export class StageRenderer {
           continue;
         }
 
+        const entrance =
+          replay && frameIndex !== undefined && !isOngoingFrame
+            ? entranceAt(replay, frameIndex, port)
+            : null;
+        if (entrance) {
+          if (entrance.phase === "entering") {
+            const { state, age } = entrance;
+            const { x, y } = camera.worldToScreen(
+              state.positionX,
+              state.positionY,
+            );
+            const pop = entrancePop(age);
+            this.ctx.save();
+            this.ctx.translate(x, y);
+            this.ctx.scale(pop, pop);
+            this.ctx.translate(-x, -y);
+            this.drawPlayer(
+              camera,
+              port,
+              state,
+              perspectivePort,
+              replay,
+              frameIndex,
+              isPaused,
+              null,
+              isPaused,
+              null,
+              inLens,
+            );
+            this.ctx.restore();
+          }
+          continue;
+        }
+
         let comboEscapeState: {
           isActionableFrame: boolean;
           actionableFrameCount: number;
@@ -949,7 +984,11 @@ export class StageRenderer {
           if (!portData || !portData.state) continue;
           if (
             isDeadState(portData.state.actionStateId) ||
-            portData.state.stocksRemaining < 0
+            portData.state.stocksRemaining < 0 ||
+            (replay &&
+              frameIndex !== undefined &&
+              frameIndex < 0 &&
+              entranceAt(replay, frameIndex, port))
           ) {
             continue;
           }

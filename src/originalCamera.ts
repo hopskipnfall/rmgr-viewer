@@ -30,6 +30,7 @@ import {
   STAGE_CAMERA_VALUES,
   type FixedCamera,
 } from "./originalCameraData.js";
+import { entranceAt } from "./entrance.js";
 import { getPlaybackFrame } from "./playbackTimeline.js";
 
 /** How the camera behaves on one stage, with one match's settings. */
@@ -173,8 +174,11 @@ function collectTargets(
 ): number {
   let count = 0;
   for (const port of PORTS) {
-    const state = frame?.ports[port]?.state;
-    if (!state) continue;
+    const recorded = frame?.ports[port]?.state;
+    if (!recorded) continue;
+    // During an entrance the camera stays on the starting spot, not on what flies in.
+    const entrance = index < 0 ? entranceAt(replay, index, port) : null;
+    const state = entrance?.phase === "entering" ? entrance.state : recorded;
     const action = state.actionStateId;
     const age = state.actionFrameCounter;
     if (action === SLEEP) continue;
