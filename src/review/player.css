@@ -1,27 +1,71 @@
 #stageWrap {
-  container-type: inline-size;
+  container: player-stage / size;
+}
+#stageTopControls {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  z-index: 35;
+  pointer-events: none;
+}
+#stageTopControls .playlist-bar {
+  grid-row: var(--overlay-row, 1) / -1;
+  grid-column: 1;
+  align-self: start;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin: 10px auto 0;
+  pointer-events: auto;
+}
+@container player-stage (min-width: 760px) and (min-aspect-ratio: 1.75) {
+  #stageTopControls .playlist-bar {
+    max-width: calc(100% - 396px);
+  }
 }
 #watchBar.rm {
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 35;
   padding: 8px 12px;
   background: color-mix(in srgb, var(--bg) 93%, transparent);
   border-bottom: 1px solid var(--panel-border);
-  opacity: 0;
-  pointer-events: none;
   transition: opacity 150ms ease;
   gap: 14px;
 }
-#watchBar.rm:is(.revealed, :hover, :has(:focus-visible)) {
-  opacity: 1;
-  pointer-events: auto;
+#stageWrap :is(#watchBar, #stageBgBtn, #stageExpandBtn) {
+  opacity: 0;
+  pointer-events: none;
+}
+#stageWrap:is(
+  .playback-controls-visible,
+  :has(
+    :is(
+      #watchBar :focus-visible,
+      #stageBgBtn:focus-visible,
+      #stageExpandBtn:focus-visible
+    )
+  )
+) {
+  --overlay-row: 2;
+  & :is(#watchBar, #stageBgBtn, #stageExpandBtn) {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (hover: hover) {
+  #stageWrap:has(:is(#watchBar, #stageBgBtn, #stageExpandBtn):hover) {
+    --overlay-row: 2;
+    & :is(#watchBar, #stageBgBtn, #stageExpandBtn) {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  #watchBar.rm {
+  #stageWrap :is(#watchBar, #stageBgBtn, #stageExpandBtn) {
     transition: none;
   }
 }

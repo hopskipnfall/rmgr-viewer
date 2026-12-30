@@ -67,12 +67,17 @@ export class Camera {
    */
   static readonly MAX_ZOOM_LEVEL = Camera.ZOOM_STEP_FACTOR ** 8;
 
-  constructor(canvasWidth: number, canvasHeight: number) {
+  constructor(
+    canvasWidth: number,
+    canvasHeight: number,
+    private shiftLeft = 0,
+  ) {
     this.canvasWidth = canvasWidth;
     this.canvasHeight = canvasHeight;
   }
 
-  resize(canvasWidth: number, canvasHeight: number): void {
+  resize(canvasWidth: number, canvasHeight: number, shiftLeft = 0): void {
+    this.shiftLeft = shiftLeft;
     this.canvasWidth = canvasWidth;
     this.canvasHeight = canvasHeight;
     this.rescale();
@@ -272,7 +277,9 @@ export class Camera {
       this.canvasWidth / worldW,
       this.canvasHeight / worldH,
     );
-    this.offsetX = (this.canvasWidth - worldW * this.scale) / 2;
+    // Use only spare horizontal space so the entire tracked view stays visible.
+    const margin = (this.canvasWidth - worldW * this.scale) / 2;
+    this.offsetX = Math.max(0, margin - this.shiftLeft);
     this.offsetY = (this.canvasHeight - worldH * this.scale) / 2;
   }
 
