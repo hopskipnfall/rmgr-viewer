@@ -14,7 +14,10 @@ import {
 } from "./catalog.js";
 import { ITEM_CATALOG } from "./itemCatalog.js";
 import { PreviewController } from "./previewPage.js";
-import { getSkeletonPose } from "../renderer/characters/skeletonPose.js";
+import {
+  getArtPose,
+  getCharacterSkeleton,
+} from "../renderer/characters/skeletonPose.js";
 
 /** A canvas context that records the calls made on it and draws nothing. */
 function fakeContext(calls: string[] = []): CanvasRenderingContext2D {
@@ -266,23 +269,28 @@ describe("preview catalogs", () => {
     for (const pose of poses) {
       expect(pose.frame).toBeGreaterThanOrEqual(0);
       expect(pose.frame).toBeLessThanOrEqual(MAX_FRAME);
-      const shown = getSkeletonPose({
+      const shown = getArtPose({
         characterId: CharacterId.Fox,
         actionStateId: pose.id,
         actionFrameCounter: pose.frame,
       });
-      expect(shown?.activeFrames).toBeTruthy();
+      expect(shown?.joints).not.toBe(getCharacterSkeleton(CharacterId.Fox));
     }
-    expect(posedStates(CharacterId.Sonic)).toEqual([]);
   });
 
-  it("adds the ledge, grab, throw and special poses with the skeleton on", () => {
-    const drawn = posedStates(CharacterId.Pikachu).map((p) => p.id);
-    const all = posedStates(CharacterId.Pikachu, true).map((p) => p.id);
-    // Ledge hang, grab, forward throw, held, Thunder Jolt.
-    const extra = [0x55, 0xa6, 0xa9, 0xac, 0xde];
-    expect(all).toEqual(expect.arrayContaining([...drawn, ...extra]));
-    for (const id of extra) expect(drawn).not.toContain(id);
+  it("lists every state the drawings have a pose for, skeleton or not", () => {
+    // Ledge hang, grab, forward throw, being grabbed and held.
+    const shared = [0x55, 0xa6, 0xa9, 0xab, 0xac];
+    for (const id of [CharacterId.Pikachu, CharacterId.Falco]) {
+      const drawn = posedStates(id);
+      expect(drawn.map((p) => p.id)).toEqual(expect.arrayContaining(shared));
+      expect(posedStates(id, true)).toEqual(drawn);
+    }
+  });
+
+  it("lists poses of Smash Remix's polygons for the skeleton alone", () => {
+    expect(posedStates(0x4d)).toEqual([]);
+    expect(posedStates(0x4d, true).length).toBeGreaterThan(0);
   });
 });
 

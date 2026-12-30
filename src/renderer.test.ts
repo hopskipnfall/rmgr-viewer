@@ -6742,7 +6742,7 @@ describe("StageRenderer background themes", () => {
         positionY: 0,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x09, // Pikachu
+        characterId: 0x4d, // A Remix polygon, which has no pose for this
         actionStateId: 0x014, // JumpSquat
         actionFrameCounter: 2,
         stocksRemaining: 4,
@@ -7791,7 +7791,7 @@ describe("StageRenderer background themes", () => {
         positionY: 100,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x00, // Mario
+        characterId: 0x4d, // A Remix polygon, which has no pose for this
         actionStateId: 0x022, // ShieldDrop
         actionFrameCounter: 1,
         stocksRemaining: 4,
@@ -7861,7 +7861,7 @@ describe("StageRenderer background themes", () => {
         positionY: 100,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x00, // Mario
+        characterId: 0x4d, // A Remix polygon, which has no pose for this
         actionStateId: 0x020, // LandingHeavy
         actionFrameCounter: 1,
         stocksRemaining: 4,
@@ -7937,7 +7937,7 @@ describe("StageRenderer background themes", () => {
         positionY: 100,
         facingDirection: 1,
         damagePercent: 0,
-        characterId: 0x00, // Mario
+        characterId: 0x4d, // A Remix polygon, which has no pose for this
         actionStateId: 0x01f, // LandingLight
         actionFrameCounter: 1,
         stocksRemaining: 4,
