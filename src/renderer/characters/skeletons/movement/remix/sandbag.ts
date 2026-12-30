@@ -233,4 +233,18 @@ export const SANDBAG_MOVEMENT: readonly RemixPose[] = [
     poseFrame: 11,
     joints: "-61,-76;-50,-76;-39,24;-51,-143;-139,-436",
   },
+  {
+    // Crouching.
+    characterIds: IDS,
+    actionStateIds: [0x1c, 0x1d, 0x1e],
+    poseFrame: 61,
+    joints: "-1,231;37,176;86,243;19,147;-257,14",
+  },
+  {
+    // Recoiling from a clang.
+    characterIds: IDS,
+    actionStateIds: [0x52, 0x53],
+    poseFrame: 1,
+    joints: "-173,409;-180,410;-81,507;-173,342;-352,65",
+  },
 ];

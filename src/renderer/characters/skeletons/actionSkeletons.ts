@@ -1,6 +1,6 @@
 /**
  * Still poses for actions other than attacks: the ledge hang, grabs, throws, being held and
- * specials, and moving (dashing, running, turning, jumping, falling, landing, teetering),
+ * specials, and moving (dashing, running, turning, jumping, falling, landing, crouching, teetering), clanging,
  * shielding, rolling, teching, being launched and being thrown. Joints and frame numbering are as
  * in attackSkeletons.ts. actions/ and movement/ each have one file for each of the twelve original
  * fighters.
