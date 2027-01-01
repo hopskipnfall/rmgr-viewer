@@ -10,13 +10,20 @@
   z-index: 35;
   pointer-events: none;
 }
+#stageTopControls:has(.watch-games) {
+  --game-nav-height: 36px;
+  --game-nav-gap: 8px;
+  --game-nav-space: calc(
+    var(--game-nav-visible, 0) * (var(--game-nav-height) + var(--game-nav-gap))
+  );
+}
 #stageTopControls .playlist-bar {
   grid-row: var(--overlay-row, 1) / -1;
   grid-column: 1;
   align-self: start;
   width: fit-content;
   max-width: calc(100% - 16px);
-  margin: 10px auto 0;
+  margin: calc(10px + var(--game-nav-space, 0px)) auto 0;
   pointer-events: auto;
 }
 @container player-stage (min-width: 760px) and (min-aspect-ratio: 1.75) {
@@ -25,6 +32,7 @@
   }
 }
 #watchBar.rm {
+  position: relative;
   grid-area: 1 / 1;
   display: flex;
   align-items: center;
@@ -34,6 +42,43 @@
   border-bottom: 1px solid var(--panel-border);
   transition: opacity 150ms ease;
   gap: 14px;
+}
+#watchBar .stage-sidebar-tab {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: 600 12px var(--rm-font, system-ui);
+  border: 1px solid var(--panel-border);
+}
+.stage-sidebar-tab.right-tab {
+  flex-direction: row-reverse;
+}
+.stage-sidebar-tab::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--accent);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.left-tab[aria-expanded="true"]::after,
+.right-tab[aria-expanded="false"]::after {
+  transform: rotate(-135deg);
+}
+#watchBar
+  .stage-sidebar-tab:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  border-color: var(--accent);
+}
+@container player-stage (width < 360px) {
+  .stage-sidebar-tab span {
+    display: none;
+  }
 }
 #stageWrap :is(#watchBar, #stageBgBtn, #stageExpandBtn) {
   opacity: 0;
@@ -50,6 +95,7 @@
   )
 ) {
   --overlay-row: 2;
+  --game-nav-visible: 1;
   & :is(#watchBar, #stageBgBtn, #stageExpandBtn) {
     opacity: 1;
     pointer-events: auto;
@@ -58,6 +104,7 @@
 @media (hover: hover) {
   #stageWrap:has(:is(#watchBar, #stageBgBtn, #stageExpandBtn):hover) {
     --overlay-row: 2;
+    --game-nav-visible: 1;
     & :is(#watchBar, #stageBgBtn, #stageExpandBtn) {
       opacity: 1;
       pointer-events: auto;
@@ -80,13 +127,15 @@
   line-height: 1;
   font-size: 20px;
 }
-.watch-context,
+#watchDetails,
 .watch-games,
 .watch-tools {
   display: flex;
   align-items: center;
 }
-.watch-context {
+#watchDetails {
+  flex: 1;
+  justify-content: center;
   min-width: 0;
   gap: 16px;
 }
@@ -113,7 +162,16 @@
 .watch-title small {
   font-size: 12px;
 }
+.watch-tools:empty {
+  display: none;
+}
 .watch-games {
+  position: absolute;
+  top: calc(100% + var(--game-nav-gap));
+  height: var(--game-nav-height);
+  left: 50%;
+  transform: translateX(-50%);
+  box-shadow: 0 2px 10px #0004;
   font: 600 12px var(--rm-mono, monospace);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -134,7 +192,6 @@
   white-space: nowrap;
   font-size: 13px;
 }
-#watchBar .watch-tools button[aria-expanded="true"],
 #reviewList button[aria-pressed="true"] {
   background: var(--accent-subtle);
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
@@ -382,7 +439,7 @@
   #watchBar .watch-tools button {
     padding-inline: 9px;
   }
-  .watch-context {
+  #watchDetails {
     gap: 10px;
   }
   #matchFooter {
@@ -417,17 +474,22 @@
   .watch-title b {
     font-size: 13px;
   }
-  .watch-context {
+  #watchDetails {
     gap: 6px;
   }
 }
-@container (max-width: 510px) {
-  #watchBar.rm,
-  .watch-tools {
-    flex-wrap: wrap;
+@container player-stage (width < 540px) {
+  #watchDetails {
+    flex-direction: column;
+    gap: 2px;
   }
-  .watch-tools {
-    margin-left: auto;
+  .watch-title {
+    max-width: 100%;
+  }
+  #watchBar .watch-tools button {
+    padding: 2px;
+    white-space: normal;
+    font-size: 12px;
   }
 }
 #perspectiveWidget {

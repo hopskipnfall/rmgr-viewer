@@ -7078,6 +7078,7 @@ describe("StageRenderer background themes", () => {
       let currentX = 0;
       let currentY = 0;
 
+      const labels: string[] = [];
       const fakeCtx = {
         save: () => {},
         restore: () => {},
@@ -7098,7 +7099,7 @@ describe("StageRenderer background themes", () => {
         },
         fill: () => {},
         stroke: () => {},
-        fillText: () => {},
+        fillText: (text: string) => labels.push(text),
         measureText: (str: string) => ({ width: str.length * 6.5 }),
         setLineDash: () => {},
         shadowColor: "",
@@ -7112,6 +7113,7 @@ describe("StageRenderer background themes", () => {
       // Two characters right next to each other (x = 200 and x = 215)
       const huds = [
         {
+          name: "Long player name",
           x: 200,
           y: 300,
           stateName: "Wait",
@@ -7121,6 +7123,7 @@ describe("StageRenderer background themes", () => {
           tagColor: "#ef4444",
         },
         {
+          name: "P2",
           x: 215,
           y: 300,
           stateName: "Squat",
@@ -7138,8 +7141,17 @@ describe("StageRenderer background themes", () => {
       const pill1 = roundRectCalls[0]!;
       const pill2 = roundRectCalls[1]!;
 
+      expect(labels).toEqual([
+        "Long player name",
+        "Wait",
+        "(-10.0, 0.0)",
+        "P2",
+        "Squat",
+        "(-5.0, 0.0)",
+      ]);
+      expect(pill1.w).toBeGreaterThanOrEqual("Long player name".length * 6.5);
       // Pill 2 should be staggered lower than Pill 1 to avoid covering it
-      expect(pill2.y).toBeGreaterThan(pill1.y + 20);
+      expect(pill2.y).toBeGreaterThan(pill1.y + pill1.h);
 
       // A dashed leader stem line should connect the lower pill to the fighter's feet
       expect(lines.length).toBeGreaterThan(0);

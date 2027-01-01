@@ -191,37 +191,18 @@ export function createPlayer(
        <button data-rm="nextGame" aria-label="Next game" title="Next game" ${i + 1 >= group.length ? "disabled" : ""}>›</button>
        </div>`
         : "";
-    bar.innerHTML = `<div class="watch-context">${gameNav}
+    el("watchDetails").innerHTML = `${gameNav}
        <div class="watch-title"><b>${fighterLabel(game, e, true)}</b>
         <small>${esc(opponent)} · ${day(game.recordedAt)} · ${clock(game.recordedAt)}${format(game) === "Other" ? "" : " · " + formatBadge(game)}</small>
-       </div></div>
+       </div>
       <div class="watch-tools">
        ${askIdentity ? '<button type="button" data-rm="correctPlayer" aria-haspopup="dialog">Which player are you?</button>' : ""}
-       <button data-rm="inspect" aria-controls="sidebar" title="Game statistics, inputs and settings">Inspect</button>
-       <button data-rm="neutral" aria-controls="neutralSidebar" title="Neutral openings and notes">Neutral</button>
       </div>`;
     revealTools();
-    syncSidebarButtons();
   }
-  function syncSidebarButtons() {
-    const neutral = bar.querySelector<HTMLButtonElement>('[data-rm="neutral"]');
-    if (neutral) {
-      neutral.disabled = el("neutralHitsWidget").hidden;
-      neutral.title = neutral.disabled
-        ? "No neutral openings or notes in this game"
-        : "Neutral openings and notes";
-    }
-    for (const node of bar.querySelectorAll("[aria-controls]")) {
-      node.setAttribute(
-        "aria-expanded",
-        String(!el(node.getAttribute("aria-controls")!).hidden),
-      );
-    }
-  }
-  // Sidebar controls can also be toggled by keyboard and from within the panels.
-  const observer = new MutationObserver(syncSidebarButtons);
-  for (const id of ["sidebar", "neutralSidebar", "neutralHitsWidget"])
-    observer.observe(el(id), { attributes: true, attributeFilter: ["hidden"] });
+  player.onShowNeutral = () => {
+    if (open) act("closeMoments", 0);
+  };
   function practice(e: Entry, at: number) {
     const choice = marks(e)[at];
     return `<b>What did you do?</b><div class="rm-choices">${choices.map((label, i) => btn("mark:" + i, label, i === choice ? "active" : "outline")).join("")}</div><small>${habitSummary(rows)} · Unclear excluded</small>`;
@@ -304,6 +285,7 @@ export function createPlayer(
   }
   function drawer() {
     panel.hidden = !open;
+    player.setMomentsOpen(open);
     const e = current();
     if (open && !e) {
       panel.innerHTML = `<div class="rm-controls">${choosePlayer()}</div>`;
@@ -404,7 +386,6 @@ export function createPlayer(
       // A deliberate session scan reads other files. Keep that work out of playback.
       if (set.length > 1) transport()?.pause();
       player.exitPlaylist();
-      player.setLeftSidebarCollapsed(true);
       toolbar();
       drawer();
     }
@@ -555,19 +536,6 @@ export function createPlayer(
         drawer();
         toolbar();
         transport()?.play();
-        break;
-      case "inspect":
-        player.toggleInspector();
-        break;
-      case "neutral":
-        if (open) {
-          token++;
-          loading = false;
-          release();
-        }
-        open = false;
-        drawer();
-        player.toggleNeutral();
         break;
       case "previousGame":
       case "nextGame":
@@ -720,8 +688,6 @@ export function createPlayer(
       setCurrent(g);
       if (sessionIndex() < 0) localEntry = localPerspective(g);
       bar.hidden = false;
-      player.setLeftSidebarCollapsed(true);
-      player.setRightSidebarCollapsed(true);
       const p = pending;
       pending = undefined;
       if (p?.game.id === g.id) seek(p, true);

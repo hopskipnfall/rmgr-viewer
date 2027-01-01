@@ -233,7 +233,10 @@ export class PortHud {
       };
     }
     return {
-      bottom: Math.min(height * 0.42, (this.root.offsetHeight + 10) * px),
+      bottom: Math.min(
+        height * 0.42,
+        (this.root.offsetHeight + parseFloat(style.bottom)) * px,
+      ),
     };
   }
   load(

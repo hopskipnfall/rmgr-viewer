@@ -676,10 +676,6 @@ body.rm-settings .library-import-btn:hover {
   margin: 14px 0 20px;
   line-height: 1.55;
 }
-body #expandRightSidebarBtn,
-body #expandLeftSidebarBtn {
-  display: none;
-}
 /* The full-width shell scrolls, so the wheel works beside the column too. */
 body.rm-settings #homeShell {
   background: var(--bg);

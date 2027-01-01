@@ -2635,19 +2635,17 @@ export function drawPlayer(
     );
   }
 
-  // Player name + stock tag, shown at match start and again (for every
-  // player, not just the one who respawned) for a few seconds after any
-  // respawn (fades out after initial frames) - and persistently, at full
-  // opacity, whenever playback is paused.
-  const framesSinceSpawn =
-    replay && frameIndex !== undefined
-      ? getFramesSinceSpawn(replay, frameIndex)
-      : frameIndex;
-  const nameAlpha = isPaused ? 1 : getStartNameAlpha(framesSinceSpawn);
+  // Paused frames include the name in the state readout instead.
+  const nameAlpha = isPaused
+    ? 0
+    : getStartNameAlpha(
+        replay && frameIndex !== undefined
+          ? getFramesSinceSpawn(replay, frameIndex)
+          : frameIndex,
+      );
+  const playerName = () =>
+    replay?.matchStart?.playerNames?.[port]?.trim() || PORT_LABELS[port];
   if (nameAlpha > 0) {
-    const rawName = replay?.matchStart?.playerNames?.[port]?.trim();
-    const playerName =
-      rawName && rawName.length > 0 ? rawName : PORT_LABELS[port];
     const hasPerspective =
       perspectivePort !== null && perspectivePort !== undefined;
     const isPerspective = hasPerspective && port === perspectivePort;
@@ -2664,7 +2662,7 @@ export function drawPlayer(
       ctx,
       x,
       nameTagBottomY,
-      playerName,
+      playerName(),
       tagColor,
       isPerspective,
       nameAlpha,
@@ -2720,6 +2718,7 @@ export function drawPlayer(
       8,
       effectiveHurtboxState,
       isGapSilhouette,
+      playerName(),
     );
   }
 

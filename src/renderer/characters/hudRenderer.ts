@@ -326,6 +326,8 @@ export function drawPlayerNameTag(
 const gapSuffix = " • Actionable gap";
 
 export interface PlayerPauseHudItem {
+  readonly name?: string;
+  readonly top?: number;
   readonly actionableGap?: boolean;
   readonly x: number;
   readonly y: number;
@@ -362,36 +364,35 @@ export function drawPlayerStateInfo(
   offsetY: number = 8,
   hurtboxState?: number,
   actionableGap = false,
+  name?: string,
 ): { pillWidth: number; pillHeight: number; pillX: number; pillY: number } {
   ctx.save();
 
-  const font = labelFont;
-  const stateText = formatStateLabel(stateName, stateId);
-  const armorText =
-    knockbackResist && knockbackResist > 0
-      ? ` • Armor: ${knockbackResist} KB`
-      : "";
-  const invincibleText =
-    hurtboxState === 2
-      ? " • Invincible"
-      : hurtboxState === 3
-        ? " • Invulnerable"
-        : "";
-  const positionText = `(${posX.toFixed(1)}, ${posY.toFixed(1)})${armorText}${invincibleText}`;
-
-  ctx.font = font;
+  ctx.font = labelFont;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const contentWidth = Math.max(
-    ctx.measureText(stateText + (actionableGap ? gapSuffix : "")).width,
-    ctx.measureText(positionText).width,
-  );
-
-  const paddingX = 8;
-  const pillWidth = Math.max(contentWidth + paddingX * 2, 40);
+  const {
+    stateText,
+    armorText,
+    invincibleText,
+    positionText,
+    pillWidth,
+    pillHeight,
+  } = measurePauseLabel(ctx, {
+    x,
+    y,
+    name,
+    stateName,
+    stateId,
+    posX,
+    posY,
+    tagColor,
+    knockbackResist,
+    hurtboxState,
+    actionableGap,
+  });
   const lineHeight = stateLineHeight;
   const paddingY = 5;
-  const pillHeight = lineHeight * 2 + paddingY;
   const pillX = x - pillWidth / 2;
   const pillY = y + offsetY;
   const borderRadius = 5;
@@ -407,7 +408,13 @@ export function drawPlayerStateInfo(
   ctx.fillStyle = "#e5e7eb";
   ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
   ctx.shadowBlur = 2;
-  const stateY = pillY + paddingY / 2 + lineHeight / 2;
+  const firstY = pillY + paddingY / 2 + lineHeight / 2;
+  if (name) {
+    ctx.fillStyle = tagColor;
+    ctx.fillText(name, x, firstY);
+    ctx.fillStyle = "#e5e7eb";
+  }
+  const stateY = firstY + (name ? lineHeight : 0);
   if (actionableGap) {
     const suffixWidth = ctx.measureText(gapSuffix).width;
     ctx.fillText(stateText, x - suffixWidth / 2, stateY);
@@ -421,23 +428,19 @@ export function drawPlayerStateInfo(
   // If armor or invulnerability is active, render position and badges with accent colors
   if ((knockbackResist && knockbackResist > 0) || invincibleText) {
     const posBase = `(${posX.toFixed(1)}, ${posY.toFixed(1)})`;
-    const armorBadge =
-      knockbackResist && knockbackResist > 0
-        ? ` • Armor: ${knockbackResist} KB`
-        : "";
-    const totalW = ctx.measureText(posBase + armorBadge + invincibleText).width;
+    const totalW = ctx.measureText(posBase + armorText + invincibleText).width;
     const baseW = ctx.measureText(posBase).width;
-    const armorW = ctx.measureText(armorBadge).width;
+    const armorW = ctx.measureText(armorText).width;
     const textStartX = x - totalW / 2;
-    const textY = pillY + paddingY / 2 + lineHeight + lineHeight / 2;
+    const textY = stateY + lineHeight;
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#e5e7eb";
     ctx.fillText(posBase, textStartX, textY);
 
-    if (armorBadge) {
+    if (armorText) {
       ctx.fillStyle = "#fbbf24";
-      ctx.fillText(armorBadge, textStartX + baseW, textY);
+      ctx.fillText(armorText, textStartX + baseW, textY);
     }
     if (invincibleText) {
       ctx.fillStyle = "#38bdf8";
@@ -447,11 +450,7 @@ export function drawPlayerStateInfo(
       ctx.shadowBlur = 0;
     }
   } else {
-    ctx.fillText(
-      positionText,
-      x,
-      pillY + paddingY / 2 + lineHeight + lineHeight / 2,
-    );
+    ctx.fillText(positionText, x, stateY + lineHeight);
   }
   ctx.shadowBlur = 0;
 
@@ -460,136 +459,95 @@ export function drawPlayerStateInfo(
   return { pillWidth, pillHeight, pillX, pillY };
 }
 
-/**
- * Renders pause HUD state pills across all active characters with collision deconfliction.
- * If multiple characters are close together, prevents their state pills from covering each
- * other by staggering vertical tiers and drawing a connecting stem in the fighter's tag color.
- */
+function measurePauseLabel(
+  ctx: CanvasRenderingContext2D,
+  h: PlayerPauseHudItem,
+) {
+  const stateText = formatStateLabel(h.stateName, h.stateId);
+  const armorText =
+    h.knockbackResist && h.knockbackResist > 0
+      ? ` • Armor: ${h.knockbackResist} KB`
+      : "";
+  const invincibleText =
+    h.hurtboxState === 2
+      ? " • Invincible"
+      : h.hurtboxState === 3
+        ? " • Invulnerable"
+        : "";
+  const positionText = `(${h.posX.toFixed(1)}, ${h.posY.toFixed(1)})${armorText}${invincibleText}`;
+  const contentWidth = Math.max(
+    ctx.measureText(h.name ?? "").width,
+    ctx.measureText(stateText + (h.actionableGap ? gapSuffix : "")).width,
+    ctx.measureText(positionText).width,
+  );
+  return {
+    stateText,
+    armorText,
+    invincibleText,
+    positionText,
+    pillWidth: Math.max(contentWidth + 16, 40),
+    pillHeight: stateLineHeight * (h.name ? 3 : 2) + 5,
+  };
+}
+
+/** Prefer the feet, then above the fighter, then stagger crowded labels. */
 export function drawDeconflictedPauseHuds(
   ctx: CanvasRenderingContext2D,
   huds: readonly PlayerPauseHudItem[],
+  width = Infinity,
+  bottom = Infinity,
 ): void {
-  if (huds.length === 0) return;
-  const firstHud = huds[0];
-  if (huds.length === 1 && firstHud) {
-    drawPlayerStateInfo(
-      ctx,
-      firstHud.x,
-      firstHud.y,
-      firstHud.stateName,
-      firstHud.stateId,
-      firstHud.posX,
-      firstHud.posY,
-      firstHud.tagColor,
-      firstHud.knockbackResist,
-      8,
-      firstHud.hurtboxState,
-      firstHud.actionableGap,
-    );
-    return;
-  }
-
-  // Precompute pill dimensions
+  const placed: { x: number; y: number; w: number; h: number }[] = [];
   ctx.save();
   ctx.font = labelFont;
-  const measured = huds.map((h) => {
-    const stateText = formatStateLabel(h.stateName, h.stateId);
-    const armorText =
-      h.knockbackResist && h.knockbackResist > 0
-        ? ` • Armor: ${h.knockbackResist} KB`
-        : "";
-    const invincibleText =
-      h.hurtboxState === 2
-        ? " • Invincible"
-        : h.hurtboxState === 3
-          ? " • Invulnerable"
-          : "";
-    const positionText = `(${h.posX.toFixed(1)}, ${h.posY.toFixed(1)})${armorText}${invincibleText}`;
-    const contentWidth = Math.max(
-      ctx.measureText(stateText + (h.actionableGap ? gapSuffix : "")).width,
-      ctx.measureText(positionText).width,
-    );
-    const pillWidth = Math.max(contentWidth + 16, 40);
-    const lineHeight = stateLineHeight;
-    const paddingY = 5;
-    const pillHeight = lineHeight * 2 + paddingY;
-    return {
-      hud: h,
-      pillWidth,
-      pillHeight,
-      tier: 0, // 0 = standard (y + 8), 1 = staggered (y + 8 + pillHeight + 6), etc.
-    };
-  });
-  ctx.restore();
-
-  // Sort horizontally left to right to evaluate overlaps
-  const sortedIndices = measured
-    .map((_, i) => i)
-    .sort((a, b) => {
-      const itemA = measured[a];
-      const itemB = measured[b];
-      return (itemA?.hud.x ?? 0) - (itemB?.hud.x ?? 0);
-    });
-
-  for (let i = 0; i < sortedIndices.length; i++) {
-    const idxA = sortedIndices[i];
-    if (idxA === undefined) continue;
-    const itemA = measured[idxA];
-    if (!itemA) continue;
-
-    for (let j = i + 1; j < sortedIndices.length; j++) {
-      const idxB = sortedIndices[j];
-      if (idxB === undefined) continue;
-      const itemB = measured[idxB];
-      if (!itemB) continue;
-
-      // Check horizontal collision between bounding boxes
-      const halfA = itemA.pillWidth / 2;
-      const halfB = itemB.pillWidth / 2;
-      const xDistance = Math.abs(itemA.hud.x - itemB.hud.x);
-      const minSeparation = halfA + halfB + 6;
-
-      // Also check vertical distance between their character feet
-      const yDistance = Math.abs(itemA.hud.y - itemB.hud.y);
-
-      // If they are on similar ground level and overlap horizontally
-      if (xDistance < minSeparation && yDistance < itemA.pillHeight * 1.5) {
-        if (itemB.tier === itemA.tier) {
-          // Stagger itemB to the next vertical tier
-          itemB.tier = itemA.tier + 1;
-        }
-      }
-    }
-  }
-
-  // Draw pills in assigned tiers
-  for (const item of measured) {
-    const { hud, pillHeight, tier } = item;
-    const tierSpacing = pillHeight + 7;
-    const offsetY = 8 + tier * tierSpacing;
-
-    // If staggered into tier >= 1, draw an indicator leader stem connecting the lower pill to the fighter's feet
-    if (tier > 0) {
+  for (const hud of [...huds].sort((a, b) => a.x - b.x)) {
+    const { pillWidth: w, pillHeight: h } = measurePauseLabel(ctx, hud);
+    const x = Math.max(w / 2 + 2, Math.min(width - w / 2 - 2, hud.x));
+    const below = hud.y + 8;
+    const candidates = [below];
+    if (hud.top !== undefined) candidates.push(hud.top - h - 8);
+    for (const other of placed)
+      candidates.push(other.y + other.h + 7, other.y - h - 7);
+    const y =
+      candidates.find(
+        (y) =>
+          y >= 0 &&
+          y + h <= bottom &&
+          !placed.some(
+            (p) =>
+              Math.abs(x - p.x) < (w + p.w) / 2 + 6 &&
+              y < p.y + p.h + 6 &&
+              y + h + 6 > p.y,
+          ) &&
+          !huds.some(
+            (p) =>
+              p.top !== undefined &&
+              Math.abs(x - p.x) < w / 2 + 12 &&
+              y < p.y &&
+              y + h > p.top,
+          ),
+      ) ?? Math.max(0, Math.min(below, bottom - h));
+    placed.push({ x, y, w, h });
+    if (y !== below || x !== hud.x) {
+      const above = y + h <= hud.y;
+      const anchor = above ? (hud.top ?? hud.y) - 4 : hud.y + 4;
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(hud.x, hud.y + 4);
-      ctx.lineTo(hud.x, hud.y + offsetY);
+      ctx.moveTo(hud.x, anchor);
+      ctx.lineTo(x, above ? y + h : y);
       ctx.strokeStyle = hud.tagColor;
       ctx.lineWidth = 1.5;
       ctx.setLineDash([2, 2]);
       ctx.stroke();
-
-      // Soles anchor node
       ctx.beginPath();
-      ctx.arc(hud.x, hud.y + 4, 2.5, 0, Math.PI * 2);
+      ctx.arc(hud.x, anchor, 2.5, 0, Math.PI * 2);
       ctx.fillStyle = hud.tagColor;
       ctx.fill();
       ctx.restore();
     }
-
     drawPlayerStateInfo(
       ctx,
-      hud.x,
+      x,
       hud.y,
       hud.stateName,
       hud.stateId,
@@ -597,11 +555,13 @@ export function drawDeconflictedPauseHuds(
       hud.posY,
       hud.tagColor,
       hud.knockbackResist,
-      offsetY,
+      y - hud.y,
       hud.hurtboxState,
       hud.actionableGap,
+      hud.name,
     );
   }
+  ctx.restore();
 }
 
 export function drawChargeMeter(

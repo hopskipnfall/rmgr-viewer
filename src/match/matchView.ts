@@ -306,8 +306,10 @@ export class MatchViewController {
   private pendingFreeformNoteFrameIndex: number | null = null;
   private addNoteBtn: HTMLButtonElement;
   private wasPlayingBeforeScrub = false;
-  private leftSidebarCollapsed = false;
-  private rightSidebarCollapsed = false;
+  private leftSidebarCollapsed = true;
+  private rightSidebarCollapsed = true;
+  private momentsOpen = false;
+  public onShowNeutral?: () => void;
   private lastScrolledNeutralRow: HTMLElement | null = null;
   private combosWidget: HTMLElement;
   private combosCollapseBtn: HTMLButtonElement;
@@ -1222,6 +1224,16 @@ export class MatchViewController {
     this.stageRenderer.setMagnifierEnabled(true);
 
     try {
+      const layout = JSON.parse(
+        localStorage.getItem("rmgr-viewer-sidebars") ?? "null",
+      );
+      this.leftSidebarCollapsed = layout?.neutral !== true;
+      this.rightSidebarCollapsed = layout?.stats !== true;
+    } catch {
+      // Keep the stage clear when storage is unavailable.
+    }
+
+    try {
       const savedBg = localStorage.getItem(
         "rmgr-viewer-bg",
       ) as BackgroundTheme | null;
@@ -1665,16 +1677,21 @@ export class MatchViewController {
     });
 
     this.collapseLeftSidebarBtn.addEventListener("click", () => {
-      this.setLeftSidebarCollapsed(true);
+      this.setSidebarLayout(true, this.rightSidebarCollapsed);
     });
     this.expandLeftSidebarBtn.addEventListener("click", () => {
-      this.setLeftSidebarCollapsed(false);
+      const collapse = !this.neutralSidebar.hidden;
+      if (!collapse) this.onShowNeutral?.();
+      this.setSidebarLayout(collapse, this.rightSidebarCollapsed);
     });
     this.collapseRightSidebarBtn.addEventListener("click", () => {
-      this.setRightSidebarCollapsed(true);
+      this.setSidebarLayout(this.leftSidebarCollapsed, true);
     });
     this.expandRightSidebarBtn.addEventListener("click", () => {
-      this.setRightSidebarCollapsed(false);
+      this.setSidebarLayout(
+        this.leftSidebarCollapsed,
+        !this.rightSidebarCollapsed,
+      );
     });
     this.stageExpandBtn.addEventListener("click", () => {
       this.toggleBothSidebars();
@@ -1838,25 +1855,58 @@ export class MatchViewController {
     }
   }
 
-  public setLeftSidebarCollapsed(collapsed: boolean): void {
-    this.leftSidebarCollapsed = collapsed;
+  public setMomentsOpen(open: boolean): void {
+    if (open === this.momentsOpen) return;
+    this.momentsOpen = open;
     this.updateSidebarVisibility();
   }
 
-  public setRightSidebarCollapsed(collapsed: boolean): void {
-    this.rightSidebarCollapsed = collapsed;
+  private setSidebarLayout(
+    leftCollapsed: boolean,
+    rightCollapsed: boolean,
+  ): void {
+    this.leftSidebarCollapsed = leftCollapsed;
+    this.rightSidebarCollapsed = rightCollapsed;
+    try {
+      localStorage.setItem(
+        "rmgr-viewer-sidebars",
+        JSON.stringify({
+          neutral: !leftCollapsed,
+          stats: !rightCollapsed,
+        }),
+      );
+    } catch {
+      // The in-memory layout still lasts across matches.
+    }
     this.updateSidebarVisibility();
   }
 
   public toggleBothSidebars(): void {
-    if (this.leftSidebarCollapsed && this.rightSidebarCollapsed) {
-      this.leftSidebarCollapsed = false;
-      this.rightSidebarCollapsed = false;
-    } else {
-      this.leftSidebarCollapsed = true;
-      this.rightSidebarCollapsed = true;
+    const collapse = !this.neutralSidebar.hidden || !this.sidebar.hidden;
+    if (!collapse) this.onShowNeutral?.();
+    this.setSidebarLayout(collapse, collapse);
+  }
+
+  private syncSidebarTabs(): void {
+    const tr = t();
+    for (const [button, panel, show, hide] of [
+      [
+        this.expandLeftSidebarBtn,
+        this.neutralSidebar,
+        tr.expandLeftSidebarTitle,
+        tr.collapseLeftSidebarTitle,
+      ],
+      [
+        this.expandRightSidebarBtn,
+        this.sidebar,
+        tr.expandRightSidebarTitle,
+        tr.collapseRightSidebarTitle,
+      ],
+    ] as const) {
+      button.title = panel.hidden ? show : hide;
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-expanded", String(!panel.hidden));
     }
-    this.updateSidebarVisibility();
   }
 
   private updateSidebarVisibility(): void {
@@ -1869,13 +1919,13 @@ export class MatchViewController {
       this.neutralHitsWidget.hidden = !hasNeutralHits;
     }
     if (this.neutralSidebar) {
-      this.neutralSidebar.hidden = !hasNeutralHits || this.leftSidebarCollapsed;
+      this.neutralSidebar.hidden =
+        !hasNeutralHits || this.leftSidebarCollapsed || this.momentsOpen;
       if (!this.neutralSidebar.hidden && this.playback)
         this.updateNeutralHitsHighlight(this.playback.currentIndex);
     }
     if (this.expandLeftSidebarBtn) {
-      this.expandLeftSidebarBtn.hidden =
-        !hasNeutralHits || !this.leftSidebarCollapsed;
+      this.expandLeftSidebarBtn.hidden = !hasNeutralHits;
     }
     if (this.sidebar) {
       this.sidebar.hidden = this.rightSidebarCollapsed;
@@ -1885,12 +1935,9 @@ export class MatchViewController {
         this.updateDILiveMonitor(this.playback.currentIndex);
       }
     }
-    if (this.expandRightSidebarBtn) {
-      this.expandRightSidebarBtn.hidden = !this.rightSidebarCollapsed;
-    }
+    this.syncSidebarTabs();
     if (this.stageExpandBtn) {
-      const isExpanded =
-        this.leftSidebarCollapsed && this.rightSidebarCollapsed;
+      const isExpanded = this.neutralSidebar.hidden && this.sidebar.hidden;
       this.stageExpandBtn.classList.toggle("active", isExpanded);
       const tr = t();
       this.stageExpandBtn.title = isExpanded
@@ -2117,14 +2164,11 @@ export class MatchViewController {
       );
     if (this.collapseLeftSidebarBtn)
       this.collapseLeftSidebarBtn.title = tr.collapseLeftSidebarTitle;
-    if (this.expandLeftSidebarBtn)
-      this.expandLeftSidebarBtn.title = tr.expandLeftSidebarTitle;
+    this.syncSidebarTabs();
     if (this.expandLeftSidebarLabel)
       this.expandLeftSidebarLabel.textContent = tr.expandLeftSidebarLabel;
     if (this.collapseRightSidebarBtn)
       this.collapseRightSidebarBtn.title = tr.collapseRightSidebarTitle;
-    if (this.expandRightSidebarBtn)
-      this.expandRightSidebarBtn.title = tr.expandRightSidebarTitle;
     if (this.expandRightSidebarLabel)
       this.expandRightSidebarLabel.textContent = tr.expandRightSidebarLabel;
     if (this.statsSidebarHeaderTitle)
@@ -2276,8 +2320,7 @@ export class MatchViewController {
     if (this.stepForwardBtn) this.stepForwardBtn.title = tr.nextFrameTooltip;
     if (this.addNoteBtn) this.addNoteBtn.title = tr.addNoteButtonTitle;
     if (this.stageExpandBtn) {
-      const isExpanded =
-        this.leftSidebarCollapsed && this.rightSidebarCollapsed;
+      const isExpanded = this.neutralSidebar.hidden && this.sidebar.hidden;
       this.stageExpandBtn.title = isExpanded
         ? tr.showSidebarsTooltip
         : tr.hideSidebarsTooltip;
@@ -6049,13 +6092,6 @@ export class MatchViewController {
   }
   public onReviewTick?: (index: number) => void;
   public onPlaylistChange?: () => void;
-  public toggleInspector() {
-    this.setRightSidebarCollapsed(!this.rightSidebarCollapsed);
-  }
-  public toggleNeutral() {
-    this.setLeftSidebarCollapsed(!this.leftSidebarCollapsed);
-  }
-
   public loadMatch(
     loaded: LoadedReplay,
     initialPerspectivePort: PortIndex | null = null,

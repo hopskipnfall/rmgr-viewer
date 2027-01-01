@@ -4436,45 +4436,6 @@
         border-color: rgba(56, 189, 248, 0.6);
         transform: scale(1.05);
       }
-      .stage-sidebar-tab {
-        position: absolute;
-        top: 14px;
-        z-index: 25;
-        background: rgba(18, 20, 26, 0.85);
-        backdrop-filter: blur(4px);
-        border: 1px solid var(--panel-border);
-        color: var(--text-dim);
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        padding: 5px 9px;
-        border-radius: 6px;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-        transition:
-          background 0.15s,
-          color 0.15s,
-          border-color 0.15s,
-          transform 0.15s;
-      }
-      .stage-sidebar-tab:hover {
-        background: #252834;
-        color: var(--text);
-        border-color: rgba(56, 189, 248, 0.4);
-        transform: scale(1.03);
-      }
-      .stage-sidebar-tab[hidden] {
-        display: none !important;
-      }
-      .stage-sidebar-tab.left-tab {
-        left: 14px;
-      }
-      .stage-sidebar-tab.right-tab {
-        right: 14px;
-      }
       .stage-expand-btn {
         position: absolute;
         bottom: 14px;
@@ -7016,7 +6977,6 @@
         #sidebar {
           display: contents !important;
         }
-        .stage-sidebar-tab,
         .stage-expand-btn,
         .sidebar-collapse-toggle-btn,
         .right-sidebar-header {
@@ -7594,7 +7554,26 @@
         <!-- Center: Stage Canvas & Overlays -->
         <div id="stageWrap">
           <div id="stageTopControls">
-            <div id="watchBar" class="rm" hidden></div>
+            <div id="watchBar" class="rm" hidden>
+              <button
+                id="expandLeftSidebarBtn"
+                class="stage-sidebar-tab left-tab"
+                aria-controls="neutralSidebar"
+                title="Show Neutral Analysis sidebar"
+                hidden
+              >
+                <span id="expandLeftSidebarLabel">Neutral</span>
+              </button>
+              <div id="watchDetails"></div>
+              <button
+                id="expandRightSidebarBtn"
+                class="stage-sidebar-tab right-tab"
+                aria-controls="sidebar"
+                title="Show Stats & Situations sidebar"
+              >
+                <span id="expandRightSidebarLabel">Stats</span>
+              </button>
+            </div>
             <div id="playlistBar" class="playlist-bar" hidden>
               <span id="playlistLabel" class="playlist-label"></span>
               <div class="playlist-controls">
@@ -7639,22 +7618,6 @@
           </div>
           <button id="qaOverlayExitBtn" class="qa-overlay-exit-btn" hidden>
             ✕ Exit Overlay
-          </button>
-          <button
-            id="expandLeftSidebarBtn"
-            class="stage-sidebar-tab left-tab"
-            title="Show Neutral Analysis sidebar"
-            hidden
-          >
-            ▶ <span id="expandLeftSidebarLabel">Neutral</span>
-          </button>
-          <button
-            id="expandRightSidebarBtn"
-            class="stage-sidebar-tab right-tab"
-            title="Show Stats & Situations sidebar"
-            hidden
-          >
-            <span id="expandRightSidebarLabel">Stats</span> ◀
           </button>
           <div id="fpsDisplay" class="fps-display" hidden>0.0 FPS</div>
           <div id="stageOverlay">

@@ -287,6 +287,10 @@ export class Camera {
     this.offsetY = bottom + (height - worldH * this.scale) / 2;
   }
 
+  get playfieldBottom(): number {
+    return this.canvasHeight - (this.inset.bottom ?? 0);
+  }
+
   worldToScreen(x: number, y: number): { x: number; y: number } {
     return {
       x: this.offsetX + (x - this.viewMinX) * this.scale,
