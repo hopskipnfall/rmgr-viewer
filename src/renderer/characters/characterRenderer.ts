@@ -133,11 +133,6 @@ import {
   REMIX_ART_IDS,
   type CharacterSkeleton,
 } from "./skeletonPose.js";
-import {
-  canonicalArtPoseStateId,
-  isNewArtPoseDisabled,
-  isPikachuFsmashElectricityDisabled,
-} from "./poseToggleFilter.js";
 import { getAttackAnimationAngle } from "./attackAnimation.js";
 import {
   drawPikachuPolygons,
@@ -477,7 +472,6 @@ export function drawPlayer(
   holdAttackPoseUntilEnd?: boolean,
   portHud = false,
   labelScale = 1,
-  disabledNewPoseKeys?: ReadonlySet<string> | null,
 ): void {
   // In daylight mode on mountain (cherry tree) theme, fighters are illuminated with
   // standard daylight colors rather than nocturnal moonlit skins.
@@ -516,22 +510,29 @@ export function drawPlayer(
   // Normal-art poses (all 12 original fighters: attacks, Fox blaster, ledge hangs,
   // grabs, holding, being held, throws, and specials). Whole-action poses have
   // activeFrames === null, so compare joints against the standing skeleton instead.
-  // Backward jump states share the forward pose drawing for legibility.
-  const artPoseLookupId = canonicalArtPoseStateId(post.actionStateId);
-  const artPoseAllowed = !isNewArtPoseDisabled(
-    post.characterId,
-    artPoseLookupId,
-    disabledNewPoseKeys,
-  );
+  // Backward jump states share the forward pose drawing, and Run (0x10) holds one
+  // steady stride instead of alternating between two run poses, for legibility.
+  const artPoseLookupId =
+    post.actionStateId === 0x17
+      ? 0x16
+      : post.actionStateId === 0x19
+        ? 0x18
+        : post.actionStateId;
+  const artPoseLookupFrame =
+    artPoseLookupId === 0x10 ? 0 : post.actionFrameCounter;
   const artPose =
-    artPoseAllowed &&
     !skeletonModeEnabled &&
     !isEggEncasedState(post.actionStateId) &&
     supportsArtAttackPose(post.characterId)
       ? getArtPose(
-          artPoseLookupId === post.actionStateId
+          artPoseLookupId === post.actionStateId &&
+            artPoseLookupFrame === post.actionFrameCounter
             ? post
-            : { ...post, actionStateId: artPoseLookupId },
+            : {
+                ...post,
+                actionStateId: artPoseLookupId,
+                actionFrameCounter: artPoseLookupFrame,
+              },
           goodName,
           holdAttackPoseUntilEnd,
         )
@@ -539,8 +540,6 @@ export function drawPlayer(
   const isArtPose = Boolean(artPose && artPose.joints !== standingSkeleton);
   const artPoseJoints = isArtPose ? artPose!.joints : idleSkeleton;
   const artPoseStateId = isArtPose ? artPoseLookupId : undefined;
-  const showPikachuFsmashElectricity =
-    !isPikachuFsmashElectricityDisabled(disabledNewPoseKeys);
 
   // Smooth 3D-like yaw rotation around the vertical axis during turnaround (0 -> pi radians)
   // Every frame within the turn state is an intermediate distorted phase between +100% and -100%.
@@ -1732,7 +1731,6 @@ export function drawPlayer(
         isArtPose ? artPose!.joints : null,
         worldUnit,
         artPoseStateId,
-        showPikachuFsmashElectricity,
       );
     } else if (isFalconCharacter(post.characterId)) {
       drawFalconPolygons(
@@ -2036,7 +2034,6 @@ export function drawPlayer(
   // actionFrameCounter 24, so skip the generic forward-smash crescent from that frame on
   // (including endlag frames 42+ regardless of Hold Pose so no stray arc flashes back in).
   const hasPikachuFsmashBlast =
-    showPikachuFsmashElectricity &&
     !skeleton &&
     !isEggEncasedState(post.actionStateId) &&
     isPikachuCharacter(post.characterId) &&

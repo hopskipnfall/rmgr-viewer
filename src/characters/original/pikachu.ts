@@ -51,7 +51,6 @@ function drawPikachuAttackPose(
   actionStateId: number,
   actionFrameCounter: number,
   pal: PikachuPalette,
-  showFsmashElectricity = true,
 ): void {
   const facingRight = dir >= 0;
   const j = (i: number): JointPoint => {
@@ -351,7 +350,6 @@ function drawPikachuAttackPose(
     : { hip: rHip, knee: rKnee, foot: rFoot, toe: rToe };
 
   const showFsmashShock =
-    showFsmashElectricity &&
     actionStateId === PIKACHU_FSMASH_STATE &&
     actionFrameCounter >= PIKACHU_FSMASH_SHOCK_FIRST_COUNTER &&
     actionFrameCounter <= PIKACHU_FSMASH_SHOCK_LAST_COUNTER;
@@ -547,7 +545,6 @@ export function drawPikachuPolygons(
   attackSkeleton?: CharacterSkeleton | null,
   worldUnit?: number,
   attackActionStateId?: number,
-  showFsmashElectricity = true,
 ): void {
   const { taunting, inCombo, isRoll, isOpponent, actionFrameCounter } = state;
   ctx.save();
@@ -654,7 +651,6 @@ export function drawPikachuPolygons(
         outline: outlineColor,
         outlineWidth,
       },
-      showFsmashElectricity,
     );
     drawCharacterStateAuras(ctx, posX, y, w, h, dir, state);
     ctx.restore();

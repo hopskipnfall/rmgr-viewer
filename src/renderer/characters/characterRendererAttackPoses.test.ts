@@ -17,14 +17,6 @@ import * as nessMod from "../../characters/original/ness.js";
 import * as falconMod from "../../characters/original/falcon.js";
 import * as foxSpecialsMod from "../../characters/specials/foxSpecials.js";
 import * as attackArcMod from "./attackArc.js";
-import {
-  ALL_NEW_POSE_TOGGLE_KEYS,
-  DISABLED_NEW_POSES_STORAGE_KEY,
-  PIKACHU_FSMASH_ELECTRICITY_KEY,
-  isNewArtPoseDisabled,
-  loadDisabledNewPoseKeys,
-  saveDisabledNewPoseKeys,
-} from "./poseToggleFilter.js";
 
 function makeRecordingCtx(): {
   ctx: CanvasRenderingContext2D;
@@ -110,7 +102,6 @@ function renderFighter(opts: {
   isGapSilhouette?: boolean;
   knockbackResist?: number;
   holdAttackPoseUntilEnd?: boolean;
-  disabledNewPoseKeys?: ReadonlySet<string> | null;
 }) {
   const rec = makeRecordingCtx();
   const camera = new Camera(800, 600);
@@ -156,9 +147,6 @@ function renderFighter(opts: {
     opts.animationModeEnabled ?? false,
     true,
     opts.holdAttackPoseUntilEnd,
-    false,
-    1,
-    opts.disabledNewPoseKeys,
   );
   return rec;
 }
@@ -1012,29 +1000,9 @@ describe("drawPlayer posed attack drawings (all 12 fighters)", () => {
     }
   });
 
-  it("respects per-state new pose toggles without disabling special moves on 0xdf..0xe3", () => {
+  it("uses forward jump poses for backward jumps while keeping RollF/RollB and TechF/TechB distinct", () => {
     const marioSpy = vi.spyOn(marioMod, "drawMarioPolygons");
-    const arcSpy = vi.spyOn(attackArcMod, "drawAttackArc");
     try {
-      // Disabling 0x0f (Dash) falls back Mario to standing art (attackActionStateId === undefined)
-      renderFighter({
-        characterId: 0x00,
-        actionStateId: 0x0f,
-        actionFrameCounter: 4,
-        disabledNewPoseKeys: new Set(["state:0x0f"]),
-      });
-      expect(marioSpy.mock.lastCall?.[13]).toBeUndefined();
-
-      // Re-enabling 0x0f draws the posed Dash skeleton
-      renderFighter({
-        characterId: 0x00,
-        actionStateId: 0x0f,
-        actionFrameCounter: 4,
-        disabledNewPoseKeys: new Set(),
-      });
-      expect(marioSpy.mock.lastCall?.[13]).toBe(0x0f);
-
-      // Backward jump states use their forward pose drawing for legibility (RollF/RollB and TechF/TechB stay distinct)
       for (const [backId, fwdId] of [
         [0x17, 0x16], // JumpB -> JumpF
         [0x19, 0x18], // JumpAerialB -> JumpAerialF
@@ -1043,116 +1011,36 @@ describe("drawPlayer posed attack drawings (all 12 fighters)", () => {
           characterId: 0x00,
           actionStateId: backId,
           actionFrameCounter: 4,
-          disabledNewPoseKeys: new Set(),
         });
         expect(marioSpy.mock.lastCall?.[13]).toBe(fwdId);
-        expect(
-          isNewArtPoseDisabled(
-            0x00,
-            backId,
-            new Set([`state:0x${fwdId.toString(16).padStart(2, "0")}`]),
-          ),
-        ).toBe(true);
       }
       for (const distinctId of [0x4a, 0x9d]) {
         renderFighter({
           characterId: 0x00,
           actionStateId: distinctId,
           actionFrameCounter: 4,
-          disabledNewPoseKeys: new Set(),
         });
         expect(marioSpy.mock.lastCall?.[13]).toBe(distinctId);
       }
 
-      // Disabling multi-jump 0xdf affects Kirby/Jigglypuff/Dedede only, not Fox/Samus specials
-      const allDisabled = new Set(ALL_NEW_POSE_TOGGLE_KEYS);
-      expect(isNewArtPoseDisabled(0x08, 0xdf, allDisabled)).toBe(true); // Kirby
-      expect(isNewArtPoseDisabled(0x0a, 0xe1, allDisabled)).toBe(true); // Jigglypuff
-      expect(isNewArtPoseDisabled(0x40, 0xe2, allDisabled)).toBe(true); // Dedede
-      expect(isNewArtPoseDisabled(0x01, 0xe1, allDisabled)).toBe(false); // Fox Blaster
-      expect(isNewArtPoseDisabled(0x03, 0xdf, allDisabled)).toBe(false); // Samus Charge Shot
-
-      // Disabling Crouch (0x1d) and Clang (0x52) falls back to standing art + transforms
+      // Run (0x10) holds a single steady pose in art mode rather than alternating strides
       renderFighter({
         characterId: 0x00,
-        actionStateId: 0x1d,
-        actionFrameCounter: 4,
-        disabledNewPoseKeys: new Set(["state:0x1d"]),
+        actionStateId: 0x10,
+        actionFrameCounter: 0,
       });
-      expect(marioSpy.mock.lastCall?.[13]).toBeUndefined();
-
-      const clangFallback = renderFighter({
-        characterId: 0x00,
-        actionStateId: 0x52,
-        actionFrameCounter: 4,
-        disabledNewPoseKeys: new Set(["state:0x52"]),
-      });
-      expect(marioSpy.mock.lastCall?.[13]).toBeUndefined();
-      expect(clangFallback.hasRotate()).toBe(true);
-
-      // Disabling Pikachu forward-smash electricity suppresses the bolt and restores drawAttackArc
-      arcSpy.mockClear();
-      const rec = renderFighter({
-        characterId: 0x09,
-        actionStateId: 0xcc,
-        actionFrameCounter: 28,
-        holdAttackPoseUntilEnd: true,
-        disabledNewPoseKeys: new Set([PIKACHU_FSMASH_ELECTRICITY_KEY]),
-      });
-      expect(rec.fills).not.toContain("#7dd3fc");
-      expect(arcSpy).toHaveBeenCalledTimes(1);
-      expect(rec.saveCount()).toBe(rec.restoreCount());
+      const runJoints0 = marioSpy.mock.lastCall?.[11];
+      for (const frame of [14, 20, 30]) {
+        renderFighter({
+          characterId: 0x00,
+          actionStateId: 0x10,
+          actionFrameCounter: frame,
+        });
+        expect(marioSpy.mock.lastCall?.[11]).toBe(runJoints0);
+        expect(marioSpy.mock.lastCall?.[13]).toBe(0x10);
+      }
     } finally {
       marioSpy.mockRestore();
-      arcSpy.mockRestore();
-    }
-  });
-
-  it("persists and sanitizes disabled new pose keys safely across localStorage edge cases", () => {
-    const store = new Map<string, string>();
-    const fakeStorage = {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        store.set(k, v);
-      },
-    };
-    vi.stubGlobal("localStorage", fakeStorage);
-    try {
-      saveDisabledNewPoseKeys(new Set(["state:0x0f", "state:0x1d"]));
-      expect([...loadDisabledNewPoseKeys()]).toEqual([
-        "state:0x0f",
-        "state:0x1d",
-      ]);
-
-      // Strips stale/unknown keys
-      store.set(
-        DISABLED_NEW_POSES_STORAGE_KEY,
-        JSON.stringify(["state:0x0f", "state:0x9999", 42, "state:0x17"]),
-      );
-      expect([...loadDisabledNewPoseKeys()]).toEqual(["state:0x0f"]);
-
-      // Handles corrupt JSON and non-array JSON gracefully
-      store.set(DISABLED_NEW_POSES_STORAGE_KEY, "{not valid json");
-      expect(loadDisabledNewPoseKeys().size).toBe(0);
-
-      store.set(DISABLED_NEW_POSES_STORAGE_KEY, JSON.stringify({ a: 1 }));
-      expect(loadDisabledNewPoseKeys().size).toBe(0);
-
-      // Handles throwing storage cleanly
-      vi.stubGlobal("localStorage", {
-        getItem: () => {
-          throw new Error("denied");
-        },
-        setItem: () => {
-          throw new Error("denied");
-        },
-      });
-      expect(loadDisabledNewPoseKeys().size).toBe(0);
-      expect(() =>
-        saveDisabledNewPoseKeys(new Set(["state:0x0f"])),
-      ).not.toThrow();
-    } finally {
-      vi.unstubAllGlobals();
     }
   });
 
