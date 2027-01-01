@@ -1,3 +1,4 @@
+import { devEdition } from "../edition";
 import { matchupControls, mountPickers } from "./progressPickers";
 import { libraryStorage } from "../data/libraryStorage";
 import { INDEX_ONLY, ANALYSIS_VERSION } from "../data/analysisVersion";
@@ -88,7 +89,7 @@ let opponent = "",
   preferred = "",
   progressID = "",
   reasons: string[] = [];
-const progressPage = () => location.hash === "#/progress";
+const progressPage = () => devEdition && location.hash === "#/progress";
 const sessionGames = () => session?.group.games.slice().reverse() ?? [];
 const isPinned = (e: Entry) =>
   !!libraryStorage().getItem(pinKey(e.me.characterId));
@@ -197,7 +198,7 @@ function welcome() {
   <div class="eyebrow">Smash 64 · Replay viewer</div><h1>Watch a replay</h1>
   <p>Open or drop one .rmgr file to watch and review it here.<br>Your recording stays on this device. Changes last for this replay only.</p>
   <div class="rm-row">${imports()}</div>
-  <p>For sessions, saved notes and progress over time,<br><a class="link" href="https://github.com/hopskipnfall/rmgr-viewer/releases">get the desktop app →</a></p></div>`;
+  <p>For sessions and saved notes,<br><a class="link" href="https://github.com/hopskipnfall/rmgr-viewer/releases">get the desktop app →</a></p></div>`;
 
   if (lib.folderConfigured)
     return `<div class="welcome">${platformArt}
@@ -239,7 +240,7 @@ function refreshNames() {
 function onboarding() {
   return `<section class="sheet identity-onboarding" aria-labelledby="onboarding-title">
     <h2 id="onboarding-title">Which names are yours?</h2>
-    <p>Select all the in-game names you play under to see your results in Progress.</p>
+    <p>Select all the in-game names you play under to identify your games.</p>
     <div class="rm-row"><label class="identity-search"><span class="identity-sr">Search player names</span><input type="search" id="identitySearch" placeholder="Search player names" value="${esc(nameSearch)}" aria-controls="identityNames"></label>
     ${suggestions.length > suggestedNameLimit ? `<button type="button" class="link" id="identityToggle" data-rm="toggleNames" aria-expanded="${namesExpanded}" aria-controls="identityNames" ${nameSearch.trim() ? "hidden" : ""}>${nameToggleLabel()}</button>` : ""}</div>
     <div id="identityNames" class="identity-names">${nameOptions(suggestions, selectedNames, nameSearch, namesExpanded)}</div>
@@ -539,7 +540,7 @@ function openGameMenu(trigger: HTMLButtonElement, pointer?: MouseEvent) {
     entry
       ? {
           summary: `${count(subset.length)} this session<br>Neutral ${rate(subset, 0)}`,
-          progress: () => act("progress", index),
+          progress: devEdition ? () => act("progress", index) : undefined,
           workshop: subset.some(playable)
             ? () => act("workshop", index)
             : undefined,

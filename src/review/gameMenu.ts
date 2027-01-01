@@ -19,7 +19,7 @@ export function showGameMenu(
   correct: () => void,
   scanning: () => boolean,
   matchup:
-    | { summary: string; progress: () => void; workshop?: () => void }
+    | { summary: string; progress?: () => void; workshop?: () => void }
     | undefined,
   pointer?: MouseEvent,
 ) {
@@ -47,7 +47,8 @@ export function showGameMenu(
     });
   const groupStart = actions.length;
   if (matchup) {
-    actions.push({ label: "Matchup progress", run: matchup.progress });
+    if (matchup.progress)
+      actions.push({ label: "Matchup progress", run: matchup.progress });
     if (matchup.workshop)
       actions.push({ label: "Edge guards", run: matchup.workshop });
   }

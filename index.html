@@ -7289,7 +7289,12 @@
       <div class="header-controls">
         <nav class="header-nav">
           <a id="navLibraryLink" class="header-nav-link" href="#/">Library</a>
-          <a id="navProgressLink" class="header-nav-link" href="#/progress"
+          <a
+            hidden
+            data-dev-only
+            id="navProgressLink"
+            class="header-nav-link"
+            href="#/progress"
             >Progress</a
           >
           <a id="navSearchLink" class="header-nav-link" href="#/search"
@@ -8474,7 +8479,7 @@
             >
           </span>
         </div>
-        <div class="about-row about-row-checkbox">
+        <div hidden data-dev-only class="about-row about-row-checkbox">
           <input type="checkbox" id="aboutTobloSfxCheckbox" />
           <label for="aboutTobloSfxCheckbox" id="aboutTobloSfxLabel"
             >Toblo sfx</label

@@ -2,6 +2,8 @@ import { copyFileSync, cpSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
+const edition = process.env.RMGR_EDITION === "dev" ? "dev" : "prod";
+
 // Pages and Tauri have separate entry points. Never ship the desktop shell
 // (or the sample recordings) as part of the public player.
 export default defineConfig(({ mode }) =>
@@ -40,13 +42,15 @@ export default defineConfig(({ mode }) =>
       }
     : {
         base: "/",
+        define: { "import.meta.env.RMGR_EDITION": JSON.stringify(edition) },
         server: { port: 5183 },
         plugins: [
           {
-            // Only tests use the sample recordings.
-            name: "omit-sample-replays",
+            name: "omit-non-shipping-assets",
             apply: "build",
             writeBundle({ dir }) {
+              if (edition !== "dev")
+                rmSync(resolve(dir!, "sfx"), { recursive: true, force: true });
               rmSync(resolve(dir!, "replays"), {
                 recursive: true,
                 force: true,

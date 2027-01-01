@@ -69,7 +69,7 @@ The installers have no Apple notarization or Windows publisher signature, so the
 
 **Edit names.** Open a session and choose **Edit names**. Start typing to pick an existing name or enter a new one. Save to update only the listed games. **Reset** removes a session correction. **Settings → Player aliases** combines tags under one name throughout the library, including future imports. Uncheck an alias and save to undo the merge. Session corrections are applied before aliases. These edits travel with library backups and leave replay files, session boundaries and notes intact.
 
-**Which player are you?** Choose this in the Sessions list or Progress to review games across your library. Choose it beside **Games** in a session to update only that session. Only games where your player is unknown are included. Filter by name to select yourself across opponents, or mark games you did not play as **Neither**. Review the selections and save them together. These choices only affect existing games. Use **Your names** for future imports.
+**Which player are you?** Choose this in the Sessions list to review games across your library. Choose it beside **Games** in a session to update only that session. Only games where your player is unknown are included. Filter by name to select yourself across opponents, or mark games you did not play as **Neither**. Review the selections and save them together. These choices only affect existing games. Use **Your names** for future imports.
 
 **Correct a game.** Right-click a game or open **•••** and select **Choose your player**. To rename a player in just that game, select **Edit player names**. During playback, **Which player are you?** appears only if your participation is unknown. Clicking a player or **Neither** saves immediately. Uncheck the session option to change just this game. Matching follows names across port changes and skips ambiguous or already identified games. **Clear saved choice** restores name matching for this game.
 
@@ -77,7 +77,7 @@ The installers have no Apple notarization or Windows publisher signature, so the
 
 Use **Settings → Removed replays** to show hidden games again. For playback or fresh analysis, restore the original recording to the folder and rescan. Rebuilding the index preserves archived and hidden records. These choices are local to the selected library.
 
-**Processing.** Indexing reads new recordings for playback. **Analyze new** computes statistics for indexed games. **Update older stats** replaces results from previous versions. Both actions apply to all eligible recordings available in the library. You can keep watching and reviewing games without either action. Progress separates results by analysis version.
+**Processing.** Indexing reads new recordings for playback. **Analyze new** computes statistics for indexed games. **Update older stats** replaces results from previous versions. Both actions apply to all eligible recordings available in the library. You can keep watching and reviewing games without either action. The dev edition includes the Progress page, which separates results by analysis version.
 
 **Pause** holds the current job until you resume. **Stop** keeps completed batches. Use **Rescan** to finish indexing or select the relevant stats action to continue. Opening the player automatically suspends background work until you leave it. A manual pause stays in effect.
 

@@ -50,7 +50,7 @@ export function libraryControls(
           ? "Earlier stats are available. Updating replaces them with version " +
             ANALYSIS_VERSION +
             "."
-          : "Watch now or analyze games for Progress and review counts.";
+          : "Watch now or analyze games for review counts.";
   }
   pause.onclick = () => {
     paused = !paused;
