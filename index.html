@@ -5923,138 +5923,6 @@
         background: var(--panel-border);
         margin: 2px 0;
       }
-      #poseFilterWidget {
-        flex-shrink: 0;
-        display: flex;
-        flex-direction: column;
-        background: var(--panel);
-        border: 1px solid var(--panel-border);
-        border-radius: 8px;
-        overflow: hidden;
-      }
-      #poseFilterHeader {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 8px 12px;
-        border-bottom: 1px solid var(--panel-border);
-      }
-      #poseFilterCollapseBtn {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        background: transparent;
-        border: none;
-        padding: 0;
-        cursor: pointer;
-        color: var(--text-dim);
-      }
-      #poseFilterCollapseBtn:hover {
-        color: var(--text);
-      }
-      #poseFilterCollapseBtn.collapsed .collapse-icon {
-        transform: rotate(-90deg);
-      }
-      #poseFilterHeaderTitle {
-        font-size: 12px;
-        font-weight: 600;
-        color: var(--text-dim);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        margin: 0;
-      }
-      #poseFilterCount {
-        font-size: 11px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        color: var(--text-dim);
-      }
-      #poseFilterPanel {
-        padding: 8px 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-      #poseFilterPanel[hidden] {
-        display: none !important;
-      }
-      .pose-filter-actions {
-        display: flex;
-        gap: 6px;
-      }
-      #poseFilterList {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        max-height: 360px;
-        overflow-y: auto;
-        padding-right: 2px;
-      }
-      .pose-filter-group {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-      }
-      .pose-filter-group-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        padding: 2px 0;
-        border-bottom: 1px solid var(--panel-border);
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--text);
-        cursor: pointer;
-        user-select: none;
-      }
-      .pose-filter-group-left {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .pose-filter-group-count {
-        font-size: 10px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        color: var(--text-dim);
-      }
-      .pose-filter-items {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        padding-left: 14px;
-      }
-      .pose-filter-item {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 11px;
-        color: var(--text-dim);
-        cursor: pointer;
-        user-select: none;
-        padding: 1px 0;
-      }
-      .pose-filter-item:hover {
-        color: var(--text);
-      }
-      .pose-filter-item input[type="checkbox"],
-      .pose-filter-group-header input[type="checkbox"] {
-        accent-color: var(--accent);
-        margin: 0;
-        cursor: pointer;
-      }
-      .pose-filter-label {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .pose-filter-hex {
-        font-size: 10px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        color: var(--text-dim);
-        opacity: 0.8;
-      }
       .log-filter-chips {
         display: flex;
         flex-wrap: wrap;
@@ -7270,15 +7138,8 @@
           flex: 0 0 auto;
           overflow: visible !important;
         }
-        #poseFilterWidget {
-          order: 17;
-          width: 100%;
-          min-width: 0;
-          flex: 0 0 auto;
-          overflow: visible !important;
-        }
         #replayInfoWidget {
-          order: 18;
+          order: 17;
           width: 100%;
           min-width: 0;
           flex: 0 0 auto;
@@ -7294,7 +7155,6 @@
         #neutralHitsWidget .sidebar-header,
         .situation-widget-header,
         #logFilterHeader,
-        #poseFilterHeader,
         #replayInfoHeader {
           position: sticky;
           top: -8px;
@@ -7311,7 +7171,6 @@
         #neutralHitsWidget .sidebar-header::after,
         .situation-widget-header::after,
         #logFilterHeader::after,
-        #poseFilterHeader::after,
         #replayInfoHeader::after {
           content: "";
           position: absolute;
@@ -7345,7 +7204,6 @@
         [data-theme="light"] #neutralHitsWidget .sidebar-header,
         [data-theme="light"] .situation-widget-header,
         [data-theme="light"] #logFilterHeader,
-        [data-theme="light"] #poseFilterHeader,
         [data-theme="light"] #replayInfoHeader {
           background: #ffffff;
         }
@@ -7355,7 +7213,6 @@
         [data-theme="light"] #neutralHitsWidget .sidebar-header::after,
         [data-theme="light"] .situation-widget-header::after,
         [data-theme="light"] #logFilterHeader::after,
-        [data-theme="light"] #poseFilterHeader::after,
         [data-theme="light"] #replayInfoHeader::after {
           background: linear-gradient(
             to bottom,
@@ -7391,7 +7248,6 @@
         :root:not([data-theme="dark"]) #neutralHitsWidget .sidebar-header,
         :root:not([data-theme="dark"]) .situation-widget-header,
         :root:not([data-theme="dark"]) #logFilterHeader,
-        :root:not([data-theme="dark"]) #poseFilterHeader,
         :root:not([data-theme="dark"]) #replayInfoHeader {
           background: #ffffff;
         }
@@ -7403,7 +7259,6 @@
           .sidebar-header::after,
         :root:not([data-theme="dark"]) .situation-widget-header::after,
         :root:not([data-theme="dark"]) #logFilterHeader::after,
-        :root:not([data-theme="dark"]) #poseFilterHeader::after,
         :root:not([data-theme="dark"]) #replayInfoHeader::after {
           background: linear-gradient(
             to bottom,
@@ -7420,7 +7275,6 @@
         .situation-widget,
         #characterMetaWidget,
         #logFilterWidget,
-        #poseFilterWidget,
         #replayInfoWidget,
         .player-panel {
           flex: 1 1 100%;
@@ -8465,38 +8319,6 @@
                 </div>
                 <div class="debug-divider"></div>
                 <div id="logFilterChips" class="log-filter-chips"></div>
-              </div>
-            </section>
-            <section id="poseFilterWidget">
-              <div id="poseFilterHeader">
-                <button
-                  type="button"
-                  id="poseFilterCollapseBtn"
-                  title="Collapse / expand New Poses"
-                >
-                  <span class="collapse-icon">▼</span>
-                  <h2 id="poseFilterHeaderTitle">New Poses</h2>
-                </button>
-                <span id="poseFilterCount"></span>
-              </div>
-              <div id="poseFilterPanel">
-                <div class="pose-filter-actions">
-                  <button
-                    type="button"
-                    id="poseFilterAllOnBtn"
-                    class="debug-toggle-btn"
-                  >
-                    All on
-                  </button>
-                  <button
-                    type="button"
-                    id="poseFilterAllOffBtn"
-                    class="debug-toggle-btn"
-                  >
-                    All off
-                  </button>
-                </div>
-                <div id="poseFilterList"></div>
               </div>
             </section>
             <section id="replayInfoWidget">
