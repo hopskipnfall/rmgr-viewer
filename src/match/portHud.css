@@ -283,3 +283,62 @@
     line-height: 20px;
   }
 }
+
+/* Short embeds have little space below the stage. Keep the port visible
+   and trade the name for the active badge instead of adding another row. */
+@container player-stage (width < 600px) and (height < 340px) {
+  .port-hud {
+    bottom: 4px;
+    width: calc(100% - 8px);
+    font-size: 12px;
+  }
+  .port-card {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px;
+    border-radius: 5px;
+  }
+  .port-name {
+    min-width: 0;
+    gap: 3px;
+  }
+  .port-card:is(.in-combo, :has(.port-gap:not([hidden]))) .port-name {
+    padding: 0;
+  }
+  .port-card:is(.in-combo, :has(.port-gap:not([hidden]))) .port-name span {
+    display: none;
+  }
+  .port-readout {
+    order: 1;
+    margin-left: auto;
+    gap: 4px;
+  }
+  .port-readout strong {
+    font-size: 15px;
+  }
+  .port-stocks {
+    font-size: 11px;
+  }
+  .port-stocks img {
+    width: 16px;
+  }
+  .port-stocks img ~ img {
+    display: none;
+  }
+  .port-stocks:has(img + img)::after {
+    content: "×" attr(aria-label);
+  }
+  .port-combo,
+  .port-card:not(.in-combo) .port-gap:not([hidden]) {
+    position: static;
+    border-radius: 4px;
+    padding: 0 2px;
+    gap: 2px;
+    min-width: 24px;
+    transform-origin: center;
+  }
+  .port-card:not(.in-combo) .port-gap:not([hidden]) {
+    font-size: 10px;
+  }
+}

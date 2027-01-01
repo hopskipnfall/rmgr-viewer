@@ -122,7 +122,8 @@ import {
 import { Camera } from "./camera.js";
 import { characterIconUrl } from "./characterIcons.js";
 import { LEDGE_GRAB_VISUALIZATION_ENABLED } from "./renderer/common/markerTuning.js";
-import { getPlayerColor } from "./players.js";
+import { getPlayerColor, PORT_LABELS } from "./players.js";
+import { characterSize } from "@hopskipnfall/rmgr-analysis/drawing";
 import { actionStateName } from "./lookups.js";
 import {
   drawBowserPolygons,
@@ -1021,7 +1022,16 @@ export class StageRenderer {
                       )
                     ? 2
                     : portData.state.hurtboxState;
+          const size = characterSize(
+            portData.state.characterId,
+            replay?.header?.goodName,
+          );
           pauseHudItems.push({
+            name:
+              replay?.matchStart?.playerNames?.[port]?.trim() ||
+              PORT_LABELS[port],
+            top:
+              (y - camera.worldLengthToScreen(size.height)) / this.labelScale,
             x: x / this.labelScale,
             y: y / this.labelScale,
             stateName: actionStateName(
@@ -1047,7 +1057,12 @@ export class StageRenderer {
         this.ctx.save();
         if (this.labelScale !== 1)
           this.ctx.scale(this.labelScale, this.labelScale);
-        drawDeconflictedPauseHuds(this.ctx, pauseHudItems);
+        drawDeconflictedPauseHuds(
+          this.ctx,
+          pauseHudItems,
+          this.canvas.width / this.labelScale,
+          camera.playfieldBottom / this.labelScale,
+        );
         this.ctx.restore();
       }
 
