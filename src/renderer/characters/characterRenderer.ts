@@ -194,6 +194,10 @@ import {
   drawLinkSpecial,
   drawKirbySpecial,
   drawJigglypuffSpecial,
+  DK_GIANT_PUNCH_STRIKE_START_FRAME,
+  DK_WINDUP_SPIN_SPEED,
+  type FalconSpecialAnchor,
+  type DKSpecialAnchor,
 } from "../../characters/specials/index.js";
 import {
   createSilhouetteContext,
@@ -390,6 +394,123 @@ function computeAttackPoseBounds(
     maxFrontX: (maxFrontX + bodyPad) * worldUnit,
     maxBackX: (maxBackX + bodyPad) * worldUnit,
   };
+}
+
+function computeFalconSpecialAnchor(
+  joints: CharacterSkeleton | null,
+  isPosed: boolean,
+  x: number,
+  y: number,
+  worldUnit: number,
+  effectiveDir: number,
+): FalconSpecialAnchor | null {
+  if (!joints || joints.length !== 21) return null;
+  const rSh = joints[9]!;
+  const rHand = joints[11]!;
+  const rTip = joints[12]!;
+  const shoulderX = x + effectiveDir * rSh.x * worldUnit;
+  const shoulderY = y - rSh.y * worldUnit;
+  const handX = x + effectiveDir * rHand.x * worldUnit;
+  const handY = y - rHand.y * worldUnit;
+  if (!isPosed) {
+    return { shoulderX, shoulderY, fistX: handX, fistY: handY, isPosed: false };
+  }
+  const tipX = x + effectiveDir * rTip.x * worldUnit;
+  const tipY = y - rTip.y * worldUnit;
+  const dx = tipX - handX;
+  const dy = tipY - handY;
+  const tipLen = Math.hypot(dx, dy);
+  const fistX =
+    tipLen > 6 * worldUnit
+      ? handX + (dx / tipLen) * Math.min(tipLen * 0.5, 22 * worldUnit)
+      : handX;
+  const fistY =
+    tipLen > 6 * worldUnit
+      ? handY + (dy / tipLen) * Math.min(tipLen * 0.5, 22 * worldUnit)
+      : handY;
+  return { shoulderX, shoulderY, fistX, fistY, isPosed: true };
+}
+
+function computeDKSpecialAnchor(
+  joints: CharacterSkeleton | null,
+  isPosed: boolean,
+  actionStateId: number,
+  actionFrameCounter: number,
+  x: number,
+  y: number,
+  worldUnit: number,
+  effectiveDir: number,
+): DKSpecialAnchor | null {
+  if (!joints || joints.length !== 21) return null;
+  const rSh = joints[9]!;
+  const rElb = joints[10]!;
+  const rHand = joints[11]!;
+  const rTip = joints[12]!;
+  const pivotX = x + effectiveDir * rSh.x * worldUnit;
+  const pivotY = y - rSh.y * worldUnit;
+  const elbX = x + effectiveDir * rElb.x * worldUnit;
+  const elbY = y - rElb.y * worldUnit;
+  const handX = x + effectiveDir * rHand.x * worldUnit;
+  const handY = y - rHand.y * worldUnit;
+  const tipX = x + effectiveDir * rTip.x * worldUnit;
+  const tipY = y - rTip.y * worldUnit;
+
+  // Match drawDkAttackPose's arm endpoint (hand + foreDir * fistExt)
+  const fdx = handX - elbX;
+  const fdy = handY - elbY;
+  const fLen = Math.hypot(fdx, fdy);
+  const fDirX = fLen > 1e-4 ? fdx / fLen : effectiveDir >= 0 ? 1 : -1;
+  const fDirY = fLen > 1e-4 ? fdy / fLen : 0;
+  const tipLen = Math.hypot(tipX - handX, tipY - handY);
+  const fistExt =
+    tipLen > 16 * worldUnit
+      ? Math.min(tipLen * 0.65, 72 * worldUnit)
+      : 34 * worldUnit;
+  const endX = handX + fDirX * fistExt;
+  const endY = handY + fDirY * fistExt;
+
+  if (actionStateId === 0xe0 || actionStateId === 0xe1) {
+    if (isPosed) {
+      // Track DK's real right arm rotated in drawDkAttackPose
+      const spinAngle =
+        -effectiveDir * actionFrameCounter * DK_WINDUP_SPIN_SPEED;
+      const c = Math.cos(spinAngle);
+      const s = Math.sin(spinAngle);
+      const vx = endX - pivotX;
+      const vy = endY - pivotY;
+      return {
+        pivotX,
+        pivotY,
+        fistX: pivotX + vx * c - vy * s,
+        fistY: pivotY + vx * s + vy * c,
+        armRadius: Math.hypot(vx, vy),
+      };
+    }
+  }
+
+  if (actionStateId === 0xde || actionStateId === 0xdf || !isPosed) {
+    if (actionStateId >= 0xde && actionStateId <= 0xe1) {
+      const armRadius = Math.hypot(handX - pivotX, handY - pivotY) * 0.85;
+      const rotAngle = -actionFrameCounter * DK_WINDUP_SPIN_SPEED;
+      const dir = effectiveDir >= 0 ? 1 : -1;
+      return {
+        pivotX,
+        pivotY,
+        fistX: pivotX + dir * Math.cos(rotAngle) * armRadius,
+        fistY: pivotY + Math.sin(rotAngle) * armRadius,
+        armRadius,
+      };
+    }
+    // Pre-strike startup on 0xe2..0xe5 before DK's punch pose activates at frame 9
+    if (actionFrameCounter < DK_GIANT_PUNCH_STRIKE_START_FRAME) {
+      return { pivotX, pivotY, fistX: pivotX, fistY: pivotY };
+    }
+    // Unposed fighters (e.g. Giant DK 0x1a) fall back to the forward haymaker offset
+    return null;
+  }
+
+  // Active Giant Punch release (0xe2..0xe5, frames 9+): align to DK's outstretched right fist
+  return { pivotX, pivotY, fistX: endX, fistY: endY };
 }
 
 function resolveArtIdleSkeleton(
@@ -2083,7 +2204,20 @@ export function drawPlayer(
   }
 
   // Draw special move visuals in front of character body
+  const activeSpecialJoints = skeleton ?? artPoseJoints;
+  const isSpecialPosed = skeleton ? skeleton !== standingSkeleton : isArtPose;
   if (falconSpecial) {
+    const falconAnchor =
+      falconSpecial === "punch"
+        ? computeFalconSpecialAnchor(
+            activeSpecialJoints,
+            isSpecialPosed,
+            x,
+            y,
+            worldUnit,
+            effectiveDir,
+          )
+        : null;
     drawFalconSpecial(
       ctx,
       x,
@@ -2094,6 +2228,7 @@ export function drawPlayer(
       color,
       falconSpecial,
       post.actionFrameCounter,
+      falconAnchor,
     );
   }
   if (pikaSpecial && !isSpecialLandingLag) {
@@ -2141,6 +2276,19 @@ export function drawPlayer(
     );
   }
   if (dkSpecial) {
+    const dkAnchor =
+      dkSpecial === "giant_punch_windup" || dkSpecial === "giant_punch"
+        ? computeDKSpecialAnchor(
+            activeSpecialJoints,
+            isSpecialPosed,
+            post.actionStateId,
+            post.actionFrameCounter,
+            x,
+            y,
+            worldUnit,
+            effectiveDir,
+          )
+        : null;
     drawDKSpecial(
       ctx,
       backgroundTheme,
@@ -2154,6 +2302,7 @@ export function drawPlayer(
       dkSpecial,
       post.actionFrameCounter,
       post.characterSpecific,
+      dkAnchor,
     );
   }
   if (nessSpecial) {

@@ -1,6 +1,27 @@
 import type { FalconSpecialType } from "../../renderer/common/index.js";
 
 /**
+ * Action frame counter at which Falcon Punch (0xe4 / 0xe5) transitions from
+ * charging windup into the active fiery strike. Matches `FALCON_ACTIONS`
+ * (`frames: [43, 47]`, default `counterOffset: 2` => `43 - 2 = 41`) so the
+ * fiery falcon erupts on the exact frame Falcon's punch pose switches on.
+ */
+export const FALCON_PUNCH_STRIKE_START_FRAME = 41;
+/** First action frame counter of the smolder/dissipation phase after the strike. */
+export const FALCON_PUNCH_STRIKE_END_FRAME = 56;
+
+export interface FalconSpecialAnchor {
+  /** Active right-shoulder position in screen pixels. */
+  readonly shoulderX: number;
+  readonly shoulderY: number;
+  /** Active right-fist / glove center in screen pixels. */
+  readonly fistX: number;
+  readonly fistY: number;
+  /** Whether Falcon is currently in the posed Falcon Punch stance (vs standing). */
+  readonly isPosed?: boolean;
+}
+
+/**
  * Visualizes Captain Falcon's signature special moves:
  * - Falcon Punch (Neutral-B): Glowing fiery energy windup & massive forward flame strike cone.
  * - Falcon Dive (Up-B): Upward-angled grab reach jaws, explosive grab catch, and blast release.
@@ -16,6 +37,7 @@ export function drawFalconSpecial(
   _color: string,
   specialType: FalconSpecialType,
   frameCounter: number,
+  anchor?: FalconSpecialAnchor | null,
 ): void {
   const dir = facingRight ? 1 : -1;
   const noseX = x + dir * halfWidth;
@@ -29,6 +51,7 @@ export function drawFalconSpecial(
       heightPx,
       facingRight,
       frameCounter,
+      anchor,
     );
     return;
   }
@@ -216,10 +239,15 @@ export function drawFalconSpecial(
 
 /**
  * Visualizes Falcon Punch (Neutral-B):
- * Authentic Smash 64 multi-phase animation:
- * 1. Startup & Charging Windup (Frames 0-39): Cocked fist, swirling spiral fire vortex, intensifying solar core, and pre-ignition strobe.
- * 2. Release & Falcon Strike (Frames 40-54): Muscular thrusting arm & white glove, majestic fiery Falcon raptor phoenix with hooked beak and feathered wings, glowing eye, supersonic shockwave rings, and flame exhaust.
- * 3. Dissipation & Follow-through (Frames 55-88): Dissolving forward ember spray, lingering knuckle heat smoke, and recovery stance.
+ * Authentic Smash 64 multi-phase VFX aligned directly to Falcon's real arm & fist
+ * (without drawing a duplicate arm or glove):
+ * 1. Startup & Charging Windup (Frames 0-40): Swirling spiral fire vortex, orbiting embers,
+ *    intensifying solar core, and pre-ignition strobe centered on Falcon's cocked right fist.
+ * 2. Release & Falcon Strike (Frames 41-55): Synchronized to the exact frame Falcon's punch pose
+ *    switches on (actionFrameCounter 41 / move frame 43); fiery Falcon raptor silhouette engulfing
+ *    his outstretched punching fist, supersonic shockwave ring, and trailing flame exhaust along his arm.
+ * 3. Dissipation & Follow-through (Frames 56+): Lingering knuckle heat glow on his real glove and
+ *    dissolving forward ember spray.
  */
 function drawFalconPunch(
   ctx: CanvasRenderingContext2D,
@@ -229,85 +257,43 @@ function drawFalconPunch(
   heightPx: number,
   facingRight: boolean,
   frameCounter: number,
+  anchor?: FalconSpecialAnchor | null,
 ): void {
   ctx.save();
   const dir = facingRight ? 1 : -1;
-  const shoulderX = x - dir * (halfWidth * 0.1);
-  const shoulderY = centerY - heightPx * 0.05;
-
-  ctx.translate(shoulderX, shoulderY);
-  if (dir < 0) {
-    ctx.scale(-1, 1);
-  }
-
   const w = halfWidth;
   const h = heightPx;
 
-  if (frameCounter < 40) {
+  if (frameCounter < FALCON_PUNCH_STRIKE_START_FRAME) {
     // ----------------------------------------------------
     // PHASE 1: CHARGING WINDUP ("FAAAALCOOOON...")
     // ----------------------------------------------------
-    const progress = frameCounter / 40; // 0 to 1
-    const cockedFistX = -w * (0.35 + progress * 0.15);
-    const cockedFistY = h * 0.08;
+    const progress = frameCounter / FALCON_PUNCH_STRIKE_START_FRAME; // 0 to ~1
+    const fistX = anchor?.fistX ?? x - dir * (w * (0.45 + progress * 0.15));
+    const fistY = anchor?.fistY ?? centerY + h * 0.03;
 
-    // 1. Cocked Arm & Fist (drawn back ready to unleash)
-    // Upper arm
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(cockedFistX * 0.6, cockedFistY * 0.4);
-    ctx.lineTo(cockedFistX * 0.5, cockedFistY * 0.8);
-    ctx.lineTo(-w * 0.1, h * 0.1);
-    ctx.closePath();
-    ctx.fillStyle = "#1e3a8a"; // Navy suit
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    ctx.translate(fistX, fistY);
+    if (dir < 0) {
+      ctx.scale(-1, 1);
+    }
 
-    // Forearm & Gold Bracer
-    ctx.beginPath();
-    ctx.moveTo(cockedFistX * 0.55, cockedFistY * 0.6);
-    ctx.lineTo(cockedFistX, cockedFistY);
-    ctx.lineTo(cockedFistX + w * 0.1, cockedFistY + h * 0.12);
-    ctx.lineTo(cockedFistX * 0.45, cockedFistY + h * 0.15);
-    ctx.closePath();
-    ctx.fillStyle = "#fbbf24"; // Gold cuff
-    ctx.fill();
-    ctx.stroke();
-
-    // Clenched White Glove Fist
-    ctx.beginPath();
-    ctx.ellipse(
-      cockedFistX,
-      cockedFistY,
-      Math.max(0.1, w * 0.28),
-      Math.max(0.1, h * 0.14),
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = "#f8fafc";
-    ctx.fill();
-    ctx.stroke();
-
-    // 2. Swirling Inward Flame Vortex (6 spiral arms contracting into the fist)
+    // 1. Swirling Inward Flame Vortex (6 spiral arms contracting into Falcon's real fist)
     const spiralArms = 6;
     for (let i = 0; i < spiralArms; i++) {
       const baseAngle = frameCounter * 0.18 + (i * (Math.PI * 2)) / spiralArms;
-      const outerR = w * (1.6 - progress * 0.4);
-      const innerR = w * 0.25;
+      const outerR = w * (1.45 - progress * 0.35);
+      const innerR = w * 0.22;
 
       ctx.save();
       ctx.beginPath();
-      const startX = cockedFistX + Math.cos(baseAngle) * outerR;
-      const startY = cockedFistY + Math.sin(baseAngle) * outerR * 0.7;
+      const startX = Math.cos(baseAngle) * outerR;
+      const startY = Math.sin(baseAngle) * outerR * 0.72;
       const midAngle = baseAngle + 0.8;
       const midR = (outerR + innerR) * 0.5;
-      const midX = cockedFistX + Math.cos(midAngle) * midR;
-      const midY = cockedFistY + Math.sin(midAngle) * midR * 0.7;
-      const endX = cockedFistX + Math.cos(baseAngle + 1.6) * innerR;
-      const endY = cockedFistY + Math.sin(baseAngle + 1.6) * innerR * 0.7;
+      const midX = Math.cos(midAngle) * midR;
+      const midY = Math.sin(midAngle) * midR * 0.72;
+      const endX = Math.cos(baseAngle + 1.6) * innerR;
+      const endY = Math.sin(baseAngle + 1.6) * innerR * 0.72;
 
       ctx.moveTo(startX, startY);
       ctx.quadraticCurveTo(midX, midY, endX, endY);
@@ -317,408 +303,336 @@ function drawFalconPunch(
         i % 2 === 0
           ? `rgba(249, 115, 22, ${armAlpha})` // Flame orange
           : `rgba(253, 224, 71, ${armAlpha})`; // Solar yellow
-      ctx.lineWidth = 2 + progress * 2;
+      ctx.lineWidth = Math.max(1.2, (2 + progress * 2) * (w / 25));
       ctx.shadowColor = "#ff4500";
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = Math.max(3, 8 * (w / 25));
       ctx.stroke();
       ctx.restore();
     }
 
-    // 3. Gathering Fiery Embers orbiting and drawn into the core
+    // 2. Gathering Fiery Embers orbiting and drawn into the core
     for (let e = 0; e < 8; e++) {
       const emberAngle = (frameCounter * 0.28 + e * 0.8) % (Math.PI * 2);
       const emberDist =
-        w * (0.35 + 0.65 * ((frameCounter * 0.05 + e * 0.15) % 1));
-      const emX = cockedFistX + Math.cos(emberAngle) * emberDist;
-      const emY = cockedFistY + Math.sin(emberAngle) * emberDist * 0.7;
+        w * (0.32 + 0.62 * ((frameCounter * 0.05 + e * 0.15) % 1));
+      const emX = Math.cos(emberAngle) * emberDist;
+      const emY = Math.sin(emberAngle) * emberDist * 0.72;
       ctx.beginPath();
-      ctx.arc(emX, emY, 1.8 + (e % 2) * 1.2, 0, Math.PI * 2);
+      ctx.arc(
+        emX,
+        emY,
+        Math.max(1.0, (1.8 + (e % 2) * 1.1) * (w / 25)),
+        0,
+        Math.PI * 2,
+      );
       ctx.fillStyle =
         e % 3 === 0 ? "#ffffff" : e % 2 === 0 ? "#fef08a" : "#f97316";
       ctx.fill();
     }
 
-    // 4. Intensifying Solar Core at the Knuckle
+    // 3. Intensifying Solar Core centered on Falcon's real knuckle
     const pulseFreq = 0.25 + progress * 0.45;
     const pulse =
       1 + (0.2 + progress * 0.2) * Math.sin(frameCounter * pulseFreq);
-    const coreR = Math.max(8, w * 0.35) * (0.7 + progress * 0.6) * pulse;
+    const coreR = Math.max(2, w * 0.34) * (0.65 + progress * 0.55) * pulse;
 
     // Outer flame corona
     ctx.beginPath();
-    ctx.arc(cockedFistX, cockedFistY, coreR * 1.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, coreR * 1.5, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(234, 88, 12, ${0.3 + progress * 0.35})`;
     ctx.shadowColor = "#ff4500";
-    ctx.shadowBlur = 14 + progress * 10;
+    ctx.shadowBlur = Math.max(4, (12 + progress * 8) * (w / 25));
     ctx.fill();
 
     // Mid plasma layer
     ctx.beginPath();
-    ctx.arc(cockedFistX, cockedFistY, coreR, 0, Math.PI * 2);
+    ctx.arc(0, 0, coreR, 0, Math.PI * 2);
     ctx.fillStyle = `rgba(251, 191, 36, ${0.6 + progress * 0.35})`;
     ctx.fill();
 
     // Intense solar center
     ctx.beginPath();
-    ctx.arc(cockedFistX, cockedFistY, coreR * 0.55, 0, Math.PI * 2);
+    ctx.arc(0, 0, coreR * 0.52, 0, Math.PI * 2);
     ctx.fillStyle = "#ffffff";
     ctx.shadowColor = "#ffffff";
-    ctx.shadowBlur = 8;
+    ctx.shadowBlur = Math.max(3, 8 * (w / 25));
     ctx.fill();
 
-    // 5. Pre-Ignition Strobe Flash (Frames 35-39)
-    if (frameCounter >= 35) {
-      const flashProgress = (frameCounter - 35) / 4;
+    // 4. Pre-Ignition Strobe Flash (Frames 36-40, peaking right before release on 41)
+    if (frameCounter >= FALCON_PUNCH_STRIKE_START_FRAME - 5) {
+      const flashProgress =
+        (frameCounter - (FALCON_PUNCH_STRIKE_START_FRAME - 5)) / 4;
       const flashAlpha = 0.7 + 0.3 * Math.sin(frameCounter * 1.5);
       ctx.save();
       ctx.strokeStyle = `rgba(255, 255, 255, ${flashAlpha})`;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = Math.max(1.2, 2.4 * (w / 25));
       ctx.shadowColor = "#ffffff";
-      ctx.shadowBlur = 18;
+      ctx.shadowBlur = Math.max(5, 16 * (w / 25));
       // 4-pointed diamond star flare
-      const flareLen = w * (0.8 + flashProgress * 0.8);
+      const flareLen = w * (0.75 + flashProgress * 0.8);
       ctx.beginPath();
-      ctx.moveTo(cockedFistX - flareLen, cockedFistY);
-      ctx.lineTo(cockedFistX + flareLen, cockedFistY);
-      ctx.moveTo(cockedFistX, cockedFistY - flareLen * 0.6);
-      ctx.lineTo(cockedFistX, cockedFistY + flareLen * 0.6);
+      ctx.moveTo(-flareLen, 0);
+      ctx.lineTo(flareLen, 0);
+      ctx.moveTo(0, -flareLen * 0.65);
+      ctx.lineTo(0, flareLen * 0.65);
       ctx.stroke();
       ctx.restore();
     }
-  } else if (frameCounter < 55) {
+  } else if (
+    frameCounter < FALCON_PUNCH_STRIKE_END_FRAME &&
+    anchor?.isPosed !== false
+  ) {
     // ----------------------------------------------------
     // PHASE 2: RELEASE & FALCON STRIKE ("...PAAAANCH!")
     // ----------------------------------------------------
-    const strikeFrame = frameCounter - 40; // 0 to 14
-    const thrustProgress = Math.min(1.0, 0.45 + strikeFrame * 0.18);
-    const punchDist = w * (1.4 + thrustProgress * 0.85);
-    const punchY = h * 0.02;
+    const strikeFrame = frameCounter - FALCON_PUNCH_STRIKE_START_FRAME; // 0 to 14
+    const fistX = anchor?.fistX ?? x + dir * (w * 2.1);
+    const fistY = anchor?.fistY ?? centerY - h * 0.03;
+    const armLocalX = anchor
+      ? (anchor.shoulderX - anchor.fistX) * dir
+      : -w * 1.35;
+    const armLocalY = anchor ? anchor.shoulderY - anchor.fistY : 0;
 
-    // 1. Thrusting Arm & White Gauntlet Fist
+    ctx.translate(fistX, fistY);
+    if (dir < 0) {
+      ctx.scale(-1, 1);
+    }
+
+    // 1. Trailing Kinetic Speed Streaks & Fire Exhaust along Falcon's real punching arm
     ctx.save();
-    // Navy blue sleeve
-    ctx.beginPath();
-    ctx.moveTo(0, -h * 0.08);
-    ctx.lineTo(punchDist * 0.75, punchY - h * 0.07);
-    ctx.lineTo(punchDist * 0.75, punchY + h * 0.07);
-    ctx.lineTo(0, h * 0.08);
-    ctx.closePath();
-    ctx.fillStyle = "#1e3a8a";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-
-    // Gold forearm bracer
-    ctx.beginPath();
-    ctx.moveTo(punchDist * 0.7, punchY - h * 0.08);
-    ctx.lineTo(punchDist * 0.92, punchY - h * 0.07);
-    ctx.lineTo(punchDist * 0.92, punchY + h * 0.07);
-    ctx.lineTo(punchDist * 0.7, punchY + h * 0.08);
-    ctx.closePath();
-    ctx.fillStyle = "#fbbf24";
-    ctx.fill();
-    ctx.stroke();
-
-    // White leather glove clenched fist
-    ctx.beginPath();
-    ctx.ellipse(
-      punchDist,
-      punchY,
-      Math.max(0.1, w * 0.32),
-      Math.max(0.1, h * 0.15),
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = "#f8fafc";
-    ctx.fill();
-    ctx.stroke();
-
-    // Knuckle ridges on glove
-    ctx.beginPath();
-    ctx.moveTo(punchDist + w * 0.22, punchY - h * 0.1);
-    ctx.lineTo(punchDist + w * 0.28, punchY);
-    ctx.lineTo(punchDist + w * 0.22, punchY + h * 0.1);
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.restore();
-
-    // 2. Trailing Kinetic Speed Streaks & Fire Exhaust (behind the punch)
-    ctx.save();
-    ctx.lineWidth = 2.2;
-    const streakYOffsets = [-h * 0.12, 0, h * 0.12];
+    ctx.lineWidth = Math.max(1.2, 2.2 * (w / 25));
+    const streakYOffsets = [-h * 0.07, 0, h * 0.07];
     for (let s = 0; s < streakYOffsets.length; s++) {
-      const sy = punchY + (streakYOffsets[s] ?? 0);
-      const streakLen = w * (0.8 + (s % 2) * 0.4);
+      const sy = streakYOffsets[s] ?? 0;
+      const startRatio = s === 1 ? 0.95 : 0.72;
       ctx.beginPath();
-      ctx.moveTo(punchDist * 0.8 - streakLen, sy);
-      ctx.lineTo(punchDist * 0.85, sy);
+      ctx.moveTo(armLocalX * startRatio, armLocalY * startRatio + sy);
+      ctx.lineTo(-w * 0.12, sy);
       ctx.strokeStyle =
         s === 1 ? "rgba(255, 255, 255, 0.85)" : "rgba(251, 191, 36, 0.75)";
       ctx.stroke();
     }
     ctx.restore();
 
-    // 3. Supersonic Shockwave Ring (expanding outward from release)
+    // 2. Supersonic Shockwave Ring (expanding outward around Falcon's real forearm/wrist)
     const waveProgress = strikeFrame / 14;
-    const waveRadiusX = w * (0.6 + waveProgress * 1.5);
-    const waveRadiusY = h * (0.35 + waveProgress * 0.9);
+    const waveRadiusX = w * (0.48 + waveProgress * 1.15);
+    const waveRadiusY = h * (0.24 + waveProgress * 0.56);
     const waveAlpha = Math.max(0, 1 - waveProgress);
     if (waveAlpha > 0.05) {
       ctx.save();
       ctx.beginPath();
-      ctx.ellipse(
-        punchDist * 0.65,
-        punchY,
-        waveRadiusX,
-        waveRadiusY,
-        0,
-        0,
-        Math.PI * 2,
-      );
+      ctx.ellipse(-w * 0.35, 0, waveRadiusX, waveRadiusY, 0, 0, Math.PI * 2);
       ctx.strokeStyle = `rgba(254, 240, 138, ${waveAlpha * 0.85})`;
-      ctx.lineWidth = 2.8 * waveAlpha;
+      ctx.lineWidth = Math.max(1, 2.6 * waveAlpha * (w / 25));
       ctx.shadowColor = "#f59e0b";
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = Math.max(3, 10 * (w / 25));
       ctx.stroke();
       ctx.restore();
     }
 
-    // 4. THE ICONIC FIERY FALCON / PHOENIX SILHOUETTE
-    // Originates from punchDist, projecting forward into a majestic raptor shape
+    // 3. THE ICONIC FIERY FALCON / PHOENIX SILHOUETTE
+    // Engulfs Falcon's real outstretched fist at (0, 0) and projects forward
     const raptorScale = 1.0 + Math.sin(strikeFrame * 0.3) * 0.08;
     const beakTipX =
-      punchDist + w * (1.65 + Math.min(strikeFrame * 0.12, 0.6)) * raptorScale;
-    const beakTipY = punchY;
-    const headX = punchDist + w * 0.65;
-    const wingSpanTop = h * (0.85 + strikeFrame * 0.04) * raptorScale;
-    const wingSpanBtm = h * (0.75 + strikeFrame * 0.04) * raptorScale;
+      w * (1.55 + Math.min(strikeFrame * 0.1, 0.5)) * raptorScale;
+    const beakTipY = 0;
+    const headX = w * 0.55;
+    const wingSpanTop = h * (0.54 + strikeFrame * 0.022) * raptorScale;
+    const wingSpanBtm = h * (0.36 + strikeFrame * 0.015) * raptorScale;
 
     ctx.save();
     ctx.shadowColor = "#ff4500";
-    ctx.shadowBlur = 20;
+    ctx.shadowBlur = Math.max(5, 18 * (w / 25));
 
     // --- Outer Fire Plumage (Crimson to Fiery Orange) ---
     ctx.beginPath();
-    // Start at back crest
-    ctx.moveTo(headX - w * 0.4, punchY - h * 0.28);
+    // Start at back crest wrapping just behind Falcon's wrist
+    ctx.moveTo(headX - w * 0.82, -h * 0.14);
     // Top wing upper edge with feathered steps
     ctx.quadraticCurveTo(
-      headX,
-      punchY - wingSpanTop * 0.85,
-      headX - w * 0.35,
-      punchY - wingSpanTop,
+      headX - w * 0.1,
+      -wingSpanTop * 0.85,
+      headX - w * 0.5,
+      -wingSpanTop,
     );
-    ctx.lineTo(headX - w * 0.15, punchY - wingSpanTop * 0.72);
-    ctx.lineTo(headX - w * 0.45, punchY - wingSpanTop * 0.82);
+    ctx.lineTo(headX - w * 0.25, -wingSpanTop * 0.72);
+    ctx.lineTo(headX - w * 0.58, -wingSpanTop * 0.82);
     // Forehead curving into top beak
     ctx.quadraticCurveTo(
-      headX + w * 0.5,
-      punchY - h * 0.32,
+      headX + w * 0.45,
+      -h * 0.24,
       beakTipX - w * 0.25,
-      punchY - h * 0.12,
+      -h * 0.09,
     );
     // Hooked raptor beak tip
-    ctx.quadraticCurveTo(
-      beakTipX + w * 0.15,
-      punchY - h * 0.05,
-      beakTipX,
-      beakTipY,
-    );
+    ctx.quadraticCurveTo(beakTipX + w * 0.14, -h * 0.04, beakTipX, beakTipY);
     // Beak underside curving back into mouth gape
     ctx.quadraticCurveTo(
       beakTipX - w * 0.2,
-      punchY + h * 0.08,
-      beakTipX - w * 0.55,
-      punchY + h * 0.05,
+      h * 0.06,
+      beakTipX - w * 0.52,
+      h * 0.04,
     );
     // Lower raptor jaw
-    ctx.lineTo(beakTipX - w * 0.3, punchY + h * 0.2);
+    ctx.lineTo(beakTipX - w * 0.28, h * 0.14);
     // Bottom wing lower edge with feathered steps
     ctx.quadraticCurveTo(
-      headX,
-      punchY + wingSpanBtm * 0.85,
-      headX - w * 0.3,
-      punchY + wingSpanBtm,
+      headX - w * 0.1,
+      wingSpanBtm * 0.85,
+      headX - w * 0.45,
+      wingSpanBtm,
     );
-    ctx.lineTo(headX - w * 0.1, punchY + wingSpanBtm * 0.68);
-    ctx.lineTo(headX - w * 0.4, punchY + wingSpanBtm * 0.78);
-    // Lower breast back to fist
-    ctx.quadraticCurveTo(
-      punchDist * 0.8,
-      punchY + h * 0.3,
-      punchDist * 0.5,
-      punchY + h * 0.1,
-    );
+    ctx.lineTo(headX - w * 0.2, wingSpanBtm * 0.68);
+    ctx.lineTo(headX - w * 0.52, wingSpanBtm * 0.78);
+    // Lower breast curving smoothly back behind Falcon's fist
+    ctx.quadraticCurveTo(-w * 0.2, h * 0.18, -w * 0.55, h * 0.06);
     ctx.closePath();
 
     ctx.fillStyle = "rgba(234, 88, 12, 0.45)"; // Deep fiery orange outer body
     ctx.fill();
     ctx.strokeStyle = "rgba(249, 115, 22, 0.95)";
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = Math.max(1.2, 2.2 * (w / 25));
     ctx.stroke();
 
     // --- Inner Blazing Amber Raptor Body ---
     ctx.beginPath();
-    ctx.moveTo(headX - w * 0.1, punchY - h * 0.18);
+    ctx.moveTo(headX - w * 0.45, -h * 0.11);
     ctx.quadraticCurveTo(
-      headX + w * 0.4,
-      punchY - wingSpanTop * 0.45,
-      beakTipX - w * 0.3,
-      punchY - h * 0.06,
+      headX + w * 0.32,
+      -wingSpanTop * 0.45,
+      beakTipX - w * 0.28,
+      -h * 0.05,
     );
     ctx.lineTo(beakTipX - w * 0.05, beakTipY);
     ctx.quadraticCurveTo(
-      beakTipX - w * 0.3,
-      punchY + h * 0.06,
-      headX + w * 0.2,
-      punchY + wingSpanBtm * 0.4,
+      beakTipX - w * 0.28,
+      h * 0.05,
+      headX + w * 0.15,
+      wingSpanBtm * 0.42,
     );
-    ctx.quadraticCurveTo(headX, punchY + h * 0.18, punchDist * 0.8, punchY);
+    ctx.quadraticCurveTo(headX - w * 0.15, h * 0.12, -w * 0.22, 0);
     ctx.closePath();
     ctx.fillStyle = "rgba(251, 191, 36, 0.65)"; // Radiant amber gold
     ctx.fill();
     ctx.strokeStyle = "rgba(253, 224, 71, 0.95)";
-    ctx.lineWidth = 2.0;
+    ctx.lineWidth = Math.max(1, 1.8 * (w / 25));
     ctx.stroke();
 
     // --- Core White-Hot Piercing Blast Shaft ---
     ctx.beginPath();
-    ctx.moveTo(punchDist * 0.7, punchY);
-    ctx.lineTo(beakTipX + w * 0.1, beakTipY);
+    ctx.moveTo(-w * 0.2, 0);
+    ctx.lineTo(beakTipX + w * 0.08, beakTipY);
     ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = Math.max(1.4, 3.0 * (w / 25));
     ctx.shadowColor = "#ffffff";
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = Math.max(4, 12 * (w / 25));
     ctx.stroke();
 
     // --- Glowing Raptor Eye ---
-    const eyeX = headX + w * 0.32;
-    const eyeY = punchY - h * 0.1;
+    const eyeX = headX + w * 0.26;
+    const eyeY = -h * 0.07;
     ctx.beginPath();
     ctx.ellipse(
       eyeX,
       eyeY,
-      Math.max(0.1, w * 0.09),
-      Math.max(0.1, h * 0.06),
+      Math.max(0.1, w * 0.085),
+      Math.max(0.1, h * 0.045),
       -0.2,
       0,
       Math.PI * 2,
     );
     ctx.fillStyle = "#ffffff";
     ctx.shadowColor = "#38bdf8";
-    ctx.shadowBlur = 10;
+    ctx.shadowBlur = Math.max(3, 10 * (w / 25));
     ctx.fill();
 
     // Eye Glint Spike
     ctx.beginPath();
-    ctx.moveTo(eyeX - w * 0.16, eyeY);
-    ctx.lineTo(eyeX + w * 0.16, eyeY);
-    ctx.moveTo(eyeX, eyeY - h * 0.1);
-    ctx.lineTo(eyeX, eyeY + h * 0.1);
+    ctx.moveTo(eyeX - w * 0.15, eyeY);
+    ctx.lineTo(eyeX + w * 0.15, eyeY);
+    ctx.moveTo(eyeX, eyeY - h * 0.07);
+    ctx.lineTo(eyeX, eyeY + h * 0.07);
     ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = Math.max(0.9, 1.4 * (w / 25));
     ctx.stroke();
 
     // --- Forward Flying Flame Embers ---
     for (let f = 0; f < 6; f++) {
-      const emberOffX = beakTipX + w * (0.15 + ((f * 0.18) % 0.8));
-      const emberOffY =
-        punchY + Math.sin(strikeFrame * 0.5 + f * 1.3) * h * 0.35;
+      const emberOffX = beakTipX + w * (0.12 + ((f * 0.16) % 0.72));
+      const emberOffY = Math.sin(strikeFrame * 0.5 + f * 1.3) * h * 0.24;
       ctx.beginPath();
-      ctx.arc(emberOffX, emberOffY, 2.5 + (f % 2) * 1.5, 0, Math.PI * 2);
+      ctx.arc(
+        emberOffX,
+        emberOffY,
+        Math.max(1.1, (2.3 + (f % 2) * 1.2) * (w / 25)),
+        0,
+        Math.PI * 2,
+      );
       ctx.fillStyle = f % 2 === 0 ? "#fde047" : "#ffffff";
       ctx.fill();
     }
     ctx.restore();
   } else {
     // ----------------------------------------------------
-    // PHASE 3: SMOLDER & DISSIPATION (Frames 55-88)
+    // PHASE 3: SMOLDER & DISSIPATION (Frames 56-88, or 46+ when Hold Pose is off)
     // ----------------------------------------------------
-    const fadeFrame = frameCounter - 55; // 0 to 33
-    const fadeAlpha = Math.max(0, 1 - fadeFrame / 34);
-    const punchDist = w * (2.25 - (fadeFrame / 34) * 0.3); // Gradually settling back
-    const punchY = h * 0.02;
+    const fadeStart =
+      anchor?.isPosed === false && frameCounter < FALCON_PUNCH_STRIKE_END_FRAME
+        ? FALCON_PUNCH_STRIKE_START_FRAME + 5
+        : FALCON_PUNCH_STRIKE_END_FRAME;
+    const fadeFrame = Math.max(0, frameCounter - fadeStart); // 0 to 32
+    const fadeAlpha = Math.max(0, 1 - fadeFrame / 33);
+    const fistX =
+      anchor?.fistX ?? x + dir * (w * (2.1 - (fadeFrame / 33) * 0.25));
+    const fistY = anchor?.fistY ?? centerY - h * 0.03;
 
-    // Follow-through Arm & Glove
-    ctx.save();
-    // Navy blue sleeve
-    ctx.beginPath();
-    ctx.moveTo(0, -h * 0.08);
-    ctx.lineTo(punchDist * 0.75, punchY - h * 0.07);
-    ctx.lineTo(punchDist * 0.75, punchY + h * 0.07);
-    ctx.lineTo(0, h * 0.08);
-    ctx.closePath();
-    ctx.fillStyle = "#1e3a8a";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    ctx.translate(fistX, fistY);
+    if (dir < 0) {
+      ctx.scale(-1, 1);
+    }
 
-    // Gold bracer
-    ctx.beginPath();
-    ctx.moveTo(punchDist * 0.7, punchY - h * 0.08);
-    ctx.lineTo(punchDist * 0.92, punchY - h * 0.07);
-    ctx.lineTo(punchDist * 0.92, punchY + h * 0.07);
-    ctx.lineTo(punchDist * 0.7, punchY + h * 0.08);
-    ctx.closePath();
-    ctx.fillStyle = "#fbbf24";
-    ctx.fill();
-    ctx.stroke();
-
-    // White glove
-    ctx.beginPath();
-    ctx.ellipse(
-      punchDist,
-      punchY,
-      Math.max(0.1, w * 0.3),
-      Math.max(0.1, h * 0.14),
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fillStyle = "#f8fafc";
-    ctx.fill();
-    ctx.stroke();
-
-    // Cooling Knuckle Heat Glow on glove
+    // Cooling Knuckle Heat Glow directly on Falcon's real white glove
     if (fadeAlpha > 0.05) {
+      ctx.save();
       ctx.beginPath();
       ctx.ellipse(
-        punchDist + w * 0.12,
-        punchY,
-        Math.max(0.1, w * 0.22 * fadeAlpha),
-        Math.max(0.1, h * 0.12 * fadeAlpha),
+        w * 0.06,
+        0,
+        Math.max(0.1, w * 0.24 * fadeAlpha),
+        Math.max(0.1, h * 0.1 * fadeAlpha),
         0,
         0,
         Math.PI * 2,
       );
       ctx.fillStyle = `rgba(249, 115, 22, ${fadeAlpha * 0.65})`;
       ctx.shadowColor = "#ff4500";
-      ctx.shadowBlur = 10 * fadeAlpha;
+      ctx.shadowBlur = Math.max(2, 10 * fadeAlpha * (w / 25));
       ctx.fill();
-    }
-    ctx.restore();
+      ctx.restore();
 
-    // Dissolving Ember Spray & Heat Wisps flying forward
-    if (fadeAlpha > 0.05) {
+      // Dissolving Ember Spray & Heat Wisps flying forward from Falcon's real fist
       ctx.save();
       for (let p = 0; p < 10; p++) {
-        const pDist = punchDist + w * (0.3 + p * 0.22 + fadeFrame * 0.08);
+        const pDist = w * (0.24 + p * 0.2 + fadeFrame * 0.07);
         const pY =
-          punchY + Math.sin(fadeFrame * 0.15 + p * 1.7) * (h * 0.2 + p * 4);
+          Math.sin(fadeFrame * 0.15 + p * 1.7) * (h * 0.14 + p * (h * 0.03));
         const pAlpha = Math.max(0, fadeAlpha - p * 0.05);
         if (pAlpha > 0) {
           ctx.beginPath();
-          ctx.arc(pDist, pY, Math.max(0.5, 2.5 * pAlpha), 0, Math.PI * 2);
+          ctx.arc(
+            pDist,
+            pY,
+            Math.max(0.5, 2.4 * pAlpha * (w / 25)),
+            0,
+            Math.PI * 2,
+          );
           ctx.fillStyle =
             p % 2 === 0
               ? `rgba(251, 191, 36, ${pAlpha})`
               : `rgba(249, 115, 22, ${pAlpha})`;
           ctx.shadowColor = "#ff4500";
-          ctx.shadowBlur = 6 * pAlpha;
+          ctx.shadowBlur = Math.max(1.5, 6 * pAlpha * (w / 25));
           ctx.fill();
         }
       }
