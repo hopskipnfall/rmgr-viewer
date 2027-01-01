@@ -5344,7 +5344,7 @@ describe("StageRenderer background themes", () => {
     });
 
     describe("Part 5: DK Giant Punch windup and execution animation", () => {
-      it("renders rotating arm windup animation during giant_punch_windup", () => {
+      it("renders circular wind trail and charge aura without a third arm during giant_punch_windup", () => {
         const { fakeCanvas, arcCalls, ellipseCalls } = createMockCanvas();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const renderer = new (StageRenderer as any)(fakeCanvas);
@@ -5363,11 +5363,11 @@ describe("StageRenderer background themes", () => {
           7,
         );
 
-        expect(ellipseCalls.length).toBeGreaterThan(0);
-        expect(arcCalls.length).toBeGreaterThan(0);
+        expect(ellipseCalls.length).toBeGreaterThanOrEqual(2);
+        expect(arcCalls.length).toBe(2);
       });
 
-      it("scales giant_punch_windup fist and arm proportionally with halfWidth across camera zooms", () => {
+      it("scales giant_punch_windup aura proportionally with halfWidth across camera zooms", () => {
         const mockZoomedIn = createMockCanvas();
         const mockZoomedOut = createMockCanvas();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -5402,28 +5402,31 @@ describe("StageRenderer background themes", () => {
           5,
         );
 
-        // Clenched fist radius is halfWidth * 0.55
-        const fistArcZoomedIn = mockZoomedIn.arcCalls.find(
-          (c) => Math.abs(c.radius - 30 * 0.55) < 0.01,
+        // Charge aura radius is halfWidth * (0.34 + 0.5 * 0.16) = halfWidth * 0.42
+        const auraZoomedIn = mockZoomedIn.arcCalls.find(
+          (c) => Math.abs(c.radius - 30 * 0.42) < 0.01,
         );
-        const fistArcZoomedOut = mockZoomedOut.arcCalls.find(
-          (c) => Math.abs(c.radius - 6 * 0.55) < 0.01,
+        const auraZoomedOut = mockZoomedOut.arcCalls.find(
+          (c) => Math.abs(c.radius - 6 * 0.42) < 0.01,
         );
 
-        expect(fistArcZoomedIn).toBeDefined();
-        expect(fistArcZoomedOut).toBeDefined();
-        // The zoomed-out fist radius should be strictly smaller (1/5th), not clamped to a large minimum
-        expect(fistArcZoomedOut!.radius).toBeCloseTo(3.3, 1);
-        expect(fistArcZoomedIn!.radius).toBeCloseTo(16.5, 1);
+        expect(auraZoomedIn).toBeDefined();
+        expect(auraZoomedOut).toBeDefined();
+        // The zoomed-out aura radius should be strictly smaller (1/5th), not clamped to a large minimum
+        expect(auraZoomedOut!.radius).toBeCloseTo(2.52, 2);
+        expect(auraZoomedIn!.radius).toBeCloseTo(12.6, 1);
       });
 
-      it("renders forward haymaker punch and shockwave burst during giant_punch execution", () => {
-        const { fakeCanvas, arcCalls, ellipseCalls } = createMockCanvas();
+      it("waits until frame 9 (punch pose onset) before rendering forward giant_punch shockwaves", () => {
+        const pre = createMockCanvas();
+        const active = createMockCanvas();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const renderer = new (StageRenderer as any)(fakeCanvas);
+        const rPre = new (StageRenderer as any)(pre.fakeCanvas);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const rActive = new (StageRenderer as any)(active.fakeCanvas);
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (renderer as any).drawDKSpecial(
+        // Frame 8: pre-strike gathering charge glow only (no forward shockwave ellipses yet)
+        rPre.drawDKSpecial(
           200,
           350,
           300,
@@ -5432,18 +5435,32 @@ describe("StageRenderer background themes", () => {
           true,
           "#ff0000",
           "giant_punch",
-          5,
-          10, // full charge
+          8,
+          10,
         );
+        expect(pre.arcCalls.length).toBeGreaterThan(0);
+        expect(pre.ellipseCalls.length).toBe(0);
 
-        // Expect forward fist arcs and impact shockwave ellipses
-        expect(arcCalls.length).toBeGreaterThan(0);
-        expect(ellipseCalls.length).toBeGreaterThan(0);
+        // Frame 9: active haymaker onset (full charge => 3 shockwave ellipses + fist aura)
+        rActive.drawDKSpecial(
+          200,
+          350,
+          300,
+          25,
+          60,
+          true,
+          "#ff0000",
+          "giant_punch",
+          9,
+          10,
+        );
+        expect(active.arcCalls.length).toBeGreaterThan(0);
+        expect(active.ellipseCalls.length).toBe(3);
       });
     });
 
     describe("Part 6: Captain Falcon Falcon Punch and Falcon Kick animations", () => {
-      it("renders charging windup with swirling vortex and solar core during punch windup (frame < 40)", () => {
+      it("renders charging windup without an extra glove through frame 40 (pre-onset)", () => {
         const { fakeCanvas, arcCalls, ellipseCalls } = createMockCanvas();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const renderer = new (StageRenderer as any)(fakeCanvas);
@@ -5457,15 +5474,15 @@ describe("StageRenderer background themes", () => {
           true,
           "#ff0000",
           "punch",
-          20, // Windup phase
+          40, // Final windup frame right before punch pose onset at frame 41
         );
 
-        // Should render cocked glove fist ellipse and solar core / ember arcs
-        expect(ellipseCalls.length).toBeGreaterThan(0);
+        // Windup draws orbiting embers and solar core arcs without a duplicate glove ellipse
+        expect(ellipseCalls.length).toBe(0);
         expect(arcCalls.length).toBeGreaterThan(0);
       });
 
-      it("renders fiery raptor falcon silhouette, glove fist, and shockwaves during punch strike (40 <= frame < 55)", () => {
+      it("renders fiery raptor falcon silhouette and shockwave starting on frame 41 (exact pose onset)", () => {
         const { fakeCanvas, arcCalls, ellipseCalls } = createMockCanvas();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const renderer = new (StageRenderer as any)(fakeCanvas);
@@ -5479,15 +5496,15 @@ describe("StageRenderer background themes", () => {
           true,
           "#ff0000",
           "punch",
-          45, // Strike phase
+          41, // Exact strike onset frame matching FALCON_ACTIONS [43, 47] with offset 2
         );
 
-        // Should render raptor eye, shockwave ellipse, and white fist glove
-        expect(ellipseCalls.length).toBeGreaterThan(0);
+        // Should render shockwave ring and raptor eye ellipses (no duplicate fist glove) plus embers
+        expect(ellipseCalls.length).toBe(2);
         expect(arcCalls.length).toBeGreaterThan(0);
       });
 
-      it("renders dissolving embers and follow-through fist during punch dissipation (frame >= 55)", () => {
+      it("renders knuckle heat glow and dissolving embers during punch dissipation (frame >= 56)", () => {
         const { fakeCanvas, arcCalls, ellipseCalls } = createMockCanvas();
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const renderer = new (StageRenderer as any)(fakeCanvas);
@@ -5504,8 +5521,8 @@ describe("StageRenderer background themes", () => {
           65, // Dissipation phase
         );
 
-        // Should render follow-through glove and dissipating embers
-        expect(ellipseCalls.length).toBeGreaterThan(0);
+        // Should render cooling knuckle heat glow ellipse (no duplicate glove) and dissipating embers
+        expect(ellipseCalls.length).toBe(1);
         expect(arcCalls.length).toBeGreaterThan(0);
       });
 

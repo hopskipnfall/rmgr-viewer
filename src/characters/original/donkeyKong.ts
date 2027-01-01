@@ -1,6 +1,7 @@
 import type { CharacterSkeleton } from "../../renderer/characters/skeletonPose.js";
 import type { BackgroundTheme, CharacterAnimState } from "../common.js";
 import { drawCharacterStateAuras, resolveColor } from "../common.js";
+import { DK_WINDUP_SPIN_SPEED } from "../specials/dkSpecials.js";
 import {
   addPt,
   basisPt,
@@ -38,6 +39,21 @@ interface DkPalette {
   outlineWidth: number;
 }
 
+function rotateAround(
+  pt: JointPoint,
+  pivot: JointPoint,
+  angle: number,
+): JointPoint {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  const vx = pt.x - pivot.x;
+  const vy = pt.y - pivot.y;
+  return {
+    x: pivot.x + vx * c - vy * s,
+    y: pivot.y + vx * s + vy * c,
+  };
+}
+
 function drawDkAttackPose(
   ctx: CanvasRenderingContext2D,
   ox: number,
@@ -46,6 +62,7 @@ function drawDkAttackPose(
   u: number,
   dir: number,
   actionStateId: number,
+  actionFrameCounter: number,
   pal: DkPalette,
 ): void {
   const facingRight = dir >= 0;
@@ -64,9 +81,9 @@ function drawDkAttackPose(
   const lHand = j(7);
   const lTip = j(8);
   const rSh = j(9);
-  const rElb = j(10);
-  const rHand = j(11);
-  const rTip = j(12);
+  let rElb = j(10);
+  let rHand = j(11);
+  let rTip = j(12);
   const lHip = j(13);
   const lKnee = j(14);
   const lFoot = j(15);
@@ -75,6 +92,16 @@ function drawDkAttackPose(
   const rKnee = j(18);
   const rFoot = j(19);
   const rToe = j(20);
+
+  // During Giant Punch windup loop (0xe0 ground / 0xe1 air), animate DK's actual
+  // right arm rotating in a backward windmill around his right shoulder instead of
+  // overlaying a third arm in dkSpecials.ts.
+  if (actionStateId === 0xe0 || actionStateId === 0xe1) {
+    const spinAngle = -dir * actionFrameCounter * DK_WINDUP_SPIN_SPEED;
+    rElb = rotateAround(rElb, rSh, spinAngle);
+    rHand = rotateAround(rHand, rSh, spinAngle);
+    rTip = rotateAround(rTip, rSh, spinAngle);
+  }
 
   const worldUp: JointPoint = { x: 0, y: -1 };
   const worldFwd: JointPoint = { x: facingRight ? 1 : -1, y: 0 };
@@ -484,6 +511,7 @@ export function drawDonkeyKongPolygons(
       rig.unit,
       effectiveDir,
       attackActionStateId,
+      actionFrameCounter,
       {
         fur: furColor,
         skin: skinColor,
