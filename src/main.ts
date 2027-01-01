@@ -1,3 +1,4 @@
+import { devEdition } from "./edition";
 import { manageRecording, renderRemoved } from "./desktop/recordingActions";
 import { libraryControls } from "./desktop/libraryControls";
 import { AnalysisLane } from "./data/analysisLane";
@@ -844,6 +845,10 @@ function defaultSearchCriteria(): SearchRouteCriteria {
 }
 
 async function handleRouteChange(route: Route): Promise<void> {
+  if (!devEdition && location.hash === "#/progress") {
+    window.history.replaceState(null, "", "#/");
+    route = { view: "library" };
+  }
   if (publicViewer && route.view !== "preview" && route.view !== "match") {
     if (location.hash && location.hash !== "#/")
       window.history.replaceState(null, "", "#/");
@@ -1559,11 +1564,17 @@ async function startDesktopLibrary(
 }
 
 async function init(): Promise<void> {
+  for (const element of document.querySelectorAll<HTMLElement>(
+    "[data-dev-only]",
+  )) {
+    if (devEdition && !publicViewer) element.hidden = false;
+    else element.remove();
+  }
   if (publicViewer) {
     useTemporaryStorage();
     filePicker.multiple = false;
     folderPicker.disabled = true;
-    for (const id of ["navSearchLink", "navSettingsLink", "navProgressLink"])
+    for (const id of ["navSearchLink", "navSettingsLink"])
       document.getElementById(id)!.hidden = true;
   }
   const storage = isTauri()

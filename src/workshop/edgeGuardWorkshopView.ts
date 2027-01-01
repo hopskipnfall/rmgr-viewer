@@ -1,3 +1,4 @@
+import { devEdition } from "../edition";
 import type { PortIndex } from "@hopskipnfall/rmgr";
 import { t } from "../i18n.js";
 import { characterName, NA_ORIGINAL_12_IDS } from "../lookups.js";
@@ -256,7 +257,7 @@ export class EdgeGuardWorkshopViewController {
           <!-- Row 1: identity, live outcome summary, export -->
           <div class="egw-toolbar-row">
             ${this.rules ? "<small>" + escapeHtml(this.rules) + " rules</small>" : ""}
- <a href="#/progress" class="egw-back-btn" title="Progress">
+ <a href="${devEdition ? "#/progress" : "#/"}" class="egw-back-btn" title="${devEdition ? "Progress" : "Library"}">
               &larr;
             </a>
 

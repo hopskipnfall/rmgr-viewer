@@ -1,3 +1,5 @@
+import { devEdition } from "./edition";
+
 /**
  * Toblo sound effects - a for-fun, off-by-default integration of audio
  * assets from an old game called Toblo (`public/sfx/`), triggered by
@@ -17,6 +19,7 @@ let cachedEnabled: boolean | undefined;
 
 /** Cached after the first check - the query string doesn't change mid-session (hash-based routing lives after the `#`, untouched by this). Overridden by setTobloSfxEnabled() once the user's toggled the checkbox. */
 export function isTobloSfxEnabled(): boolean {
+  if (!devEdition) return false;
   if (cachedEnabled === undefined) {
     cachedEnabled =
       new URLSearchParams(window.location.search).get("s") === "t";
