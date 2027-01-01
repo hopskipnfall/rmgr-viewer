@@ -121,8 +121,6 @@ For maintainers. Pushing a tag builds a **draft** release; nothing is public unt
 3. Wait for **Release desktop app** to finish. Check that the draft has the Windows, Linux and macOS installers and `latest.json`, and test them.
 4. Publish the draft. For prod, keep **Set as the latest release** checked, then check that [the prod feed](https://github.com/hopskipnfall/rmgr-viewer/releases/latest/download/latest.json) shows the new version. Correct a bad release with a higher version.
 
-**Launch step (manual, once).** The website shows **Desktop release coming soon** instead of a download button. After prod v0.1.0 is published and its feed checks out, replace that text in `pages/index.html` with a link to the release.
-
 Publishing a dev release starts the **Dev update feed** workflow, which copies the highest published dev version's `latest.json` to the `dev-feed` prerelease and never moves it backward. For the very first dev release, and if both manifests on `dev-feed` are lost, run it by hand on master with **bootstrap** checked (the automatic run fails until then). Running it again on master is also how to retry.
 
 ## GitHub Pages and embeds

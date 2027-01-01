@@ -181,13 +181,6 @@ a.download:hover,
   stroke-width: 2.3;
   stroke-linejoin: round;
 }
-.download.soon {
-  background: none;
-  color: inherit;
-  border-style: dashed;
-  box-shadow: none;
-  margin-bottom: 0;
-}
 .systems,
 figcaption,
 footer {
